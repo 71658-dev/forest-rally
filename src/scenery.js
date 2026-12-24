@@ -2,7 +2,7 @@
 // flags and banners, a few buildings, falling leaves, and the hills on the horizon.
 import * as T from 'three';
 import { W, rng } from './stage.js';
-import { plants, plantMaterial } from './plants.js';
+import { plants, plantMaterial, CARD } from './plants.js';
 import { wood } from './trackside.js';
 
 const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), V = new T.Vector3(), S = new T.Vector3(), C = new T.Color();
@@ -85,16 +85,12 @@ function drawings() {
 }
 
 // ---------- hills on the horizon ----------
-// Two or three rows of wooded ridges, far enough away to move with the sky; the rows further off are higher and paler.
-export function ridges(st, look) {
-  const q = rng(st.def.seed + 5), high = st.id === 'mountain', P = [], K = [], I = [], n = 720, rows = high ? [[.215, .80, 3], [.150, .62, 5], [.085, .42, 8]] : [[.105, .80, 4], [.070, .60, 7]], R = 1250, night = look.sky < .5;
-  const sun = Math.atan2(look.dir[0], look.dir[2]);
-  rows.forEach(([top, pale, f], r) => { const ph = q() * 90, b = P.length / 3; let last = 0; for (let i = 0; i <= n; i++) { const a = i / n * 6.2831853, u = i / n * f; let h = 0; for (const [m, w] of [[1, .55], [2, .28], [4, .16], [8, .08], [17, .035]]) h += w * (.5 + .5 * Math.sin(u * m * 6.2831853 + ph * m)); // whole turns, so that the ends meet
-      h = top * (.35 + .75 * h) + (r === rows.length - 1 || !high ? q() * .0035 : (q() - .5) * .0012); const slope = Math.max(-1, Math.min(1, (h - last) * 260)); last = h; const lit = .5 + .5 * Math.sin(a - sun) * slope; P.push(Math.sin(a) * R, -60, Math.cos(a) * R, Math.sin(a) * R, h * R, Math.cos(a) * R); K.push(1, lit, pale, lit); if (i < n) { const e = b + i * 2; I.push(e, e + 1, e + 2, e + 1, e + 3, e + 2); } } });
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('aK', new T.Float32BufferAttribute(K, 2)); g.setIndex(I);
-  const m = new T.ShaderMaterial({ side: T.DoubleSide, depthWrite: false, fog: false, uniforms: { haze: { value: new T.Color(look.fog).multiply(night ? C.setRGB(.9, .9, .9) : C.setRGB(.56, .80, 1.22)) }, wood: { value: new T.Color(...(night ? [.006, .010, .020] : [.075, .085, .070])) }, lit: { value: new T.Color(look.sun).multiplyScalar(night ? .008 : .16) } },
-    vertexShader: 'attribute vec2 aK;varying vec2 k;void main(){k=aK;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'uniform vec3 haze,wood,lit;varying vec2 k;void main(){vec3 c=mix(wood+lit*k.y,haze,k.x);gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
+// A photograph of wooded ridges, six times around and every second one mirrored so that the ends meet. It moves with the sky.
+export function ridges(st, look, photo) {
+  const high = st.id === 'mountain', night = look.sky < .5, R = 1250, tall = R * Math.PI / 3 * 520 / 1584 * (high ? 1.25 : 1), top = R * (high ? .24 : .135), g = new T.CylinderGeometry(R, R, tall, 96, 1, true); g.translate(0, top - tall / 2, 0);
+  const m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, transparent: true, uniforms: { t: { value: photo }, haze: { value: new T.Color(look.fog).multiply(night ? C.setRGB(.9, .9, .9) : C.setRGB(.66, .80, 1.02)) }, lit: { value: new T.Color(...(night ? [.020, .030, .055] : [1.5, 1.22, .92])) }, s: { value: new T.Vector3(...look.dir).normalize() }, near: { value: night ? .25 : .30 } },
+    vertexShader: 'varying vec2 k;varying vec3 d;void main(){k=uv;d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'uniform sampler2D t;uniform vec3 haze,lit,s;uniform float near;varying vec2 k;varying vec3 d;void main(){vec4 c=texture2D(t,vec2(k.x*6.+.35,k.y));if(c.a<.01)discard;float w=pow(max(dot(normalize(d),s),0.),3.);gl_FragColor=vec4(mix(c.rgb*lit*(1.-.45*w),haze*(1.+.35*w),clamp(near+.35*w+.55*smoothstep(.75,.25,k.y),0.,1.)),c.a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
   const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 4; return o;
 }
 
@@ -108,10 +104,10 @@ export function scenery({ env, st, look, root, lods, hq, addHit, near, up, sites
     for (const l of cell.values()) { const m = new T.InstancedMesh(geo, mat, l.length); l.forEach(([a, , , c], i) => { m.setMatrixAt(i, a); m.setColorAt(i, typeof c === 'number' ? C.setScalar(c) : c); }); m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); root.add(m); lods.push([m, far]); } };
 
   { // undergrowth under the trees, and patches of bilberry in autumn colours
-    const l = [], n = Math.round(st.N * (hq ? 38 : 13)); for (let k = 0; k < n; k++) { const i = Math.floor(q() * (st.N - 1)), d = 5 + q() ** 1.4 * 40, sd = q() < .5 ? -1 : 1, [x, z] = beside(st, i, sd * (W + d)), red = st.fbm(x * .045 + 70, z * .045, 2) > .10; if (d < 12 ? !red : roadAt(x, z) < W + 9) continue; if (d < 12 && st.locate(x, z, i).d < W + 4.2) continue;
-        const dens = red ? .95 : .62 + st.fbm(x * .06 + 11, z * .06, 2) * 1.5; if (q() > dens) continue; const kind = red ? 4 : pick([2, 1, 4, 5, 2, 0]), s = red ? range(.5, 1) : range(.85, 1.5), size = [[.79, 1.65], [.72, 1.65], [.34, 1.2], [.87, .96], [.61, 1.06], [.92, 1.62]][kind];
-        l.push([x, st.ground(x, z, i) - .06, z, q() * 6.283, size[0] * s, size[1] * s * 1.15, kind, (red ? 2 : 0) + range(.7, 1.1)]); }
-    const mats = plantMaterial(env, A.ca, A.can, 8, 3, 4, 2, true, false), cell = new Map(); for (const p of l) { const k = Math.floor(p[0] / 40) + ',' + Math.floor(p[2] / 40); (cell.get(k) || cell.set(k, []).get(k)).push(p); } for (const c of cell.values()) { const m = plants(c, mats, false); m.receiveShadow = true; root.add(m); lods.push([m, hq ? 105 : 60]); }
+    const l = [], q2 = rng(st.def.seed * 17 + 2), n = Math.round(st.N * (hq ? 38 : 13)); for (let k = 0; k < n; k++) { const i = Math.floor(q() * (st.N - 1)), d = 5 + q() ** 1.4 * 40, sd = q() < .5 ? -1 : 1, [x, z] = beside(st, i, sd * (W + d)), red = st.fbm(x * .045 + 70, z * .045, 2) > .10; if (d < 12 ? !red : roadAt(x, z) < W + 9) continue; if (d < 12 && st.locate(x, z, i).d < W + 4.2) continue;
+        const dens = red ? .95 : .62 + st.fbm(x * .06 + 11, z * .06, 2) * 1.5; if (q() > dens) continue; const old = red ? 4 : pick([2, 1, 4, 5, 2, 0]), s = red ? range(.5, 1) : range(.85, 1.5), v = q2(), kind = red ? (v < .70 ? 6 : v < .82 ? 7 : v < .90 ? 8 : 4) : v < .16 ? 8 : v < .34 ? 9 : v < .50 ? 6 : old, size = CARD[kind];
+        l.push([x, st.ground(x, z, i) - .06, z, q() * 6.283, size[0] * s, size[1] * s * 1.15, kind, (red && kind === 4 ? 2 : 0) + range(.7, 1.1)]); }
+    const mats = plantMaterial(env, A.ca, A.can, 8, 5, 4, 2, true, false), cell = new Map(); for (const p of l) { const k = Math.floor(p[0] / 40) + ',' + Math.floor(p[2] / 40); (cell.get(k) || cell.set(k, []).get(k)).push(p); } for (const c of cell.values()) { const m = plants(c, mats, false); m.receiveShadow = true; root.add(m); lods.push([m, hq ? 105 : 60]); }
   }
   { // young firs and pines coming up between the big ones
     const l = [], n = Math.round(st.N * (hq ? 2.6 : 1.2)), kinds = [[3, 8.87, 6.01], [6, 9.04, 5.94]]; for (let k = 0; k < n; k++) { const i = Math.floor(q() * (st.N - 1)), [x, z] = beside(st, i, (q() < .5 ? -1 : 1) * (W + 6 + q() ** 1.3 * 34)); if (roadAt(x, z) < W + 5 || st.fbm(x * .05 + 23, z * .05, 2) + q() * .5 < .16 || !quiet(x, z, 14) || blocked(x, z, .3)) continue; const [kind, h, w] = kinds[st.fbm(x * .011 + 9, z * .011, 2) > .06 ? 1 : 0], s = .13 + q() ** 2 * .24; l.push([x, st.ground(x, z, i) - .06, z, q() * 6.283, h * s, w * s * 1.15, kind, range(.75, 1.15)]); }

@@ -3,13 +3,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { STAGES, W, buildStage, rng } from './stage.js';
 import { newCar, place, step, speedPlan, robot } from './sim.js';
-import { LOOK, sky, buildWorld, loadAssets, stripMaterials, Dust, Tracks } from './world.js';
+import { LOOK, sky, buildWorld, loadAssets, pictures, stripMaterials, Dust, Tracks } from './world.js';
 import { ridges } from './scenery.js';
 import { haze, Glow, treeStrip, mirror, inPaint } from './air.js';
 import { TREE } from './plants.js';
 import { Cockpit } from './cockpit.js';
 import { Shadows } from './light.js';
 import { Pace } from './pace.js';
+import { Film } from './film.js';
 import { Sound } from './sound.js';
 import { Pads } from './touch.js';
 import { track, carPart, tell, cover, uncover, fail } from './loading.js';
@@ -25,17 +26,17 @@ const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`
 
 // ---------- renderer ----------
 const cvs = $('view'), R = new T.WebGLRenderer({ canvas: cvs, antialias: true, context: cvs.getContext('webgl2', { alpha: false, antialias: true, stencil: false, powerPreference: 'high-performance' }) });
-let ratio = 1; const setQ = () => { ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); R.setPixelRatio(ratio); pace.limits(ratio, Math.min(ratio, touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.ACESFilmicToneMapping;
+let ratio = 1; const setQ = () => { ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); R.setPixelRatio(ratio); pace.limits(ratio, Math.min(ratio, touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.CustomToneMapping; // see film.js
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000);
 const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; R.setPixelRatio(r); size(); });
 const size = () => { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dust && (dust.m.uniforms.h.value = h * ratio * .9); };
 let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size);
 
 // ---------- car ----------
-const dirt = { value: 0 }, car = { root: new T.Group(), body: new T.Group(), wheels: [], ghost: null }; scene.add(car.root); car.root.add(car.body);
-const muddy = m => { m.onBeforeCompile = s => { s.uniforms.uDirt = dirt; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position*1e-4;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDirt;varying vec3 vO;float dh(vec3 p){return fract(sin(dot(p,vec3(12.98,78.23,37.72)))*43758.55);}float dn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(dh(i),dh(i+vec3(1,0,0)),f.x),mix(dh(i+vec3(0,1,0)),dh(i+vec3(1,1,0)),f.x),f.y),mix(mix(dh(i+vec3(0,0,1)),dh(i+vec3(1,0,1)),f.x),mix(dh(i+vec3(0,1,1)),dh(i+vec3(1,1,1)),f.x),f.y),f.z);}float dk;')
-    .replace('#include <color_fragment>', `#include <color_fragment>\n{float n=dn(vO*vec3(5.,7.,4.))*.55+dn(vO*vec3(24.,30.,17.))*.3+dn(vO*70.)*.22;float lo=1.-smoothstep(.20,1.05,vO.y+(.35-.35*smoothstep(-.2,1.9,vO.z)));dk=smoothstep(.62,.95,n*.75+lo*.62*uDirt+uDirt*.12)*min(1.,uDirt*1.4);dk=max(dk,lo*uDirt*.42);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.23,.145,.082)*(.7+n*.6),dk*.93);}`)
+const dirt = { value: 0 }, splash = { value: null }, car = { root: new T.Group(), body: new T.Group(), wheels: [], ghost: null }; scene.add(car.root); car.root.add(car.body);
+const muddy = m => { m.onBeforeCompile = s => { s.uniforms.uDirt = dirt; s.uniforms.tMud = splash; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position*1e-4;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDirt;uniform sampler2D tMud;varying vec3 vO;float dh(vec3 p){return fract(sin(dot(p,vec3(12.98,78.23,37.72)))*43758.55);}float dn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(dh(i),dh(i+vec3(1,0,0)),f.x),mix(dh(i+vec3(0,1,0)),dh(i+vec3(1,1,0)),f.x),f.y),mix(mix(dh(i+vec3(0,0,1)),dh(i+vec3(1,0,1)),f.x),mix(dh(i+vec3(0,1,1)),dh(i+vec3(1,1,1)),f.x),f.y),f.z);}float dk;')
+    .replace('#include <color_fragment>', `#include <color_fragment>\n{float n=dn(vO*vec3(5.,7.,4.))*.55+dn(vO*vec3(24.,30.,17.))*.3+dn(vO*70.)*.22;float lo=1.-smoothstep(.20,1.05,vO.y+(.35-.35*smoothstep(-.2,1.9,vO.z)));dk=smoothstep(.62,.95,n*.75+lo*.62*uDirt+uDirt*.12)*min(1.,uDirt*1.4);dk=max(dk,lo*uDirt*.42);float up=(vO.y-.14)/1.45+(1.-uDirt)*.5+.10-.16*smoothstep(.2,1.9,vO.z);float mk=texture2D(tMud,vec2((vO.z+vO.x)*.46,clamp(1.-up,.01,.99))).r;/* splashes, higher up as the run goes on */dk=max(dk,smoothstep(.30,.65,mk)*min(1.,uDirt*3.)*.92);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.23,.145,.082)*(.7+n*.6),dk*.93);}`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.95,dk);'); }; return m; };
 const std = o => new T.MeshStandardMaterial({ vertexColors: true, ...o }), phys = o => new T.MeshPhysicalMaterial({ vertexColors: true, ...o });
 // roughness and metalness come with the vertices (_rm), so that all solid parts of the car are drawn in one go
@@ -45,9 +46,9 @@ const MAT = { paint, vinyl: muddy(byVertex(std({ depthWrite: false, polygonOffse
 const cock = new Cockpit(shade, byVertex(std({}))); car.body.add(cock.root);
 const skin = {}; function dress(hq) { // the painted shell has pictures: colours with baked mud, and how glossy each spot is
   const pic = (u, srgb) => skin[u] ||= track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; ok(t); }; i.onerror = () => no(new Error(u)); i.src = u; }));
-  return Promise.all([pic(hq ? 'carpaint.webp' : 'carpaint_s.webp', true), pic('carpaint_r.webp')]).then(([a, b]) => { MAT.paint.map = a; MAT.paint.roughnessMap = b; MAT.paint.needsUpdate = true; });
+  return Promise.all([pic(hq ? 'carpaint.webp' : 'carpaint_s.webp', true), pic('carpaint_r.webp'), pic('mud.webp')]).then(([a, b, m]) => { m.wrapS = T.MirroredRepeatWrapping; splash.value = cock.mud.value = m; MAT.paint.map = a; MAT.paint.roughnessMap = b; MAT.paint.needsUpdate = true; });
 }
-MAT.glass.onBeforeCompile = inPaint; const glow = new Glow(R);
+MAT.glass.onBeforeCompile = inPaint; const glow = new Glow(R), film = new Film(R);
 const beam = new T.SpotLight(0xfff0d8, 0, 190, .8, 1, 1.12); beam.position.set(0, .74, -2.05); beam.target.position.set(0, -.30, -30); car.body.add(beam, beam.target); // both headlights and the lamps between them, in one
 async function loadCar() { carPart(0);
   const res = await fetch('car.json'); if (!res.ok) throw new Error(res.status); const rd = res.body.getReader(), parts = []; let n = 0; for (; ;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; carPart(n / 2.53e6); } carPart(1);
@@ -76,9 +77,9 @@ let built = '', carIn = null; const wait = ms => new Promise(r => setTimeout(r, 
 async function prepare() { // builds the chosen stage and light
   const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = true; go.textContent = '載入中'; await wait(40);
   setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar()]); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; if (!st || st.id !== opt.stage) { st = buildStage(opt.stage); plan = speedPlan(st, 7.2); } if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
-  skyO = sky(look, scene); skyO.add(ridges(st, look)); haze(look); strip?.dispose(); strip = treeStrip(R, stripMaterials(), look, TREE, rng(7)); mirror.uStrip.value = strip.texture; mirror.uLit.value.setScalar(1); if (opt.q !== '1') glow.free(); scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
+  skyO = sky(look, scene); skyO.add(ridges(st, look, pictures().hills)); haze(look); strip?.dispose(); strip = treeStrip(R, stripMaterials(), look, TREE, rng(7)); mirror.uStrip.value = strip.texture; mirror.uLit.value.setScalar(1); if (opt.q !== '1') { glow.free(); film.free(); } scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
   { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); envT?.dispose(); envT = e; scene.environment = e.texture; scene.environmentIntensity = look.env; p.dispose(); }
-  const night = opt.time === 'night'; beam.intensity = night ? 1500 : 0; beam.visible = night; MAT.lamp.emissiveIntensity = night ? 5 : 1.8; MAT.proj.emissiveIntensity = night ? 6 : .1;
+  const night = opt.time === 'night'; cock.thin = opt.q === '1' && film.ok ? night ? .22 : .55 : 1; /* light laid over full-range light counts for more */ beam.intensity = night ? 1500 : 0; beam.visible = night; MAT.lamp.emissiveIntensity = night ? 5 : 1.8; MAT.proj.emissiveIntensity = night ? 6 : .1;
   world = buildWorld(st, look, scene, opt.q === '1'); shade.stage(world.root, st, look.dir); dust ||= new Dust(scene, touch ? 260 : 520); tracks ||= new Tracks(scene); dust.m.uniforms.c.value.setRGB(...look.dust); dust.clear(); tracks.clear(); size();
   tell('打開車燈，準備出發', .95); await wait(60); built = key; G.st = st; G.c = newCar(st); G.c.x0 = 0; loadBest(); go.disabled = false; go.textContent = '出發'; menuCam = 0;
 }
@@ -177,9 +178,10 @@ function draw(dt, render = true) {
   car.root.updateMatrixWorld(); camera(dt || .016); skyO.position.copy(cam.position); shade.follow(c.x, c.y, c.z, c.yaw, dt);
   world.update(G.t, c, cam.position); if (G.mode === 'run' || G.mode === 'count') { hud(); snd.engine(c.rpm, G.gas || (G.mode === 'count' && G.rev || 0), Math.hypot(c.w, c.u), Math.abs(c.slipR) * Math.hypot(c.w, c.u), c.air > 0, c.surf, c.shift > 0); }
   { const L = st.locate(c.x, c.z, c.hint); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
-  if (render) { R.render(scene, cam); if (opt.q === '1') glow.draw(cam, look, cock.root.visible ? .4 : 1); }
+  if (render) shoot(dt);
 }
-Object.assign(G, { pads, pause, cock, shade, pace, draw, begin, menu, opt, prepare, R, scene, cam, car });
+function shoot(dt) { if (opt.q !== '1') { R.render(scene, cam); return; } film.draw(scene, cam, { dt, car: car.root, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, t: G.t }); glow.draw(cam, look, cock.root.visible ? .4 : 1); }
+Object.assign(G, { pads, pause, cock, shade, pace, draw, paint: shoot, film, begin, menu, opt, prepare, R, scene, cam, car });
 
 // ---------- start ----------
 menuUI(); show('menu'); size(); requestAnimationFrame(frame);
