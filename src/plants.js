@@ -35,7 +35,7 @@ export function plantMaterial(env, tC, tQ, cols, rows, views, per, sway, near) {
   const fade = near ? `if(vFar<${(R_NEAR - 1).toFixed(1)}&&smoothstep(${(R_NEAR - 8).toFixed(1)},${(R_NEAR - 5).toFixed(1)},vFar)<=dth()) discard;` : '';
   const m = solid(new T.MeshLambertMaterial({ alphaTest: .42, side: T.DoubleSide }));
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + V).replace('#include <begin_vertex>', mv);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG + DITH + TINT + 'uniform vec3 uSun,uSunC; float op;').replace('#include <map_fragment>', fade + PICK + (sway ? ` float gy=dot(pc.rgb,vec3(.3,.6,.1)); vec3 cc=mix(pc.rgb,gy*vec3(.92,1.12,.52),.38)*vec3(1.04,1.02,.80)*vK; float rt=smoothstep(.0,.30,vY+dth()*.10-.05); cc=mix(vec3(.060,.056,.026),cc,rt); pc.a*=smoothstep(-.02,.09,vY+dth()*.10-.06); diffuseColor=vec4(cc,pc.a);` : ' diffuseColor=vec4(pc.rgb*tintOf(vKd,pc.rgb)*vK,pc.a);'))
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG + DITH + TINT + 'uniform vec3 uSun,uSunC; float op;').replace('#include <map_fragment>', fade + PICK + (sway ? ` float gy=dot(pc.rgb,vec3(.3,.6,.1)); vec3 cc=vK>1.5?gy*mix(vec3(3.4,.85,.36),vec3(3.0,1.7,.45),smoothstep(.75,1.1,vK-2.))*(vK-2.):mix(pc.rgb,gy*vec3(.92,1.12,.52),.38)*vec3(1.04,1.02,.80)*vK; /* 2 and up: autumn colours */ float rt=smoothstep(.0,.30,vY+dth()*.10-.05); cc=mix(vec3(.060,.056,.026),cc,rt); pc.a*=smoothstep(-.02,.09,vY+dth()*.10-.06); diffuseColor=vec4(cc,pc.a);` : ' diffuseColor=vec4(pc.rgb*tintOf(vKd,pc.rgb)*vK,pc.a);'))
       .replace('#include <normal_fragment_begin>', `vec3 nq=mix(texture2D(tQ,vT.xy),texture2D(tQ,vT.zw),vF).rgb; op=nq.b; vec2 nn=nq.rg*2.-1.; vec3 nw=vR*nn.x+vec3(0.,nn.y,0.)+vD*sqrt(max(.05,1.-dot(nn,nn))); nw=normalize(nw+vec3(0.,${sway ? '.9' : '.22'},0.)+uSun*.25); vec3 normal=normalize((viewMatrix*vec4(nw,0.)).xyz); vec3 nonPerturbedNormal=normal;`)
       .replace('#include <aomap_fragment>', `float o2=smoothstep(.02,.85,op)${sway ? '*mix(.55,1.,vY)' : ''}; reflectedLight.indirectDiffuse*=${sway ? '1.25+.75*o2' : '.36+1.15*o2'}; reflectedLight.directDiffuse*=${sway ? '.22+1.05*o2' : '.08+1.15*o2*o2'};
         float back=pow(max(dot(-vD,uSun),0.),2.5); reflectedLight.directDiffuse+=diffuseColor.rgb*uSunC*back*o2*${sway ? '.34' : '.20'};`); };
@@ -118,7 +118,7 @@ function floor(env, st, root, hq, addHit, skip) {
 }
 
 // env: { A, TIME, SUN, SUNC }; returns the function to call each frame with the car and the camera's place
-export function buildPlants({ env, st, root, lods, hq, r, addHit, cz, hk }) {
+export function buildPlants({ env, st, root, lods, hq, r, addHit, cz, hk, glades = [] }) {
   const t0 = performance.now();
   const { A } = env, { x0, z0, nx, nz, D, dist } = st.grid, WX = (nx - 1) * D, WZ = (nz - 1) * D, group = (l, size, mats, shadow, far) => { const cc = new Map(), o = []; for (const p of l) { const k = Math.floor(p[0] / size) + ',' + Math.floor(p[2] / size); (cc.get(k) || cc.set(k, []).get(k)).push(p); } for (const q of cc.values()) { const m = plants(q, mats, shadow); root.add(m); lods.push([m, far]); o.push(m); } return o; };
   const L_ = [], ups = [];
@@ -127,7 +127,8 @@ export function buildPlants({ env, st, root, lods, hq, r, addHit, cz, hk }) {
       const L = d0 < 26 ? st.locate(x, z) : null, d = L ? L.d : d0; if (d < W + 3.1 || (d < W + 5.5 && r() < .5)) continue; if (cz.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 64)) continue;
       const zone = st.fbm(x * .011 + 9, z * .011, 2) + (r() - .5) * .30, edge = d < 15; let k = edge && r() < .42 ? (r() < .28 ? 7 : r() < .72 ? 3 : 6) : zone > .06 ? (r() < .55 ? 4 : 5) : (r() < .38 ? 0 : r() < .6 ? 1 : 2); if (!edge && r() < .13) k = zone > .06 ? 6 : 3;
       const small = k === 3 || k === 6 || k === 7, sc = k === 7 ? 1.15 + r() * .7 : small ? .38 + r() ** 1.4 * .72 : .72 + r() * .42; if (!free(x, z, small ? 1.4 : 2.5)) continue;
-      L_.push([x, st.ground(x, z) - .12, z, r() * 6.283, TREE[k][0] * sc, TREE[k][1] * sc, k, .74 + r() * .46, d]); if (d < 40) addHit(x, z, small ? .12 : .20); }
+      const yaw = r() * 6.283, tint = .74 + r() * .46; if (glades.some(([a, b, R]) => (a - x) ** 2 + (b - z) ** 2 < R * R)) continue; // room for a building
+      L_.push([x, st.ground(x, z) - .12, z, yaw, TREE[k][0] * sc, TREE[k][1] * sc, k, tint, d]); if (d < 40) addHit(x, z, small ? .12 : .20); }
     group(L_, 80, plantMaterial(env, A.tr, A.trn, 16, 4, 8, 2, false, hq), true, hq ? 460 : 380); if (hq) ups.push(nearTrees(env, L_.filter(l => l[8] < 48), root)); }
   const skip = (x, z) => cz.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 0);
   { // taller clumps standing in the short grass
