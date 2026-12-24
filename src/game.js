@@ -5,6 +5,7 @@ import { STAGES, W, buildStage } from './stage.js';
 import { newCar, place, step, speedPlan, robot } from './sim.js';
 import { LOOK, sky, buildWorld, loadAssets, Dust, Tracks } from './world.js';
 import { Sound } from './sound.js';
+import { track, carPart, tell, cover, uncover, fail } from './loading.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const MEDAL = { forest: [80, 90, 106], mountain: [88, 100, 118] }, MN = ['金牌', '銀牌', '銅牌'], MC = ['#f2c14a', '#cfd6dc', '#d08b57'];
@@ -35,12 +36,12 @@ const byVertex = m => { const f = m.onBeforeCompile; m.side = T.DoubleSide; m.on
 const paint = muddy(phys({ vertexColors: false, side: T.DoubleSide, roughness: 1, metalness: 0, clearcoat: .8, clearcoatRoughness: .08 })); { const f = paint.onBeforeCompile; paint.onBeforeCompile = s => { f(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat*=1.-smoothstep(.42,.75,roughnessFactor);\n#endif'); }; } // no varnish shine on mud
 const MAT = { paint, vinyl: muddy(byVertex(std({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -40 }))), wtext: byVertex(std({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })), proj: std({ roughness: .12, metalness: .75, emissive: 0xfff0cf, emissiveIntensity: .1 }), dark: muddy(byVertex(std({}))), cabin: byVertex(std({})), helm: byVertex(std({})), hub: byVertex(std({})), glass: new T.MeshStandardMaterial({ color: 0x10181c, roughness: .04, metalness: .1, transparent: true, opacity: .36, depthWrite: false }), lens: new T.MeshStandardMaterial({ color: 0x9a0a08, emissive: 0xff1a0c, emissiveIntensity: .04, roughness: .08, transparent: true, opacity: .5, depthWrite: false }), lamp: std({ roughness: .2, emissive: 0xfff0cf, emissiveIntensity: 1.6 }), tail: std({ roughness: .3, emissive: 0xff2010, emissiveIntensity: .5 }), tyre: byVertex(std({})), rim: byVertex(std({})) };
 const skin = {}; function dress(hq) { // the painted shell has pictures: colours with baked mud, and how glossy each spot is
-  const pic = (u, srgb) => skin[u] ||= new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; ok(t); }; i.onerror = () => no(new Error(u)); i.src = u; });
+  const pic = (u, srgb) => skin[u] ||= track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; ok(t); }; i.onerror = () => no(new Error(u)); i.src = u; }));
   return Promise.all([pic(hq ? 'carpaint.webp' : 'carpaint_s.webp', true), pic('carpaint_r.webp')]).then(([a, b]) => { MAT.paint.map = a; MAT.paint.roughnessMap = b; MAT.paint.needsUpdate = true; });
 }
 const beam = [-.66, .66].map(x => { const l = new T.SpotLight(0xfff0d8, 0, 190, .46, .8, 1.12); l.position.set(x, .70, -2.05); l.target.position.set(x * 2, -.55, -30); car.body.add(l, l.target); return l; });
-async function loadCar() {
-  const res = await fetch('car.json'); if (!res.ok) throw new Error(res.status); const rd = res.body.getReader(), parts = []; let n = 0; for (; ;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; $('go').textContent = `載入賽車 ${(n / 1e6).toFixed(1)} MB`; }
+async function loadCar() { carPart(0);
+  const res = await fetch('car.json'); if (!res.ok) throw new Error(res.status); const rd = res.body.getReader(), parts = []; let n = 0; for (; ;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; carPart(n / 2.53e6); } carPart(1);
   const raw = new Uint8Array(n); let o = 0; for (const p of parts) { raw.set(p, o); o += p.length; }
   // car.json holds the binary glTF model as base64 pieces (each a multiple of 4 characters)
   const bin = atob(JSON.parse(new TextDecoder().decode(raw)).join('')), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
@@ -61,18 +62,19 @@ async function loadCar() {
 // ---------- state ----------
 const G = window.__rally = { mode: 'load', t: 0, clock: 0, pen: 0, count: 0, splits: [], rec: [], best: null, noteI: 0, auto: false, c: null };
 const snd = new Sound(); snd.mute = !!store.get('mute', false);
-let built = ''; const wait = ms => new Promise(r => setTimeout(r, ms));
+let built = '', carIn = null; const wait = ms => new Promise(r => setTimeout(r, ms));
 async function prepare() { // builds the chosen stage and light
-  const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = true; go.textContent = '鋪設賽段中'; await wait(40);
-  setQ(); await dress(opt.q === '1'); await loadAssets(opt.q === '1', (a, b) => go.textContent = `載入實景素材 ${a}/${b}`); go.textContent = '鋪設賽段中'; await wait(30); look = LOOK[opt.time]; if (!st || st.id !== opt.stage) { st = buildStage(opt.stage); plan = speedPlan(st, 7.2); } if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
+  const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = true; go.textContent = '載入中'; await wait(40);
+  setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar()]); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; if (!st || st.id !== opt.stage) { st = buildStage(opt.stage); plan = speedPlan(st, 7.2); } if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
   skyO = sky(look, scene); scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
   { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); scene.environment = e.texture; scene.environmentIntensity = look.env; p.dispose(); }
   const night = opt.time === 'night'; beam.forEach(b => { b.intensity = night ? 900 : 0; b.visible = night; }); MAT.lamp.emissiveIntensity = night ? 5 : 1.8; MAT.proj.emissiveIntensity = night ? 6 : .1;
   world = buildWorld(st, look, scene, opt.q === '1'); dust ||= new Dust(scene, touch ? 260 : 520); tracks ||= new Tracks(scene); dust.m.uniforms.c.value.setRGB(...look.dust); dust.clear(); tracks.clear(); size();
-  built = key; G.st = st; G.c = newCar(st); G.c.x0 = 0; loadBest(); go.disabled = false; go.textContent = '出發'; menuCam = 0;
+  tell('打開車燈，準備出發', .95); await wait(60); built = key; G.st = st; G.c = newCar(st); G.c.x0 = 0; loadBest(); go.disabled = false; go.textContent = '出發'; menuCam = 0;
 }
 const bkey = () => `best.${opt.stage}`; function loadBest() { G.best = store.get(bkey(), null); }
 let menuCam = 0;
+async function open() { cover(!built); try { await prepare(); menu(); draw(.016); await wait(30); uncover(); } catch (e) { built = ''; fail(e); } } // the first picture is drawn behind the cover
 function show(id) { for (const k of ['menu', 'pause', 'end']) $(k).hidden = k !== id; $('hud').hidden = id === 'menu' || id === 'end'; $('touch').hidden = !touch; document.body.classList.toggle('touch', touch); size(); }
 function begin() { if (!st || !world) return; snd.start(); store.set('opt', opt); G.c = newCar(st); G.mode = 'count'; G.count = 3.6; G.clock = G.pen = 0; G.splits = []; G.rec = []; G.noteI = 0; G.spoke = -1; dirt.value = 0; dust.clear(); tracks.clear(); camV.set(0, 0, 0); camInit = true; $('split').textContent = ''; show(''); cvs.focus(); hud(true); }
 function menu() { G.mode = 'menu'; G.c = newCar(st); place(G.c, st, st.start + 15); dirt.value = .1; snd.idle(); show('menu'); }
@@ -95,9 +97,9 @@ function control() { let s = (K.l || tk.l ? 1 : 0) - (K.r || tk.r ? 1 : 0), gas 
 const camNext = () => { opt.cam = (opt.cam + 1) % 3; store.set('opt', opt); camInit = true; };
 const muteT = () => { snd.setMute(!snd.mute); store.set('mute', snd.mute); $('pmu').textContent = snd.mute ? '開啟聲音' : '關閉聲音'; };
 $('bcam').onclick = camNext; $('bres').onclick = rescue; $('bpau').onclick = () => pause(true); $('pgo').onclick = () => pause(false); $('pre').onclick = $('ego').onclick = begin; $('pme').onclick = $('eme').onclick = menu; $('pmu').onclick = muteT; $('pmu').textContent = snd.mute ? '開啟聲音' : '關閉聲音'; $('go').onclick = begin;
-$('enx').onclick = async () => { opt.stage = opt.stage === 'forest' ? 'mountain' : 'forest'; menuUI(); show('menu'); G.mode = 'load'; await prepare(); menu(); };
+$('enx').onclick = async () => { opt.stage = opt.stage === 'forest' ? 'mountain' : 'forest'; menuUI(); show('menu'); G.mode = 'load'; await open(); };
 function menuUI() { const b = $('pstage'); b.textContent = ''; for (const id in STAGES) { const e = document.createElement('button'), s = document.createElement('strong'), rec = store.get('best.' + id, null); e.id = 's-' + id; s.textContent = STAGES[id].name; e.append(s, STAGES[id].sub, document.createElement('br'), rec ? `最佳 ${fmt(rec.t)}` : `金牌 ${fmt(MEDAL[id][0])}`); e.setAttribute('aria-pressed', opt.stage === id); e.onclick = () => pickO('stage', id); b.append(e); } for (const [w, k] of [['ptime', 'time'], ['passist', 'assist'], ['pq', 'q']]) for (const e of $(w).children) { e.setAttribute('aria-pressed', opt[k] === e.dataset.v); e.onclick = () => pickO(k, e.dataset.v); } }
-let busy = Promise.resolve(); function pickO(k, v) { if (G.mode !== 'menu' || opt[k] === v) return; opt[k] = v; store.set('opt', opt); menuUI(); if (k === 'assist') return; G.mode = 'load'; busy = busy.then(prepare).then(menu); }
+let busy = Promise.resolve(); function pickO(k, v) { if (G.mode !== 'menu' || opt[k] === v) return; opt[k] = v; store.set('opt', opt); menuUI(); if (k === 'assist') return; G.mode = 'load'; busy = busy.then(open); }
 
 // ---------- pace notes ----------
 const NUM = ['', '一', '二', '三', '四', '五', '六'], label = n => n.jump ? '飛躍' : (n.dir > 0 ? '左 ' : '右 ') + (n.lvl ? n.lvl : '髮夾') + (n.long ? ' 長' : ''), say = n => n.jump ? '飛躍' : (n.dir > 0 ? '左' : '右') + (n.lvl ? NUM[n.lvl] : '髮夾') + (n.long ? '，長' : '');
@@ -143,7 +145,7 @@ function tick() {
 }
 let last = 0, acc = 0, fr = 0;
 function frame(now) {
-  requestAnimationFrame(frame); if (!st || !world || !car.helm || G.hold) return; let dt = last ? (now - last) / 1000 : 0; last = now; if (dt > .1) dt = .1; draw(dt);
+  requestAnimationFrame(frame); if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; if (dt > .1) dt = .1; draw(dt);
   // keep it fluid on slower machines
   if (G.mode === 'run') { slow = dt > .030 ? slow + 1 : Math.max(0, slow - .5); if (++fr > 60 && slow > 50) { slow = 0; if (ratio > 1) { ratio = Math.max(1, ratio - .35); R.setPixelRatio(ratio); size(); } else if (ratio > .75) { ratio = .75; R.setPixelRatio(ratio); size(); } else if (R.shadowMap.enabled) { sun.castShadow = false; R.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); } } }
 }
@@ -162,4 +164,4 @@ Object.assign(G, { draw, begin, menu, opt, prepare, R, scene, cam, car });
 
 // ---------- start ----------
 menuUI(); show('menu'); size(); requestAnimationFrame(frame);
-(async () => { try { await loadCar(); await prepare(); menu(); G.ready = true; } catch (e) { console.error(e); $('go').textContent = '載入失敗，請重新整理頁面'; } })();
+open().then(() => G.ready = !!built);

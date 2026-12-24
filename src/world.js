@@ -1,5 +1,6 @@
 // Everything you see around the car: sky, terrain, road, trees, crowd, arches, dust.
 import * as T from 'three';
+import { track } from './loading.js';
 import { W, smooth as ss, rng } from './stage.js';
 import { loadCrowd, buildCrowd } from './crowd.js';
 import { loadPlants, buildPlants } from './plants.js';
@@ -16,12 +17,10 @@ const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; 
 // 'ruts' is not tiled over the ground: it follows the middle of the road, wheel tracks and all.
 const LAYER = ['road', 'stones', 'moss', 'leaves', 'ruts'];
 let A = null; const got = {};
-const pic = u => got[u] ||= new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(u)); i.src = u; });
-export async function loadAssets(hq, tell) {
-  const s = hq ? '' : '_s', need = [...LAYER.flatMap(n => [n + '.webp', n + '_n.webp']), `trees${s}.webp`, `trees_n${s}.webp`, `cards${s}.webp`, `cards_n${s}.webp`, 'rock.webp', 'rock_n.webp', 'sky_dusk.webp', 'sky_night.webp', 'dust.webp']; let n = 0;
-  const im = Object.fromEntries(await Promise.all(need.map(async u => { const i = await pic(u); tell && tell(++n, need.length); return [u, i]; })));
-  await loadCrowd(hq);
-  const rocks = await (got.rocks ||= fetch('rocks.json').then(r => r.json())); await loadPlants(hq); if (A && A.hq === hq) return A;
+const pic = u => got[u] ||= track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(u)); i.src = u; }));
+export async function loadAssets(hq) {
+  const s = hq ? '' : '_s', need = [...LAYER.flatMap(n => [n + '.webp', n + '_n.webp']), `trees${s}.webp`, `trees_n${s}.webp`, `cards${s}.webp`, `cards_n${s}.webp`, 'rock.webp', 'rock_n.webp', 'sky_dusk.webp', 'sky_night.webp', 'dust.webp'];
+  const [im, rocks] = await Promise.all([Promise.all(need.map(async u => [u, await pic(u)])).then(Object.fromEntries), got.rocks ||= track('rocks.json', fetch('rocks.json').then(r => r.json())), loadCrowd(hq), loadPlants(hq)]); if (A && A.hq === hq) return A;
   if (A) for (const k of ['alb', 'nrm', 'tr', 'trn', 'ca', 'can']) A[k].dispose();
   const N = hq ? 1024 : 512, arr = (suf, srgb) => { const d = new Uint8Array(N * N * 4 * LAYER.length), [c, g] = cv(N, N); LAYER.forEach((l, i) => { g.drawImage(im[l + suf], 0, 0, N, N); d.set(g.getImageData(0, 0, N, N).data, i * N * N * 4); }); const t = new T.DataArrayTexture(d, N, N, LAYER.length); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = hq ? 8 : 3; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t; };
   const tx = (u, srgb, rep) => { const t = new T.Texture(im[u]); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = hq ? 4 : 1; if (rep) t.wrapS = t.wrapT = T.RepeatWrapping; t.premultiplyAlpha = false; t.needsUpdate = true; return t; };

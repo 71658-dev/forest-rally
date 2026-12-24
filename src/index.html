@@ -21,6 +21,38 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <canvas id="view" tabindex="0" aria-label="賽車畫面"></canvas>
 
 <style>
+#load{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(#8d8f86,#4c4a38 45%,#231d14);transition:opacity .4s}
+#load img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:42% 50%}
+#load.again{background:#0a1730b8}#load.again img,#load.again h1,#load.again .tip{display:none}
+#load.off{opacity:0;pointer-events:none}
+#lbox{position:relative;padding:90px max(24px,env(safe-area-inset-right)) max(26px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));background:linear-gradient(#0a173000,#0a1730d9 42%,#0a1730f2)}
+#lbox h1{margin:0 0 10px;font-weight:900;font-size:clamp(34px,6.4vw,56px);line-height:1.05}
+#lrow{display:flex;justify-content:space-between;gap:16px;font-weight:700;font-size:18px}
+#lpct{font-family:var(--num);font-weight:800;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
+#ltrack{position:relative;height:8px;margin:8px 0 10px;background:#ffffff2e;overflow:hidden}
+#lbar{height:100%;background:var(--or);transform:scaleX(0);transform-origin:0 50%;transition:transform .35s}
+#ltrack::after{content:"";position:absolute;inset:0;width:30%;background:linear-gradient(90deg,#fff0,#ffffff80,#fff0);animation:lrun 1.5s linear infinite} /* keeps moving while the page is busy */
+@keyframes lrun{from{transform:translateX(-100%)}to{transform:translateX(434%)}}
+#load .tip{margin:0;font-size:14px;opacity:.88}
+#lagain{background:var(--or);color:#1a0d06;padding:0 22px;margin-top:10px}
+#load.bad #ltrack,#load.bad #lpct,#load.bad .tip{display:none}
+@media(pointer:coarse){#load .keysonly{display:none}}
+</style>
+<div id="load">
+  <img src="load.webp" alt="" fetchpriority="high">
+  <div id="lbox">
+    <h1>林道拉力賽</h1>
+    <div id="lrow"><span id="ltxt" role="status">載入遊戲中</span><span id="lpct" aria-hidden="true">0%</span></div>
+    <div id="ltrack" role="progressbar" aria-label="載入進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="lbar"></div></div>
+    <p class="tip">第一次開啟要下載較多素材，請稍等一下。<span class="keysonly">等待時先記住：方向鍵或 WASD 駕駛，空白鍵是手煞車。</span></p>
+    <button id="lagain" hidden onclick="location.reload()">重新載入</button>
+  </div>
+</div>
+<script>
+window.loadFailed = t => { const l = document.getElementById('load'); l.hidden = false; l.classList.remove('off'); l.classList.add('bad'); document.getElementById('ltxt').textContent = t; document.getElementById('lagain').hidden = false; };
+</script>
+
+<style>
 #hud{position:fixed;inset:0;pointer-events:none;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));font-family:var(--num);text-shadow:0 1px 6px #0009}
 #clock{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);text-align:center}
 #time{font-weight:800;font-size:clamp(34px,6vw,54px);line-height:1;font-variant-numeric:tabular-nums}
@@ -110,9 +142,9 @@ kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin
 <script type="module" src="game.js"></script>
 <script>
 { // a plain message if 3D cannot start
-  const f=t=>{const b=document.getElementById('go');if(b&&b.disabled)b.textContent=t};
-  addEventListener('error',e=>{if(e.target&&e.target.tagName==='SCRIPT')f('遊戲檔案載入失敗，請重新整理')},true);
-  try{if(!document.createElement('canvas').getContext('webgl2'))f('這個瀏覽器不支援 3D 畫面')}catch(e){f('這個瀏覽器不支援 3D 畫面')}
+  const f=window.loadFailed;
+  addEventListener('error',e=>{if(e.target&&e.target.tagName==='SCRIPT')f('遊戲檔案下載失敗，請檢查網路後再試一次')},true);
+  try{if(!document.createElement('canvas').getContext('webgl2'))f('這個瀏覽器無法顯示 3D 畫面，請改用新版 Chrome、Edge、Firefox 或 Safari')}catch(e){f('這個瀏覽器無法顯示 3D 畫面，請改用新版 Chrome、Edge、Firefox 或 Safari')}
 }
 </script>
 </body>

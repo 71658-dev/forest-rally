@@ -1,6 +1,7 @@
 // Trees, grass, ferns, shrubs and dead wood. Far trees are baked pictures that turn to the viewer; close ones are real
 // branch-by-branch models built from the same scans; the short grass is real blades that follow the camera.
 import * as T from 'three';
+import { track } from './loading.js';
 import { W, rng } from './stage.js';
 
 const TREE = [[19.13, 7.19], [14.18, 6.56], [14.64, 7.24], [8.87, 6.01], [20.6, 9.45], [17.71, 8.84], [9.04, 5.94], [4.6, 5.94]]; // height, width in metres: fir a b c, young fir, pine a c, young pine, golden broadleaf
@@ -9,7 +10,7 @@ const cam = { value: new T.Vector3() }, R_NEAR = 30;
 let X = null; const got = {};
 
 export async function loadPlants(hq) { // extra files: close-up trees (fine quality only), ferns and dead wood
-  const pic = u => got[u] ||= new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(u)); i.src = u; }), js = u => got[u] ||= fetch(u).then(r => r.json());
+  const pic = u => got[u] ||= track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(u)); i.src = u; })), js = u => got[u] ||= track(u, fetch(u).then(r => r.json()));
   const tx = (i, srgb, an) => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = an; t.needsUpdate = true; return t; };
   const [pi, pj, ni, nn, nj] = await Promise.all([pic('props.webp'), js('props.json'), ...(hq ? [pic('near.webp'), pic('near_n.webp'), js('near.json')] : [])]);
   X ||= {}; X.props ||= tx(pi, true, 4); X.pj = pj; if (hq) { X.near ||= tx(ni, true, 4); X.nearN ||= tx(nn, false, 2); X.nj = nj; } return X;

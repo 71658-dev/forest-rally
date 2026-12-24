@@ -31,7 +31,7 @@ for (const [family, file, weights] of [['Noto Sans TC', 'noto-sans-tc', [400, 70
 // 3. 素材
 let data = '';
 for (const f of (await readdir(at('src'))).sort()) {
-  if (f.endsWith('.webp')) data += `<script type="text/plain" data-f="${f}">${await b64('src', f)}</script>\n`;
+  if (f.endsWith('.webp') && f !== 'load.webp') data += `<script type="text/plain" data-f="${f}">${await b64('src', f)}</script>\n`;
   if (f.endsWith('.json')) { const t = await text('src', f); if (t.includes('</')) throw new Error(f + ' 含有 </'); data += `<script type="text/plain" data-f="${f}">${t}</script>\n`; }
 }
 const helper = `<script>
@@ -53,6 +53,7 @@ const dialog = `<dialog id="licd" style="max-width:min(720px,92vw);max-height:86
 let html = (await text('src/index.html')).replaceAll('\r\n', '\n');
 html = html.replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${faces}</style>`).replace(/<meta name="claude:search"[^>]*>\n/, '').replace(/<script type="importmap">.*?<\/script>\n/s, '');
 html = swap(html, '（<a href="LICENSE-rocketbox.txt" style="color:inherit">MIT 授權</a>）', '（MIT）<br><a href="#" id="lic" style="color:inherit">授權聲明</a>');
+html = swap(html, 'src="load.webp"', `src="data:image/webp;base64,${await b64('src', 'load.webp')}"`);
 html = swap(html, '<script type="module" src="game.js"></script>\n', dialog + data + helper);
 html = swap(html, '</body>', `<script>${code}</script>\n</body>`);
 await mkdir(at('dist'), { recursive: true });

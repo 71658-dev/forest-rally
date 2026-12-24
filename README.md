@@ -54,6 +54,7 @@ npm run build   # 重新產生離線版
 | `src/crowd.js` | 觀眾 |
 | `src/trackside.js` | 拱門、警示帶、彎道牌、原木堆 |
 | `src/sound.js` | 聲音 |
+| `src/loading.js` | 載入畫面與進度 |
 | `src/*.webp`、`src/*.json` | 貼圖與模型 |
 | `offline/fonts/` | 離線版用的字型，只含目前用到的中文字 |
 | `tools/` | 開發伺服器與離線版打包程式 |

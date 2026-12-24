@@ -1,15 +1,16 @@
 // Spectators: people from the Microsoft Rocketbox library (MIT, see LICENSE-rocketbox.txt), moved by recorded motion.
 // Everyone in one group is one mesh, so a group costs a single draw call; bones are worked out here and sent as a small texture.
 import * as T from 'three';
+import { track } from './loading.js';
 
 const NB = 28, FPS = 15, got = {}; let A = null;
 const TURN = [0, .12, .28, .45, .72, 1, ...[0, 1].flatMap(() => [.45, .45, .45, .45, .45, .45, .45, 0, 0, 0, 0])]; // how much each bone follows the car
 const raw = (s, K) => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new K(a.buffer); };
-const pic = (u, srgb, an) => new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = an; t.needsUpdate = true; ok(t); }; i.onerror = () => no(new Error(u)); i.src = u; });
+const pic = (u, srgb, an) => track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = an; t.needsUpdate = true; ok(t); }; i.onerror = () => no(new Error(u)); i.src = u; }));
 
 export async function loadCrowd(hq) {
   const k = hq ? 1 : 0; return A = await (got[k] ||= (async () => {
-    const [d, map, nrm] = await Promise.all([fetch(hq ? 'people.json' : 'people_s.json').then(r => r.json()), pic(hq ? 'people.webp' : 'people_s.webp', true, hq ? 4 : 2), hq ? pic('people_n.webp', false, 2) : null]);
+    const [d, map, nrm] = await Promise.all([track(hq ? 'people.json' : 'people_s.json', fetch(hq ? 'people.json' : 'people_s.json').then(r => r.json())), pic(hq ? 'people.webp' : 'people_s.webp', true, hq ? 4 : 2), hq ? pic('people_n.webp', false, 2) : null]);
     const clips = d.clips.map(c => ({ ...c, q: raw(c.q, Int16Array), h: raw(c.h, Int16Array) })), q = new T.Quaternion(), v = new T.Vector3();
     const av = d.av.map(a => { const o = { n: a.n, f: a.f, p: raw(a.p, Int16Array), o: raw(a.o, Int8Array), u: raw(a.u, Uint16Array), b: raw(a.b, Uint8Array), w: raw(a.w, Uint8Array), i: raw(a.i, Uint16Array), rq: a.rq, rp: a.rp, off: new Float32Array(NB * 3) };
       for (let b = 1; b < NB; b++) { const p = d.par[b]; v.set(a.rp[b * 3] - a.rp[p * 3], a.rp[b * 3 + 1] - a.rp[p * 3 + 1], a.rp[b * 3 + 2] - a.rp[p * 3 + 2]).applyQuaternion(q.fromArray(a.rq, p * 4).normalize().invert()); v.toArray(o.off, b * 3); } return o; });
