@@ -71,6 +71,7 @@ npm run build   # 重新產生離線版
 | `src/trackside.js` | 拱門、警示帶、彎道牌、原木堆 |
 | `src/sound.js` | 聲音 |
 | `src/light.js` | 陽光陰影與車燈 |
+| `src/air.js` | 薄霧、光暈、陽光光束與車漆倒影 |
 | `src/pace.js` | 依電腦速度自動調整解析度 |
 | `src/loading.js` | 載入畫面與進度 |
 | `src/*.webp`、`src/*.json` | 貼圖與模型 |

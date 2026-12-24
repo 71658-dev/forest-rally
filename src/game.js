@@ -1,9 +1,11 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { STAGES, W, buildStage } from './stage.js';
+import { STAGES, W, buildStage, rng } from './stage.js';
 import { newCar, place, step, speedPlan, robot } from './sim.js';
-import { LOOK, sky, buildWorld, loadAssets, Dust, Tracks } from './world.js';
+import { LOOK, sky, buildWorld, loadAssets, stripMaterials, Dust, Tracks } from './world.js';
+import { haze, Glow, treeStrip, mirror, inPaint } from './air.js';
+import { TREE } from './plants.js';
 import { Shadows } from './light.js';
 import { Pace } from './pace.js';
 import { Sound } from './sound.js';
@@ -24,7 +26,7 @@ let ratio = 1; const setQ = () => { ratio = Math.min(devicePixelRatio || 1, opt.
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000);
 const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; R.setPixelRatio(r); size(); });
 const size = () => { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dust && (dust.m.uniforms.h.value = h * ratio * .9); };
-let envT, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size);
+let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size);
 
 // ---------- car ----------
 const dirt = { value: 0 }, car = { root: new T.Group(), body: new T.Group(), wheels: [], ghost: null }; scene.add(car.root); car.root.add(car.body);
@@ -35,12 +37,13 @@ const muddy = m => { m.onBeforeCompile = s => { s.uniforms.uDirt = dirt; s.verte
 const std = o => new T.MeshStandardMaterial({ vertexColors: true, ...o }), phys = o => new T.MeshPhysicalMaterial({ vertexColors: true, ...o });
 // roughness and metalness come with the vertices (_rm), so that all solid parts of the car are drawn in one go
 const byVertex = m => { const f = m.onBeforeCompile; m.side = T.DoubleSide; m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 _rm;varying vec2 vRM;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRM=_rm;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRM;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vRM.x;\n#include <roughnessmap_fragment>').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vRM.y;'); s.fragmentShader = s.fragmentShader.replace('float roughnessFactor=vRM.x;\n#include <roughnessmap_fragment>', 'float roughnessFactor=vRM.x;'); f && f(s); }; return m; };
-const paint = muddy(phys({ vertexColors: false, side: T.DoubleSide, roughness: 1, metalness: 0, clearcoat: .8, clearcoatRoughness: .08 })); { const f = paint.onBeforeCompile; paint.onBeforeCompile = s => { f(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat*=1.-smoothstep(.42,.75,roughnessFactor);\n#endif'); }; } // no varnish shine on mud
-const MAT = { paint, vinyl: muddy(byVertex(std({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -40 }))), wtext: byVertex(std({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })), proj: std({ roughness: .12, metalness: .75, emissive: 0xfff0cf, emissiveIntensity: .1 }), dark: muddy(byVertex(std({}))), cabin: byVertex(std({})), helm: byVertex(std({})), hub: byVertex(std({})), glass: new T.MeshStandardMaterial({ color: 0x10181c, roughness: .04, metalness: .1, transparent: true, opacity: .36, depthWrite: false }), lens: new T.MeshStandardMaterial({ color: 0x9a0a08, emissive: 0xff1a0c, emissiveIntensity: .04, roughness: .08, transparent: true, opacity: .5, depthWrite: false }), lamp: std({ roughness: .2, emissive: 0xfff0cf, emissiveIntensity: 1.6 }), tail: std({ roughness: .3, emissive: 0xff2010, emissiveIntensity: .5 }), tyre: byVertex(std({})), rim: byVertex(std({})) };
+const paint = muddy(phys({ vertexColors: false, side: T.DoubleSide, roughness: 1, metalness: 0, clearcoat: .8, clearcoatRoughness: .08 })); { const f = paint.onBeforeCompile; paint.onBeforeCompile = s => { f(s); inPaint(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat*=1.-smoothstep(.42,.75,roughnessFactor);material.clearcoatF0=vec3(.13);\n#endif'); }; } // no varnish shine on mud
+const MAT = { paint, vinyl: muddy(byVertex(std({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -40 }))), wtext: byVertex(std({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })), proj: std({ roughness: .12, metalness: .75, emissive: 0xfff0cf, emissiveIntensity: .1 }), dark: muddy(byVertex(std({}))), cabin: byVertex(std({})), helm: byVertex(std({})), hub: byVertex(std({})), glass: new T.MeshStandardMaterial({ color: 0x10181c, defines: { STANDARD: '', MIRROR_BASE: '' }, roughness: .04, metalness: .1, transparent: true, opacity: .36, depthWrite: false }), lens: new T.MeshStandardMaterial({ color: 0x9a0a08, emissive: 0xff1a0c, emissiveIntensity: .04, roughness: .08, transparent: true, opacity: .5, depthWrite: false }), lamp: std({ roughness: .2, emissive: 0xfff0cf, emissiveIntensity: 1.6 }), tail: std({ roughness: .3, emissive: 0xff2010, emissiveIntensity: .5 }), tyre: byVertex(std({})), rim: byVertex(std({})) };
 const skin = {}; function dress(hq) { // the painted shell has pictures: colours with baked mud, and how glossy each spot is
   const pic = (u, srgb) => skin[u] ||= track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; ok(t); }; i.onerror = () => no(new Error(u)); i.src = u; }));
   return Promise.all([pic(hq ? 'carpaint.webp' : 'carpaint_s.webp', true), pic('carpaint_r.webp')]).then(([a, b]) => { MAT.paint.map = a; MAT.paint.roughnessMap = b; MAT.paint.needsUpdate = true; });
 }
+MAT.glass.onBeforeCompile = inPaint; const glow = new Glow(R);
 const beam = new T.SpotLight(0xfff0d8, 0, 190, .8, 1, 1.12); beam.position.set(0, .74, -2.05); beam.target.position.set(0, -.30, -30); car.body.add(beam, beam.target); // both headlights and the lamps between them, in one
 async function loadCar() { carPart(0);
   const res = await fetch('car.json'); if (!res.ok) throw new Error(res.status); const rd = res.body.getReader(), parts = []; let n = 0; for (; ;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; carPart(n / 2.53e6); } carPart(1);
@@ -69,7 +72,7 @@ let built = '', carIn = null; const wait = ms => new Promise(r => setTimeout(r, 
 async function prepare() { // builds the chosen stage and light
   const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = true; go.textContent = '載入中'; await wait(40);
   setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar()]); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; if (!st || st.id !== opt.stage) { st = buildStage(opt.stage); plan = speedPlan(st, 7.2); } if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
-  skyO = sky(look, scene); scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
+  skyO = sky(look, scene); haze(look); strip?.dispose(); strip = treeStrip(R, stripMaterials(), look, TREE, rng(7)); mirror.uStrip.value = strip.texture; mirror.uLit.value.setScalar(1); if (opt.q !== '1') glow.free(); scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
   { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); envT?.dispose(); envT = e; scene.environment = e.texture; scene.environmentIntensity = look.env; p.dispose(); }
   const night = opt.time === 'night'; beam.intensity = night ? 1500 : 0; beam.visible = night; MAT.lamp.emissiveIntensity = night ? 5 : 1.8; MAT.proj.emissiveIntensity = night ? 6 : .1;
   world = buildWorld(st, look, scene, opt.q === '1'); shade.stage(world.root, st, look.dir); dust ||= new Dust(scene, touch ? 260 : 520); tracks ||= new Tracks(scene); dust.m.uniforms.c.value.setRGB(...look.dust); dust.clear(); tracks.clear(); size();
@@ -160,7 +163,8 @@ function draw(dt, render = true) {
   const gh = car.ghost, g = G.best && G.best.g; if (gh) { const q = G.clock * 10, i = Math.floor(q), f = q - i; gh.visible = !!(g && G.mode === 'run' && g[i + 1]); if (gh.visible) { const a = g[i], b = g[i + 1]; gh.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - .02, a[2] + (b[2] - a[2]) * f); gh.rotation.y = a[3] + (b[3] - a[3]) * f; if (gh.position.distanceTo(car.root.position) < 4) gh.visible = false; } }
   car.root.updateMatrixWorld(); camera(dt || .016); skyO.position.copy(cam.position); shade.follow(c.x, c.y, c.z, c.yaw, dt);
   world.update(G.t, c, cam.position); if (G.mode === 'run' || G.mode === 'count') { hud(); snd.engine(c.rpm, G.gas || (G.mode === 'count' && G.rev ? 1 : 0), Math.hypot(c.w, c.u), Math.abs(c.slipR) * Math.hypot(c.w, c.u), c.air > 0, c.surf, c.shift > 0); }
-  if (render) R.render(scene, cam);
+  { const L = st.locate(c.x, c.z, c.hint); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
+  if (render) { R.render(scene, cam); if (opt.q === '1') glow.draw(cam, look); }
 }
 Object.assign(G, { shade, pace, draw, begin, menu, opt, prepare, R, scene, cam, car });
 

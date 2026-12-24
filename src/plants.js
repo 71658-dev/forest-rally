@@ -4,7 +4,7 @@ import * as T from 'three';
 import { track } from './loading.js';
 import { W, rng } from './stage.js';
 
-const TREE = [[19.13, 7.19], [14.18, 6.56], [14.64, 7.24], [8.87, 6.01], [20.6, 9.45], [17.71, 8.84], [9.04, 5.94], [4.6, 5.94]]; // height, width in metres: fir a b c, young fir, pine a c, young pine, golden broadleaf
+export const TREE = [[19.13, 7.19], [14.18, 6.56], [14.64, 7.24], [8.87, 6.01], [20.6, 9.45], [17.71, 8.84], [9.04, 5.94], [4.6, 5.94]]; // height, width in metres: fir a b c, young fir, pine a c, young pine, golden broadleaf
 const CARD = [[.79, 1.65], [.72, 1.65], [.34, 1.2], [.87, .96], [.61, 1.06], [.92, 1.62]]; // dry, mixed, low, shrub, nettle, tall
 const cam = { value: new T.Vector3() }, R_NEAR = 30;
 let X = null; const got = {};
@@ -32,7 +32,7 @@ const PICK = `vec4 pc=mix(texture2D(tC,vT.xy),texture2D(tC,vT.zw),vF); vec2 ts=v
 // one upright card each, which turns to the viewer and shows the baked picture for that direction
 export function plantMaterial(env, tC, tQ, cols, rows, views, per, sway, near) {
   const u = { tC: { value: tC }, tQ: { value: tQ }, uT: env.TIME, uSun: env.SUN, uSunC: env.SUNC, uCam: cam }, V = VERT(cols, rows, views, per), mv = `vec3 pp; plant(pp); vec3 transformed=pp;${sway ? 'transformed.xz+=vec2(sin(uT*1.9+iP.x*.7+iP.z*.4),cos(uT*1.5+iP.x*.5))*.045*uv.y*uv.y*iS.x*1.6;' : ''}`;
-  const fade = near ? `if(vFar<${(R_NEAR - 1).toFixed(1)}&&smoothstep(${(R_NEAR - 7).toFixed(1)},${(R_NEAR - 1.5).toFixed(1)},vFar)<=dth()) discard;` : '';
+  const fade = near ? `if(vFar<${(R_NEAR - 1).toFixed(1)}&&smoothstep(${(R_NEAR - 8).toFixed(1)},${(R_NEAR - 5).toFixed(1)},vFar)<=dth()) discard;` : '';
   const m = solid(new T.MeshLambertMaterial({ alphaTest: .42, side: T.DoubleSide }));
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + V).replace('#include <begin_vertex>', mv);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG + DITH + TINT + 'uniform vec3 uSun,uSunC; float op;').replace('#include <map_fragment>', fade + PICK + (sway ? ` float gy=dot(pc.rgb,vec3(.3,.6,.1)); vec3 cc=mix(pc.rgb,gy*vec3(.92,1.12,.52),.38)*vec3(1.04,1.02,.80)*vK; float rt=smoothstep(.0,.30,vY+dth()*.10-.05); cc=mix(vec3(.060,.056,.026),cc,rt); pc.a*=smoothstep(-.02,.09,vY+dth()*.10-.06); diffuseColor=vec4(cc,pc.a);` : ' diffuseColor=vec4(pc.rgb*tintOf(vKd,pc.rgb)*vK,pc.a);'))
@@ -61,7 +61,7 @@ function nearTrees(env, list, root) {
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aR,aU; attribute vec4 iP,iS; varying vec3 vR,vU,vW; varying vec2 vV; varying float vK,vKd,vFar; uniform vec3 uCam; uniform float uT;').replace('#include <begin_vertex>', `float cy=cos(iP.w), sy=sin(iP.w); mat3 ry=mat3(cy,0.,-sy,0.,1.,0.,sy,0.,cy); vR=ry*aR; vU=ry*aU; vV=uv; vK=iS.w; vKd=iS.z; vFar=distance(uCam.xz,iP.xz); vec3 transformed=ry*position*iS.x; float rr=length(position.xz); transformed.xz+=vec2(sin(uT*1.3+iP.x+position.y*.6),cos(uT*1.1+iP.z+position.x))*.012*rr; transformed+=iP.xyz; vW=transformed;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vR,vU,vW; varying vec2 vV; varying float vK,vKd,vFar; uniform sampler2D tC,tQ; uniform vec3 uSun,uSunC,uCam; float op;\n' + DITH + TINT)
-      .replace('#include <map_fragment>', `if(smoothstep(${(R_NEAR - 7).toFixed(1)},${(R_NEAR - 1.5).toFixed(1)},vFar)>dth()) discard; vec4 pc=texture2D(tC,vV); vec2 ts=vec2(textureSize(tC,0)), ddx=dFdx(vV)*ts, ddy=dFdy(vV)*ts; float lod=max(0.,.5*log2(max(dot(ddx,ddx),dot(ddy,ddy)))); pc.a=min(1.,pc.a*(1.+lod*.20)); diffuseColor=vec4(pc.rgb*tintOf(vKd,pc.rgb)*vK,pc.a);`)
+      .replace('#include <map_fragment>', `if(smoothstep(${(R_NEAR - 4.5).toFixed(1)},${(R_NEAR - 1.5).toFixed(1)},vFar)>dth()) discard; /* the near tree is complete before the far picture goes */ vec4 pc=texture2D(tC,vV); vec2 ts=vec2(textureSize(tC,0)), ddx=dFdx(vV)*ts, ddy=dFdy(vV)*ts; float lod=max(0.,.5*log2(max(dot(ddx,ddx),dot(ddy,ddy)))); pc.a=min(1.,pc.a*(1.+lod*.20)); diffuseColor=vec4(pc.rgb*tintOf(vKd,pc.rgb)*vK,pc.a);`)
       .replace('#include <normal_fragment_begin>', `vec3 nq=texture2D(tQ,vV).rgb; op=nq.b; vec2 nn=nq.rg*2.-1.; vec3 cd=normalize(uCam-vW), dd=cross(vR,vU); if(dot(dd,cd)<0.) dd=-dd; vec3 nw=vR*nn.x+vU*nn.y+dd*sqrt(max(.05,1.-dot(nn,nn))); nw=normalize(nw+vec3(0.,.22,0.)+uSun*.25); vec3 normal=normalize((viewMatrix*vec4(nw,0.)).xyz); vec3 nonPerturbedNormal=normal;`)
       .replace('#include <aomap_fragment>', `float o2=smoothstep(.02,.85,op); reflectedLight.indirectDiffuse*=.36+1.15*o2; reflectedLight.directDiffuse*=.08+1.15*o2*o2; float back=pow(max(dot(-cd,uSun),0.),2.5); reflectedLight.directDiffuse+=diffuseColor.rgb*uSunC*back*o2*.20;`); };
   m.customProgramCacheKey = () => 'nearTree';

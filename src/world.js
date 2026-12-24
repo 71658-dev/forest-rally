@@ -3,12 +3,14 @@ import * as T from 'three';
 import { track } from './loading.js';
 import { W, smooth as ss, rng } from './stage.js';
 import { loadCrowd, buildCrowd } from './crowd.js';
-import { loadPlants, buildPlants } from './plants.js';
+import { loadPlants, buildPlants, plantMaterial, TREE } from './plants.js';
 import { trackside, stakesAndTape } from './trackside.js';
 
 export const LOOK = {
-  dusk: { sun: 0xffc48e, sunI: 4.8, dir: [-.70, .30, -.45], fog: 0xd9ab86, fogD: .0040, amb: [0xb6c6dc, 0x7a6348, 1.55], env: .75, exp: .98, dust: [.78, .62, .46], sky: 1.0, tint: [1.14, .98, .86] },
-  night: { sun: 0xa8c0ea, sunI: 1.2, dir: [.45, .50, -.4], fog: 0x0f1a30, fogD: .0060, amb: [0x4a689c, 0x222a38, 1.0], env: .30, exp: 1.3, dust: [.17, .17, .19], sky: .085, tint: [.8, .95, 1.25] }
+  dusk: { sun: 0xffc48e, sunI: 4.8, dir: [-.70, .30, -.45], fog: 0xd9ab86, fogD: .0040, amb: [0xb6c6dc, 0x7a6348, 1.55], env: .75, exp: .98, dust: [.78, .62, .46], sky: 1.0, tint: [1.14, .98, .86],
+    haze: [1, .83, .62, .0026], glow: [.72, .22], shaft: [1.0, .72, .44] },
+  night: { sun: 0xa8c0ea, sunI: 1.2, dir: [.45, .50, -.4], fog: 0x0f1a30, fogD: .0060, amb: [0x4a689c, 0x222a38, 1.0], env: .30, exp: 1.3, dust: [.17, .17, .19], sky: .085, tint: [.8, .95, 1.25],
+    haze: [.16, .23, .36, .0022], glow: [.42, .42], shaft: [.30, .40, .60] }
 };
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; };
 
@@ -108,6 +110,7 @@ export function buildWorld(st, look, scene, hq) {
 }
 
 // ---- dust and stones ----
+export const stripMaterials = () => plantMaterial({ TIME, SUN, SUNC }, A.tr, A.trn, 16, 4, 8, 2, false, false);
 export class Dust {
   constructor(scene, n = 420) { this.n = n; this.k = 0; this.P = new Float32Array(n * 3).fill(-999); this.V = new Float32Array(n * 3); this.A = new Float32Array(n * 3); this.L = new Float32Array(n * 3); // A: size, alpha, stone
     const g = this.g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(this.P, 3)); g.setAttribute('aA', new T.BufferAttribute(this.A, 3));
