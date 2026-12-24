@@ -4,6 +4,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { STAGES, W, buildStage } from './stage.js';
 import { newCar, place, step, speedPlan, robot } from './sim.js';
 import { LOOK, sky, buildWorld, loadAssets, Dust, Tracks } from './world.js';
+import { Shadows } from './light.js';
+import { Pace } from './pace.js';
 import { Sound } from './sound.js';
 import { track, carPart, tell, cover, uncover, fail } from './loading.js';
 
@@ -18,11 +20,11 @@ const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`
 
 // ---------- renderer ----------
 const cvs = $('view'), R = new T.WebGLRenderer({ canvas: cvs, antialias: true, context: cvs.getContext('webgl2', { alpha: false, antialias: true, stencil: false, powerPreference: 'high-performance' }) });
-let ratio = 1; const setQ = () => { ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); R.setPixelRatio(ratio); R.shadowMap.enabled = sun.castShadow = true; const m = opt.q === '1' ? 2048 : 1024; if (sun.shadow.mapSize.x !== m) { sun.shadow.mapSize.set(m, m); sun.shadow.map?.dispose(); sun.shadow.map = null; } MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; slow = 0; }; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.toneMapping = T.ACESFilmicToneMapping;
+let ratio = 1; const setQ = () => { ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); R.setPixelRatio(ratio); pace.limits(ratio, Math.min(ratio, touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.ACESFilmicToneMapping;
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000);
-const sun = new T.DirectionalLight(), hemi = new T.HemisphereLight(); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 190 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .035; scene.add(sun, sun.target, hemi);
+const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; R.setPixelRatio(r); size(); });
 const size = () => { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dust && (dust.m.uniforms.h.value = h * ratio * .9); };
-let slow = 0, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size);
+let envT, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size);
 
 // ---------- car ----------
 const dirt = { value: 0 }, car = { root: new T.Group(), body: new T.Group(), wheels: [], ghost: null }; scene.add(car.root); car.root.add(car.body);
@@ -39,16 +41,17 @@ const skin = {}; function dress(hq) { // the painted shell has pictures: colours
   const pic = (u, srgb) => skin[u] ||= track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; ok(t); }; i.onerror = () => no(new Error(u)); i.src = u; }));
   return Promise.all([pic(hq ? 'carpaint.webp' : 'carpaint_s.webp', true), pic('carpaint_r.webp')]).then(([a, b]) => { MAT.paint.map = a; MAT.paint.roughnessMap = b; MAT.paint.needsUpdate = true; });
 }
-const beam = [-.66, .66].map(x => { const l = new T.SpotLight(0xfff0d8, 0, 190, .46, .8, 1.12); l.position.set(x, .70, -2.05); l.target.position.set(x * 2, -.55, -30); car.body.add(l, l.target); return l; });
+const beam = new T.SpotLight(0xfff0d8, 0, 190, .8, 1, 1.12); beam.position.set(0, .74, -2.05); beam.target.position.set(0, -.30, -30); car.body.add(beam, beam.target); // both headlights and the lamps between them, in one
 async function loadCar() { carPart(0);
   const res = await fetch('car.json'); if (!res.ok) throw new Error(res.status); const rd = res.body.getReader(), parts = []; let n = 0; for (; ;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; carPart(n / 2.53e6); } carPart(1);
   const raw = new Uint8Array(n); let o = 0; for (const p of parts) { raw.set(p, o); o += p.length; }
   // car.json holds the binary glTF model as base64 pieces (each a multiple of 4 characters)
   const bin = atob(JSON.parse(new TextDecoder().decode(raw)).join('')), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf.buffer, ''), by = {}; g.scene.traverse(m => { if (m.isMesh) by[m.name] = m; });
-  const c = new T.Color(); for (const k in by) { const m = by[k], a = m.geometry.attributes.color; if (a) { const f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { c.setRGB(a.getX(i), a.getY(i), a.getZ(i), T.SRGBColorSpace); f.set([c.r, c.g, c.b], i * 3); } m.geometry.setAttribute('color', new T.BufferAttribute(f, 3)); } m.castShadow = ['paint', 'dark', 'tyre', 'rim'].includes(k); m.receiveShadow = !['glass', 'lens', 'lamp', 'proj', 'tail'].includes(k); m.material = MAT[k.replace(/[FR]$/, '')] || MAT.dark; }
+  const c = new T.Color(); for (const k in by) { const m = by[k], a = m.geometry.attributes.color; if (a) { const f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { c.setRGB(a.getX(i), a.getY(i), a.getZ(i), T.SRGBColorSpace); f.set([c.r, c.g, c.b], i * 3); } m.geometry.setAttribute('color', new T.BufferAttribute(f, 3)); } m.receiveShadow = !['glass', 'lens', 'lamp', 'proj', 'tail'].includes(k); m.material = MAT[k.replace(/[FR]$/, '')] || MAT.dark; }
   for (const k of ['paint', 'vinyl', 'dark', 'cabin', 'glass', 'lens', 'wtext', 'lamp', 'proj', 'tail', 'helm']) if (by[k]) car.body.add(by[k]); car.helm = by.helm; by.vinyl.renderOrder = 1; by.glass.renderOrder = by.lens.renderOrder = 3; car.outer = [by.glass];
   for (const [x, z] of [[-.815, -1.29], [.815, -1.29], [-.815, 1.29], [.815, 1.29]]) { const piv = new T.Group(), sp = new T.Group(), hub = by[z < 0 ? 'hubF' : 'hubR'].clone(); piv.position.set(x, .349, z); for (const k of ['tyre', 'rim']) { const m = by[k].clone(); if (x > 0) m.rotation.y = Math.PI; sp.add(m); } if (x > 0) hub.scale.x *= -1; piv.add(sp, hub); car.root.add(piv); car.wheels.push({ piv, sp, x, z }); }
+  car.root.updateMatrixWorld(true); shade.carShape([[by.paint, [by.paint, by.dark]], ...car.wheels.map(w => [w.sp.children[0], w.sp.children])]);
   { // exhaust flame, seen for a moment on gear changes and when the driver lifts off
     const ld = new T.TextureLoader(), u = 'flame.webp', ft = ld.load(u); ft.colorSpace = T.SRGBColorSpace; const mt = car.fm = new T.MeshBasicMaterial({ map: ft, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, fog: false }); for (const a of [0, 1.05, 2.1]) { const g = new T.PlaneGeometry(.75, .32).translate(.375, 0, 0).rotateX(a).rotateY(-Math.PI / 2), m = new T.Mesh(g, mt); m.position.set(0, .384, 1.98); m.renderOrder = 6; car.body.add(m); } }
   { // soft shade on the ground under the car, there also where the sun does not reach
@@ -56,7 +59,7 @@ async function loadCar() { carPart(0);
     car.shade = new T.Mesh(new T.PlaneGeometry(2.5, 4.9).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(e), transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 })); car.shade.position.set(0, .05, -.05); car.shade.renderOrder = 2; car.root.add(car.shade);
   }
   // ghost of the best run
-  const gm = new T.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: .20, depthWrite: false }), gh = new T.Group(); for (const k of ['paint', 'dark']) { const m = by[k].clone(); m.material = gm; m.castShadow = false; m.receiveShadow = false; gh.add(m); } for (const w of car.wheels) { const m = by.tyre.clone(); if (w.x > 0) m.rotation.y = Math.PI; m.material = gm; m.castShadow = false; m.position.copy(w.piv.position); gh.add(m); } gh.visible = false; scene.add(gh); car.ghost = gh;
+  const gm = new T.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: .20, depthWrite: false }), gh = new T.Group(); for (const k of ['paint', 'dark']) { const m = by[k].clone(); m.material = gm; m.receiveShadow = false; gh.add(m); } for (const w of car.wheels) { const m = by.tyre.clone(); if (w.x > 0) m.rotation.y = Math.PI; m.material = gm; m.position.copy(w.piv.position); gh.add(m); } gh.visible = false; scene.add(gh); car.ghost = gh;
 }
 
 // ---------- state ----------
@@ -67,9 +70,9 @@ async function prepare() { // builds the chosen stage and light
   const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = true; go.textContent = '載入中'; await wait(40);
   setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar()]); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; if (!st || st.id !== opt.stage) { st = buildStage(opt.stage); plan = speedPlan(st, 7.2); } if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
   skyO = sky(look, scene); scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
-  { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); scene.environment = e.texture; scene.environmentIntensity = look.env; p.dispose(); }
-  const night = opt.time === 'night'; beam.forEach(b => { b.intensity = night ? 900 : 0; b.visible = night; }); MAT.lamp.emissiveIntensity = night ? 5 : 1.8; MAT.proj.emissiveIntensity = night ? 6 : .1;
-  world = buildWorld(st, look, scene, opt.q === '1'); dust ||= new Dust(scene, touch ? 260 : 520); tracks ||= new Tracks(scene); dust.m.uniforms.c.value.setRGB(...look.dust); dust.clear(); tracks.clear(); size();
+  { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); envT?.dispose(); envT = e; scene.environment = e.texture; scene.environmentIntensity = look.env; p.dispose(); }
+  const night = opt.time === 'night'; beam.intensity = night ? 1500 : 0; beam.visible = night; MAT.lamp.emissiveIntensity = night ? 5 : 1.8; MAT.proj.emissiveIntensity = night ? 6 : .1;
+  world = buildWorld(st, look, scene, opt.q === '1'); shade.stage(world.root, st, look.dir); dust ||= new Dust(scene, touch ? 260 : 520); tracks ||= new Tracks(scene); dust.m.uniforms.c.value.setRGB(...look.dust); dust.clear(); tracks.clear(); size();
   tell('打開車燈，準備出發', .95); await wait(60); built = key; G.st = st; G.c = newCar(st); G.c.x0 = 0; loadBest(); go.disabled = false; go.textContent = '出發'; menuCam = 0;
 }
 const bkey = () => `best.${opt.stage}`; function loadBest() { G.best = store.get(bkey(), null); }
@@ -145,9 +148,8 @@ function tick() {
 }
 let last = 0, acc = 0, fr = 0;
 function frame(now) {
-  requestAnimationFrame(frame); if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; if (dt > .1) dt = .1; draw(dt);
-  // keep it fluid on slower machines
-  if (G.mode === 'run') { slow = dt > .030 ? slow + 1 : Math.max(0, slow - .5); if (++fr > 60 && slow > 50) { slow = 0; if (ratio > 1) { ratio = Math.max(1, ratio - .35); R.setPixelRatio(ratio); size(); } else if (ratio > .75) { ratio = .75; R.setPixelRatio(ratio); size(); } else if (R.shadowMap.enabled) { sun.castShadow = false; R.shadowMap.enabled = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); } } }
+  requestAnimationFrame(frame); if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; const real = Math.min(dt, .5); if (dt > .1) dt = .1; draw(dt);
+  if (G.mode === 'run') pace.frame(real); else pace.rest(); // keep it fluid on slower machines
 }
 function draw(dt, render = true) {
   const c = G.c; G.t += dt; G.land = G.hit = 0;
@@ -156,11 +158,11 @@ function draw(dt, render = true) {
   if (flashT > 0 && (flashT -= dt) <= 0) $('msg').textContent = '';
   if (G.mode !== 'pause') { pose(dt || .016); if (G.mode === 'run' || G.mode === 'end') effects(dt); dust.step(dt); }
   const gh = car.ghost, g = G.best && G.best.g; if (gh) { const q = G.clock * 10, i = Math.floor(q), f = q - i; gh.visible = !!(g && G.mode === 'run' && g[i + 1]); if (gh.visible) { const a = g[i], b = g[i + 1]; gh.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - .02, a[2] + (b[2] - a[2]) * f); gh.rotation.y = a[3] + (b[3] - a[3]) * f; if (gh.position.distanceTo(car.root.position) < 4) gh.visible = false; } }
-  car.root.updateMatrixWorld(); camera(dt || .016); skyO.position.copy(cam.position); const d = v1.set(...look.dir).normalize(), sx = Math.round(c.x / 2) * 2, sz = Math.round(c.z / 2) * 2; sun.target.position.set(sx - Math.sin(c.yaw) * 14, c.y, sz - Math.cos(c.yaw) * 14); sun.position.copy(sun.target.position).addScaledVector(d, 95);
+  car.root.updateMatrixWorld(); camera(dt || .016); skyO.position.copy(cam.position); shade.follow(c.x, c.y, c.z, c.yaw, dt);
   world.update(G.t, c, cam.position); if (G.mode === 'run' || G.mode === 'count') { hud(); snd.engine(c.rpm, G.gas || (G.mode === 'count' && G.rev ? 1 : 0), Math.hypot(c.w, c.u), Math.abs(c.slipR) * Math.hypot(c.w, c.u), c.air > 0, c.surf, c.shift > 0); }
   if (render) R.render(scene, cam);
 }
-Object.assign(G, { draw, begin, menu, opt, prepare, R, scene, cam, car });
+Object.assign(G, { shade, pace, draw, begin, menu, opt, prepare, R, scene, cam, car });
 
 // ---------- start ----------
 menuUI(); show('menu'); size(); requestAnimationFrame(frame);

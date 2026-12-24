@@ -22,7 +22,7 @@ export async function loadAssets(hq) {
   const s = hq ? '' : '_s', need = [...LAYER.flatMap(n => [n + '.webp', n + '_n.webp']), `trees${s}.webp`, `trees_n${s}.webp`, `cards${s}.webp`, `cards_n${s}.webp`, 'rock.webp', 'rock_n.webp', 'sky_dusk.webp', 'sky_night.webp', 'dust.webp'];
   const [im, rocks] = await Promise.all([Promise.all(need.map(async u => [u, await pic(u)])).then(Object.fromEntries), got.rocks ||= track('rocks.json', fetch('rocks.json').then(r => r.json())), loadCrowd(hq), loadPlants(hq)]); if (A && A.hq === hq) return A;
   if (A) for (const k of ['alb', 'nrm', 'tr', 'trn', 'ca', 'can']) A[k].dispose();
-  const N = hq ? 1024 : 512, arr = (suf, srgb) => { const d = new Uint8Array(N * N * 4 * LAYER.length), [c, g] = cv(N, N); LAYER.forEach((l, i) => { g.drawImage(im[l + suf], 0, 0, N, N); d.set(g.getImageData(0, 0, N, N).data, i * N * N * 4); }); const t = new T.DataArrayTexture(d, N, N, LAYER.length); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = hq ? 8 : 3; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t; };
+  const N = hq ? 1024 : 512, arr = (suf, srgb) => { const d = new Uint8Array(N * N * 4 * LAYER.length), [c, g] = cv(N, N); LAYER.forEach((l, i) => { g.drawImage(im[l + suf], 0, 0, N, N); d.set(g.getImageData(0, 0, N, N).data, i * N * N * 4); }); const t = new T.DataArrayTexture(d, N, N, LAYER.length); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? hq ? 6 : 2 : hq ? 2 : 1; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t; };
   const tx = (u, srgb, rep) => { const t = new T.Texture(im[u]); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = hq ? 4 : 1; if (rep) t.wrapS = t.wrapT = T.RepeatWrapping; t.premultiplyAlpha = false; t.needsUpdate = true; return t; };
   const sk = u => { const t = tx(u); t.generateMipmaps = false; t.minFilter = T.LinearFilter; t.wrapS = T.RepeatWrapping; return t; };
   const rk = (u, s) => { const t = tx(u, s, true); t.flipY = false; return t; };
@@ -30,24 +30,24 @@ export async function loadAssets(hq) {
 }
 
 const TIME = { value: 0 }, SUN = { value: new T.Vector3() }, SUNC = { value: new T.Color() };
-function groundMaterial(hq) {
+function groundMaterial(hq) { const N = hq ? 1024 : 512;
   const m = new T.MeshStandardMaterial({ roughness: .96, metalness: 0 });
   m.onBeforeCompile = s => { s.uniforms.tA = { value: A.alb }; s.uniforms.tN = { value: A.nrm };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aG; attribute vec3 aR; varying vec3 vR; varying vec2 vG; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR; vG=aG; vW=position.xz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vR; uniform mediump sampler2DArray tA,tN; varying vec2 vG; varying vec2 vW; vec3 gN; float gH,gW;
-      void lay(float w,float i,vec2 uv,vec2 dx,vec2 dy,inout vec3 c,inout vec3 n,inout float t){ if(w>.004){ vec3 k=textureGrad(tA,vec3(uv,i),dx,dy).rgb, q=textureGrad(tN,vec3(uv,i),dx,dy).rgb; float h=pow(w,1.)*(.12+q.b*q.b*1.6); h=h*h; c+=k*h; n+=vec3(q.rg*2.-1.,q.b)*h; t+=h; } }`)
+      void lay(float w,float i,vec2 uv,vec2 dx,vec2 dy,inout vec3 c,inout vec3 n,inout float t){ if(w>.02){ vec3 k=textureGrad(tA,vec3(uv,i),dx,dy).rgb, q=textureGrad(tN,vec3(uv,i),dx,dy).rgb; float h=pow(w,1.)*(.12+q.b*q.b*1.6); h=h*h; c+=k*h; n+=vec3(q.rg*2.-1.,q.b)*h; t+=h; } }`)
      .replace('#include <map_fragment>', `
       vec2 P=vW, dx=dFdx(P), dy=dFdy(P); float ao=abs(vG.y), g=vG.x;
-      vec3 b1=texture(tA,vec3(P*.013,2.)).rgb, b2=texture(tA,vec3(P*.0041+.3,1.)).rgb; float lo=b1.g*1.9+b2.r*.8;       // broad patches
+      float px=log2(max(1e-5,min(length(dx),length(dy)))*${N}.)+1.; vec3 b1=textureLod(tA,vec3(P*.013,2.),px-6.27).rgb, b2=textureLod(tA,vec3(P*.0041+.3,1.),px-7.93).rgb; float lo=b1.g*1.9+b2.r*.8;       // broad patches
       float rut=exp(-pow((ao-.86)/.36,2.)), mid=exp(-pow(vG.y/.40,2.)), rim=smoothstep(1.7,3.5,ao)*step(ao,30.);
       float road=1.-smoothstep(.12,.75,g+(lo-1.05)*.35*smoothstep(0.,.1,g));
-      float n3=texture(tA,vec3(P*.047+.17,3.)).r, n4=texture(tN,vec3(P*.021+.6,0.)).b;                                       // finer patches
+      float n3=textureLod(tA,vec3(P*.047+.17,3.),px-4.41).r, n4=textureLod(tN,vec3(P*.021+.6,0.),px-5.57).b;                                       // finer patches
       float st=road*clamp(.34+mid*.34+rim*.95-rut*.42+(lo-1.)*.7,0.,1.), gv=road*(1.-st*.85), rest=1.-road, lv=rest*smoothstep(.66,1.02,lo+.16*(1.-smoothstep(4.,9.,ao))), ms=rest-lv;
       vec3 c=vec3(0.),n=vec3(0.); float t=1e-5; mat2 r1=mat2(.8,.6,-.6,.8);
       float mixA=${hq ? 'smoothstep(.36,.64,n4)' : '1.'}; float rt=road*(1.-smoothstep(1.75,2.08,ao))*step(.5,dot(vR.yz,vR.yz))*.85; gv*=1.-rt; st*=1.-rt*.8; if(rt>.004){ vec2 u=vec2(.494+vG.y/4.16,vR.x/4.16), ux=dFdx(u), uy=dFdy(u); vec3 k=textureGrad(tA,vec3(u,4.),ux,uy).rgb, q=textureGrad(tN,vec3(u,4.),ux,uy).rgb; float h=rt*(.12+q.b*q.b*1.6); h*=h; vec2 m=q.rg*2.-1.; m=vec2(vR.y*m.x-vR.z*m.y,-vR.z*m.x-vR.y*m.y); c+=k*h; n+=vec3(m,q.b)*h; t+=h; } lay(gv*mixA,0.,P*.62,dx*.62,dy*.62,c,n,t); ${hq ? 'lay(gv*(1.-mixA),0.,(r1*P).yx*.43+.37,(r1*dx).yx*.43,(r1*dy).yx*.43,c,n,t);' : ''}
       float fall=road*smoothstep(1.2,3.6,ao)*step(ao,30.)*smoothstep(.20,.44,n3)*.55; lay(fall,3.,P*.55+.2,dx*.55,dy*.55,c,n,t);                    // leaves blown on to the verge of the road
-      lay(st,1.,r1*P*.36,r1*dx*.36,r1*dy*.36,c,n,t); lay(ms,2.,P*.56,dx*.56,dy*.56,c,n,t); lay(lv,3.,r1*P*.50,r1*dx*.50,r1*dy*.50,c,n,t);
+      lay(st,1.,r1*P*.36,r1*dx*.36,r1*dy*.36,c,n,t); float bl=.56*(1.+7.*smoothstep(14.,55.,length(vViewPosition))); lay(ms,2.,P*.56,dx*bl,dy*bl,c,n,t); lay(lv,3.,r1*P*.50,r1*dx*.50,r1*dy*.50,c,n,t);
       c/=t; n/=t; gN=vec3(n.xy*(1.5-.7*rut*road),0.); gH=n.z;
       c*=mix(.40,1.18,smoothstep(.02,.66,gH)); c*=mix(1.,.72,rut*road); c*=.66+.36*lo;                                       // hollows, wheel tracks, patches
       gW=road*smoothstep(.93,1.10,lo)*(.30+.70*rut)*smoothstep(.70,.34,gH+(1.-rut)*.10); gN.xy*=1.-.8*gW; c*=1.-.46*gW-.16*road*smoothstep(.9,1.15,lo);          // damp hollows
@@ -63,7 +63,7 @@ export function sky(look, scene) {
     fragmentShader: `uniform sampler2D t;uniform vec3 s,h,sc,tint;uniform float su,e,gl;varying vec3 d;void main(){vec3 k=normalize(d);float az=atan(k.x,-k.z)-atan(s.x,-s.z),v=.5-asin(clamp(k.y,-1.,1.))/3.14159265;
       vec3 c=pow(texture2D(t,vec2(su+az/6.2831853,1.-min(v,.518)/.529)).rgb,vec3(1.6));c=c/(1.-c*.97)*e*tint;float m=max(dot(k,s),0.);c+=sc*(pow(m,1400.)*9.+pow(m,40.)*.40+pow(m,7.)*.22)*gl;
       c=mix(c,h,smoothstep(.13,-.015,k.y)*.86);gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
-  SUN.value.copy(d); SUNC.value.set(look.sun).multiplyScalar(look.sunI); const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = -10; scene.add(o); return o;
+  SUN.value.copy(d); SUNC.value.set(look.sun).multiplyScalar(look.sunI); const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; scene.add(o); return o;
 }
 
 export function buildWorld(st, look, scene, hq) {
@@ -72,14 +72,14 @@ export function buildWorld(st, look, scene, hq) {
   { // terrain
     const { x0, z0, nx, nz, D, H, dist } = st.grid, P = new Float32Array(nx * nz * 3), U = new Float32Array(nx * nz * 2), A = new Float32Array(nx * nz * 2), I = new Uint32Array((nx - 1) * (nz - 1) * 6); let q = 0;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, d = dist[k], x = x0 + i * D, z = z0 + j * D; P[k * 3] = x; P[k * 3 + 1] = H[k] - (d < W + 2 ? 1.3 : d < st.EDGE ? .42 : 0); P[k * 3 + 2] = z; U[k * 2] = x * .27; U[k * 2 + 1] = z * .27; A[k * 2] = 1; A[k * 2 + 1] = 40; if (i < nx - 1 && j < nz - 1) { I[q++] = k; I[q++] = k + nx; I[q++] = k + 1; I[q++] = k + 1; I[q++] = k + nx; I[q++] = k + nx + 1; } }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('uv', new T.BufferAttribute(U, 2)); g.setAttribute('aG', new T.BufferAttribute(A, 2)); g.setIndex(new T.BufferAttribute(I, 1)); g.computeVertexNormals(); const m = new T.Mesh(g, gm); m.receiveShadow = true; root.add(m);
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('uv', new T.BufferAttribute(U, 2)); g.setAttribute('aG', new T.BufferAttribute(A, 2)); g.setIndex(new T.BufferAttribute(I, 1)); g.computeVertexNormals(); const m = new T.Mesh(g, gm); m.receiveShadow = true; m.renderOrder = 2; root.add(m); // the ground is dear to draw, so it goes last, where nothing hides it
   }
   { // road ribbon with verges, cut in lengths so that hidden ones are skipped
     const E = st.EDGE, C = [-E - 2.6, -E, -W - 3.4, -W - 1.7, -W - .5, -W + .4, -1.9, -.86, 0, .86, 1.9, W - .4, W + .5, W + 1.7, W + 3.4, E, E + 2.6], n = C.length, L = 60;
     for (let s0 = 0; s0 < st.N - 1; s0 += L) { const s1 = Math.min(st.N - 1, s0 + L), P = [], U = [], A = [], I = [], RR = [];
       for (let i = s0; i <= s1; i++) for (let k = 0; k < n; k++) { const o = C[k], x = st.X[i] + Math.cos(st.T[i]) * o, z = st.Z[i] - Math.sin(st.T[i]) * o, ao = Math.abs(o), e = k == 0 || k == n - 1; const y = ao <= W + .5 ? st.surface(x, z, { i, a: Math.min(i, st.N - 2), t: i > st.N - 2 ? 1 : 0, off: o, d: ao }) : st.ground(x, z, i) - (e ? 1.1 : 0);
         RR.push(i * 2 % 4096, Math.cos(st.T[i]), Math.sin(st.T[i])); P.push(x, y, z); U.push(x * .27, z * .27); A.push(ao < W - .2 ? 0 : ss(W - .5, W + 1.3, ao), o); if (i < s1 && k < n - 1) { const b = (i - s0) * n + k; I.push(b, b + 1, b + n, b + 1, b + n + 1, b + n); } }
-      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setAttribute('aG', new T.Float32BufferAttribute(A, 2)); g.setAttribute('aR', new T.Float32BufferAttribute(RR, 3)); g.setIndex(I); g.computeVertexNormals(); const m = new T.Mesh(g, gm); m.receiveShadow = true; root.add(m); }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setAttribute('aG', new T.Float32BufferAttribute(A, 2)); g.setAttribute('aR', new T.Float32BufferAttribute(RR, 3)); g.setIndex(I); g.computeVertexNormals(); const m = new T.Mesh(g, gm); m.receiveShadow = true; m.renderOrder = 1; root.add(m); }
   }
   // ---- forest ----
   const hit = new Map(), hk = (a, b) => a * 73856093 ^ b * 19349663, addHit = (x, z, R) => { const k = hk(Math.floor(x / 8), Math.floor(z / 8)); (hit.get(k) || hit.set(k, []).get(k)).push([x, z, R]); };
