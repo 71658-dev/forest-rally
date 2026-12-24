@@ -44,7 +44,7 @@ const OFF={u:{},s(n){const e=document.querySelector('script[data-f="'+n+'"]');if
 // 4. 授權聲明視窗
 const notes = [['觀眾模型：Microsoft Rocketbox', 'microsoft-rocketbox'], ['3D 程式庫：three.js', 'three'], ['字型：Noto Sans TC', 'noto-sans-tc'], ['字型：Saira Condensed', 'saira-condensed']];
 let legal = ''; for (const [t, f] of notes) legal += `${t}\n\n${await text('licenses', f + '.txt')}\n\n`;
-legal = (legal + '地面、植物、岩石與天空素材：Poly Haven（CC0）').replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+legal = (legal + '地面、植物與岩石素材：Poly Haven（CC0）；天空、遠山、林地與部分植物：以 Gemini 生成').replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 const dialog = `<dialog id="licd" style="max-width:min(720px,92vw);max-height:86vh;overflow:auto;background:#10234a;color:#f6f4ee;border:0;padding:20px;touch-action:pan-y"><button id="licx" style="background:#ff5a1f;color:#1a0d06;padding:0 18px">關閉</button><pre style="white-space:pre-wrap;font:13px/1.5 monospace">${legal}</pre></dialog>
 <script>{const d=document.getElementById("licd");document.getElementById("lic").onclick=e=>{e.preventDefault();d.showModal()};document.getElementById("licx").onclick=()=>d.close()}</script>
 `;
