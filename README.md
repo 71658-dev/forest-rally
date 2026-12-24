@@ -1,12 +1,28 @@
 # 林道拉力賽
 
+![林道拉力賽的載入畫面：27 號賽車停在森林賽段的起點拱門前](docs/loading.jpg)
+
+> **完全由 AI 設計開發：Claude + Gemini，搭配 Blender 製作 3D 賽車。**
+
 在瀏覽器玩的 3D 拉力賽車遊戲。有「暮林」與「雲山」兩個賽段，可選傍晚或夜間，用鍵盤、觸控或手把操作。
+
+## 由 AI 設計開發
+
+這個專案由人提出想法、試玩和決定方向，設計與開發都交給 AI 完成。
+
+| 工具 | 負責的部分 |
+|---|---|
+| **Claude** | 遊戲設計、全部程式、車輛物理、賽段、畫面與介面、測試，以及操作 Blender 建模 |
+| **Gemini** | 概念圖，以及路面胎痕、沙塵、排氣管火焰、彎道牌的貼圖 |
+| **Blender** | 製作 27 號賽車的 3D 模型，約 350 萬面，再減面成遊戲版本 |
+
+森林與地面的實景素材、觀眾模型、3D 程式庫和字型來自開放授權的專案，列在[素材授權](#素材授權)。
 
 ## 線上玩
 
 **https://71658-dev.github.io/forest-rally/**
 
-用電腦或手機的瀏覽器開啟就能玩。第一次要下載約 12 MB（流暢畫質）或 20 MB（精細畫質）。
+用電腦或手機的瀏覽器開啟就能玩。第一次要下載約 13 MB（流暢畫質）或 21 MB（精細畫質）。
 
 推送 `src/` 的更新到 `main` 後，網站會自動更新。
 
@@ -57,6 +73,7 @@ npm run build   # 重新產生離線版
 | `src/loading.js` | 載入畫面與進度 |
 | `src/*.webp`、`src/*.json` | 貼圖與模型 |
 | `offline/fonts/` | 離線版用的字型，只含目前用到的中文字 |
+| `docs/` | README 用的圖片 |
 | `tools/` | 開發伺服器與離線版打包程式 |
 
 新增的中文字如果不在 `offline/fonts/` 裡，離線版會改用電腦內建的字型顯示。
@@ -64,8 +81,8 @@ npm run build   # 重新產生離線版
 ## 素材授權
 
 - 地面、植物、岩石與天空：[Poly Haven](https://polyhaven.com)，CC0
-- 路面胎痕、沙塵、排氣管火焰與彎道牌（`ruts`、`dust`、`flame`、`board`）：專案作者提供的素材
-- 賽車（`car.json`、`carpaint*`）：專案自製模型 `rally_car_27.glb` 的減面版，車上的品牌與人名皆為虛構
+- 路面胎痕、沙塵、排氣管火焰與彎道牌（`ruts`、`dust`、`flame`、`board`）：以 Gemini 生成
+- 賽車（`car.json`、`carpaint*`）：由 Claude 操作 Blender 製作，車上的品牌與人名皆為虛構
 - 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT
 - 3D 程式庫：[three.js](https://threejs.org)，MIT
 - 字型：Noto Sans TC、Saira Condensed，SIL OFL
