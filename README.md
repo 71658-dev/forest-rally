@@ -63,6 +63,7 @@ npm run build   # 重新產生離線版
 ## 素材授權
 
 - 地面、植物、岩石與天空：[Poly Haven](https://polyhaven.com)，CC0
+- 路面胎痕、沙塵、排氣管火焰與彎道牌（`ruts`、`dust`、`flame`、`board`）：專案作者提供的素材
 - 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT
 - 3D 程式庫：[three.js](https://threejs.org)，MIT
 - 字型：Noto Sans TC、Saira Condensed，SIL OFL

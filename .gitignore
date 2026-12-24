@@ -2,6 +2,9 @@
 node_modules/
 dist/
 
+# 原始素材庫，只在本機使用
+forest_rally_assets/
+
 # 記錄與暫存
 *.log
 *.tmp
