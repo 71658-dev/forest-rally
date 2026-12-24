@@ -5,7 +5,7 @@ import { W, rng } from './stage.js';
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 const tex = (c, srgb = true) => { const t = new T.CanvasTexture(c); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
 const ld = new T.TextureLoader(), kept = {}, file = (u, srgb) => kept[u] ||= (() => { const t = ld.load(u); if (srgb) t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return t; })();
-const wood = (color = 0xffffff) => new T.MeshStandardMaterial({ map: file('planks.webp', true), normalMap: file('planks_n.webp'), roughness: .9, color });
+export const wood = (color = 0xffffff) => new T.MeshStandardMaterial({ map: file('planks.webp', true), normalMap: file('planks_n.webp'), roughness: .9, color });
 const time = { value: 0 }, M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), V = new T.Vector3(), S = new T.Vector3(1, 1, 1);
 const spatter = (g, w, h, q, n, y0) => { for (let i = 0; i < n; i++) { const y = h - q() ** 1.8 * (h - y0), R = .5 + q() ** 5 * w * .012; g.fillStyle = `rgba(${95 + q() * 40},${72 + q() * 30},${48 + q() * 20},${.12 + q() * .4})`; g.beginPath(); g.ellipse(q() * w, y, R, R * (.7 + q()), 0, 0, 7); g.fill(); } };
 

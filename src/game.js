@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { STAGES, W, buildStage, rng } from './stage.js';
 import { newCar, place, step, speedPlan, robot } from './sim.js';
 import { LOOK, sky, buildWorld, loadAssets, stripMaterials, Dust, Tracks } from './world.js';
+import { ridges } from './scenery.js';
 import { haze, Glow, treeStrip, mirror, inPaint } from './air.js';
 import { TREE } from './plants.js';
 import { Cockpit } from './cockpit.js';
@@ -74,7 +75,7 @@ let built = '', carIn = null; const wait = ms => new Promise(r => setTimeout(r, 
 async function prepare() { // builds the chosen stage and light
   const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = true; go.textContent = '載入中'; await wait(40);
   setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar()]); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; if (!st || st.id !== opt.stage) { st = buildStage(opt.stage); plan = speedPlan(st, 7.2); } if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
-  skyO = sky(look, scene); haze(look); strip?.dispose(); strip = treeStrip(R, stripMaterials(), look, TREE, rng(7)); mirror.uStrip.value = strip.texture; mirror.uLit.value.setScalar(1); if (opt.q !== '1') glow.free(); scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
+  skyO = sky(look, scene); skyO.add(ridges(st, look)); haze(look); strip?.dispose(); strip = treeStrip(R, stripMaterials(), look, TREE, rng(7)); mirror.uStrip.value = strip.texture; mirror.uLit.value.setScalar(1); if (opt.q !== '1') glow.free(); scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
   { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); envT?.dispose(); envT = e; scene.environment = e.texture; scene.environmentIntensity = look.env; p.dispose(); }
   const night = opt.time === 'night'; beam.intensity = night ? 1500 : 0; beam.visible = night; MAT.lamp.emissiveIntensity = night ? 5 : 1.8; MAT.proj.emissiveIntensity = night ? 6 : .1;
   world = buildWorld(st, look, scene, opt.q === '1'); shade.stage(world.root, st, look.dir); dust ||= new Dust(scene, touch ? 260 : 520); tracks ||= new Tracks(scene); dust.m.uniforms.c.value.setRGB(...look.dust); dust.clear(); tracks.clear(); size();

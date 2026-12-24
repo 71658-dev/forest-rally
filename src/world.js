@@ -5,6 +5,7 @@ import { W, smooth as ss, rng } from './stage.js';
 import { loadCrowd, buildCrowd } from './crowd.js';
 import { loadPlants, buildPlants, plantMaterial, TREE } from './plants.js';
 import { trackside, stakesAndTape } from './trackside.js';
+import { landmarks, rockMaterial, scenery } from './scenery.js';
 
 export const LOOK = {
   dusk: { sun: 0xffc48e, sunI: 4.8, dir: [-.70, .30, -.45], fog: 0xd9ab86, fogD: .0040, amb: [0xb6c6dc, 0x7a6348, 1.55], env: .75, exp: .98, dust: [.78, .62, .46], sky: 1.0, tint: [1.14, .98, .86],
@@ -53,7 +54,7 @@ function groundMaterial(hq) { const N = hq ? 1024 : 512;
       c/=t; n/=t; gN=vec3(n.xy*(1.5-.7*rut*road),0.); gH=n.z;
       c*=mix(.40,1.18,smoothstep(.02,.66,gH)); c*=mix(1.,.72,rut*road); c*=.66+.36*lo;                                       // hollows, wheel tracks, patches
       gW=road*smoothstep(.93,1.10,lo)*(.30+.70*rut)*smoothstep(.70,.34,gH+(1.-rut)*.10); gN.xy*=1.-.8*gW; c*=1.-.46*gW-.16*road*smoothstep(.9,1.15,lo);          // damp hollows
-      float gy=dot(c,vec3(.3,.6,.1)); c=mix(c*vec3(.90,.84,.78),mix(vec3(gy),c,.80)*vec3(.62,.50,.33),rest); diffuseColor.rgb=c;`)
+      float gy=dot(c,vec3(.3,.6,.1)); c=mix(c*vec3(.90,.84,.78),mix(vec3(gy),c,.80)*mix(vec3(.55,.54,.29),vec3(.68,.50,.30),smoothstep(.80,1.12,lo+(n3-.3)*.8)),rest); diffuseColor.rgb=c;`)
      .replace('#include <normal_fragment_maps>', `vec3 gT=(viewMatrix*vec4(1.,0.,0.,0.)).xyz, gB=(viewMatrix*vec4(0.,0.,1.,0.)).xyz; float nz=sqrt(max(.08,1.-dot(gN.xy,gN.xy))); normal=normalize(gT*gN.x+gB*gN.y+normal*nz);`)
      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(.98,.82,rut*road),.16,gW);'); };
   return m;
@@ -87,9 +88,9 @@ export function buildWorld(st, look, scene, hq) {
   const hit = new Map(), hk = (a, b) => a * 73856093 ^ b * 19349663, addHit = (x, z, R) => { const k = hk(Math.floor(x / 8), Math.floor(z / 8)); (hit.get(k) || hit.set(k, []).get(k)).push([x, z, R]); };
   const crowd = []; let cn = 0; for (const n of st.notes) if (!n.jump && n.lvl <= 3 && cn < 7 && n.s > st.start + 90 && n.s < st.finish - 40) { crowd.push({ i: Math.round((n.s + n.len * .55) / 2), side: n.dir }); cn++; } crowd.push({ i: Math.round((st.finish + 12) / 2), side: 1 }, { i: Math.round((st.start + 10) / 2), side: -1 }, { i: Math.round((st.start + 14) / 2), side: 1 });
   const cz = crowd.map(c => { const o = c.side * (W + 7.5); return [st.X[c.i] + Math.cos(st.T[c.i]) * o, st.Z[c.i] - Math.sin(st.T[c.i]) * o]; });
-  const veg = buildPlants({ env: { A, TIME, SUN, SUNC }, st, root, lods, hq, r, addHit, cz, hk });
+  const env = { A, TIME, SUN, SUNC }, sites = landmarks(st, cz), veg = buildPlants({ env, st, root, lods, hq, r, addHit, cz, hk, glades: sites.flatMap(s => s.clear) }); let boulders;
   { // rocks: mossy boulders off the road, loose stones along its edges
-    const geo = A.rocks.map(({ P, U, I }) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g; }), mt = new T.MeshStandardMaterial({ map: A.rock, normalMap: A.rockn, roughness: .95, color: new T.Color(1.5, 1.42, 1.32) }), mp = new T.MeshStandardMaterial({ map: A.rock, roughness: .95, color: new T.Color(1.55, 1.4, 1.2) }), peb = [1, 2, 3, 4].map(k => { const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); const q = 1 + .75 * st.fbm(V.x * 1.1 + k * 7, V.y * 1.1 + V.z * 1.7 + k, 2); p.setXYZ(i, V.x * q * 1.15, V.y * q * .72, V.z * q); } g.computeVertexNormals(); return g; }); geo.push(...peb); const sets = geo.map(() => []);
+    const geo = A.rocks.map(({ P, U, I }) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g; }), mt = rockMaterial(A, new T.Color(1.5, 1.42, 1.32)), mp = new T.MeshStandardMaterial({ map: A.rock, roughness: .95, color: new T.Color(1.55, 1.4, 1.2) }), peb = [1, 2, 3, 4].map(k => { const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); const q = 1 + .75 * st.fbm(V.x * 1.1 + k * 7, V.y * 1.1 + V.z * 1.7 + k, 2); p.setXYZ(i, V.x * q * 1.15, V.y * q * .72, V.z * q); } g.computeVertexNormals(); return g; }); boulders = geo.slice(); geo.push(...peb); const sets = geo.map(() => []);
     for (let i = 0; i < 300; i++) { const s = Math.floor(r() * (st.N - 1)), o = (r() < .5 ? -1 : 1) * (W + 1.9 + r() * 15), x = st.X[s] + Math.cos(st.T[s]) * o, z = st.Z[s] - Math.sin(st.T[s]) * o, R = .10 + r() ** 4 * .75, L = st.locate(x, z, s); if (L.d < W + 1.3 + R * 1.5) continue; sets[Math.floor(r() * 6)].push([x, st.ground(x, z, s) - R * .22, z, R]); if (R > .30) addHit(x, z, R * 1.05); }
     for (let i = 0; i < (hq ? 5200 : 1900); i++) { const s = Math.floor(r() * (st.N - 1)), e = r() < .72, o = e ? (r() < .5 ? -1 : 1) * (W - .35 + (r() + r() - 1) * 1.1) : (r() - .5) * 2 * W, j = r() * 2, x = st.X[s] + Math.cos(st.T[s]) * o - Math.sin(st.T[s]) * j, z = st.Z[s] - Math.sin(st.T[s]) * o - Math.cos(st.T[s]) * j, R = (.010 + r() ** 5 * .055) * (e ? 1.25 : .8); sets[6 + Math.floor(r() * 4)].push([x, st.ground(x, z, s), z, R]); }
     sets.forEach((l, k) => { const big = k < 6, cc = new Map(); for (const p of l) { const q = big ? '' : Math.floor(p[0] / 60) + ',' + Math.floor(p[2] / 60); (cc.get(q) || cc.set(q, []).get(q)).push(p); } for (const c of cc.values()) { const m = new T.InstancedMesh(geo[k], big ? mt : mp, c.length); c.forEach(([x, y, z, R], i) => { M.compose(V.set(x, y, z), Q.setFromEuler(new T.Euler((r() - .5) * .5, r() * 6.28, (r() - .5) * .5)), Sc.set(R, R * (.8 + r() * .5), R)); m.setMatrixAt(i, M); const b = .7 + r() * .5; m.setColorAt(i, col.setRGB(b, b * .97, b * .93)); }); m.castShadow = big; m.receiveShadow = true; m.computeBoundingSphere(); root.add(m); lods.push([m, big ? 300 : 65]); } });
@@ -104,6 +105,7 @@ export function buildWorld(st, look, scene, hq) {
   // ---- arches, corner boards, timber ----
   const near = (x, z, f) => { const a = Math.floor(x / 8), b = Math.floor(z / 8); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = hit.get(hk(a + i, b + j)); if (l) for (const h of l) f(h[0], h[1], h[2]); } };
   trackside({ root, st, addHit, near, up, r, free: (x, z) => !cz.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 500) });
+  scenery({ env, st, look, root, lods, hq, addHit, near, up, sites, crowd: crowd.map((c, i) => ({ ...c, x: cz[i][0], z: cz[i][1] })), rocks: boulders });
   return { root, near,
     update(t, c, cam) { TIME.value = t; for (const [m, d] of lods) { const s = m.boundingSphere; m.visible = s.center.distanceTo(cam) - s.radius < d; } for (const f of up) f(t, c, cam); veg(c, cam); },
     dispose() { scene.remove(root); root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } };

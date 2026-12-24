@@ -67,6 +67,7 @@ npm run build   # 重新產生離線版
 | `src/stage.js` | 兩個賽段的路線與地形 |
 | `src/world.js` | 天空、地面、路面、石頭、沙塵 |
 | `src/plants.js` | 樹木、草與林地植物 |
+| `src/scenery.js` | 林下植物、岩石、圍籬、石牆、草捆、旗幟、小木屋、落葉與遠山 |
 | `src/crowd.js` | 觀眾 |
 | `src/trackside.js` | 拱門、警示帶、彎道牌、原木堆 |
 | `src/sound.js` | 聲音 |
