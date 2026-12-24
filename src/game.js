@@ -6,6 +6,7 @@ import { newCar, place, step, speedPlan, robot } from './sim.js';
 import { LOOK, sky, buildWorld, loadAssets, stripMaterials, Dust, Tracks } from './world.js';
 import { haze, Glow, treeStrip, mirror, inPaint } from './air.js';
 import { TREE } from './plants.js';
+import { Cockpit } from './cockpit.js';
 import { Shadows } from './light.js';
 import { Pace } from './pace.js';
 import { Sound } from './sound.js';
@@ -39,6 +40,7 @@ const std = o => new T.MeshStandardMaterial({ vertexColors: true, ...o }), phys 
 const byVertex = m => { const f = m.onBeforeCompile; m.side = T.DoubleSide; m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 _rm;varying vec2 vRM;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRM=_rm;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRM;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vRM.x;\n#include <roughnessmap_fragment>').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vRM.y;'); s.fragmentShader = s.fragmentShader.replace('float roughnessFactor=vRM.x;\n#include <roughnessmap_fragment>', 'float roughnessFactor=vRM.x;'); f && f(s); }; return m; };
 const paint = muddy(phys({ vertexColors: false, side: T.DoubleSide, roughness: 1, metalness: 0, clearcoat: .8, clearcoatRoughness: .08 })); { const f = paint.onBeforeCompile; paint.onBeforeCompile = s => { f(s); inPaint(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat*=1.-smoothstep(.42,.75,roughnessFactor);material.clearcoatF0=vec3(.13);\n#endif'); }; } // no varnish shine on mud
 const MAT = { paint, vinyl: muddy(byVertex(std({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -40 }))), wtext: byVertex(std({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })), proj: std({ roughness: .12, metalness: .75, emissive: 0xfff0cf, emissiveIntensity: .1 }), dark: muddy(byVertex(std({}))), cabin: byVertex(std({})), helm: byVertex(std({})), hub: byVertex(std({})), glass: new T.MeshStandardMaterial({ color: 0x10181c, defines: { STANDARD: '', MIRROR_BASE: '' }, roughness: .04, metalness: .1, transparent: true, opacity: .36, depthWrite: false }), lens: new T.MeshStandardMaterial({ color: 0x9a0a08, emissive: 0xff1a0c, emissiveIntensity: .04, roughness: .08, transparent: true, opacity: .5, depthWrite: false }), lamp: std({ roughness: .2, emissive: 0xfff0cf, emissiveIntensity: 1.6 }), tail: std({ roughness: .3, emissive: 0xff2010, emissiveIntensity: .5 }), tyre: byVertex(std({})), rim: byVertex(std({})) };
+const cock = new Cockpit(shade, byVertex(std({}))); car.body.add(cock.root);
 const skin = {}; function dress(hq) { // the painted shell has pictures: colours with baked mud, and how glossy each spot is
   const pic = (u, srgb) => skin[u] ||= track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; ok(t); }; i.onerror = () => no(new Error(u)); i.src = u; }));
   return Promise.all([pic(hq ? 'carpaint.webp' : 'carpaint_s.webp', true), pic('carpaint_r.webp')]).then(([a, b]) => { MAT.paint.map = a; MAT.paint.roughnessMap = b; MAT.paint.needsUpdate = true; });
@@ -117,10 +119,14 @@ function hud(force) { const c = G.c; $('time').textContent = fmt(G.clock + G.pen
 
 // ---------- camera ----------
 const camP = new T.Vector3(), camV = new T.Vector3(), camL = new T.Vector3(), v1 = new T.Vector3(), v2 = new T.Vector3(), qn = new T.Quaternion(), eu = new T.Euler(0, 0, 0, 'YXZ'); let camInit = true, shake = 0, camYaw = 0;
+function inside(on) { // in the driver's seat the car itself is hidden once its pictures are here
+  const full = cock.show(on); for (const m of car.body.children) if (m.isMesh) m.visible = !full; for (const w of car.wheels) w.piv.visible = !full; if (!full) for (const m of car.outer) m.visible = !on;
+  if (full) cock.update(car.body, look, HA, G.c.steer * 4.2, { gear: G.c.w < -.5 ? 'R' : G.c.gear, kmh: Math.round(Math.hypot(G.c.w, G.c.u) * 3.6), rpm: clamp(G.c.rpm, 0, 1), time: fmt(G.clock + G.pen), left: Math.max(0, Math.round((st.finish - G.c.s) / 10) * 10) }, G.t);
+}
 function camera(dt) {
   const c = G.c, v = Math.hypot(c.w, c.u);
-  if (G.mode === 'menu' || G.mode === 'load') { menuCam += dt * (calm ? 0 : .10); for (const m of car.outer) m.visible = true; const wide = innerWidth > 900, a = c.yaw + Math.PI + .62 + Math.sin(menuCam) * .42, d = wide ? 6.2 : innerWidth < innerHeight ? 9.6 : 6.8; camP.set(c.x + Math.sin(a) * d, c.y + 1.35, c.z + Math.cos(a) * d); const g = st ? st.ground(camP.x, camP.z, c.hint) + .5 : 0; camP.y = Math.max(camP.y, g); cam.position.copy(camP); cam.fov = 44; v1.set(c.x, c.y + .7, c.z); cam.lookAt(v1); if (wide) cam.setViewOffset(innerWidth, innerHeight, -210, 0, innerWidth, innerHeight); else if (innerWidth > innerHeight) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .32, 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .32, innerWidth, innerHeight); cam.updateProjectionMatrix(); camInit = true; return; }
-  if (cam.view) cam.clearViewOffset(); for (const m of car.outer) m.visible = opt.cam !== 2;
+  if (G.mode === 'menu' || G.mode === 'load') { menuCam += dt * (calm ? 0 : .10); inside(false); const wide = innerWidth > 900, a = c.yaw + Math.PI + .62 + Math.sin(menuCam) * .42, d = wide ? 6.2 : innerWidth < innerHeight ? 9.6 : 6.8; camP.set(c.x + Math.sin(a) * d, c.y + 1.35, c.z + Math.cos(a) * d); const g = st ? st.ground(camP.x, camP.z, c.hint) + .5 : 0; camP.y = Math.max(camP.y, g); cam.position.copy(camP); cam.fov = 44; v1.set(c.x, c.y + .7, c.z); cam.lookAt(v1); if (wide) cam.setViewOffset(innerWidth, innerHeight, -210, 0, innerWidth, innerHeight); else if (innerWidth > innerHeight) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .32, 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .32, innerWidth, innerHeight); cam.updateProjectionMatrix(); camInit = true; return; }
+  if (cam.view) cam.clearViewOffset(); inside(opt.cam === 2 && G.mode !== 'end');
   if (opt.cam === 0 || G.mode === 'end') { const slip = v > 5 && c.w > 0 ? Math.atan2(c.u, c.w) : 0, ty = c.yaw - slip * .62; if (camInit) camYaw = ty; camYaw += Math.atan2(Math.sin(ty - camYaw), Math.cos(ty - camYaw)) * Math.min(1, dt * 6.5); const d = 5.5 + v * .022 + (G.mode === 'end' ? 2.5 : 0), sy = Math.sin(camYaw), cy = Math.cos(camYaw); v1.set(c.x + sy * d, c.y + 1.95, c.z + cy * d); const g = st.ground(v1.x, v1.z, c.hint) + 1.0; if (camInit) camP.copy(v1); camP.x = v1.x; camP.z = v1.z; camP.y += (Math.max(v1.y, g) - camP.y) * Math.min(1, dt * 7); v2.set(c.x - sy * 4.5, c.y + .95 + c.gp * 2.2, c.z - cy * 4.5); if (camInit) camL.copy(v2); camL.x = v2.x; camL.z = v2.z; camL.y += (v2.y - camL.y) * Math.min(1, dt * 9); cam.position.copy(camP); if (!calm) { shake *= 1 - 5 * dt; const s = shake * .06 + v * .00022 * (1 + (1 - c.surf) * 5); cam.position.x += (Math.random() - .5) * s; cam.position.y += (Math.random() - .5) * s; } cam.lookAt(camL); cam.fov = (innerWidth < innerHeight ? 72 : 56) + (calm ? 0 : v * .28); }
   else { const o = opt.cam === 1 ? [0, 1.12, -.95] : [-.36, 1.13, -.13]; v1.set(...o).applyMatrix4(car.body.matrixWorld); cam.position.copy(v1); car.body.getWorldQuaternion(qn); eu.setFromQuaternion(qn, 'YXZ'); eu.x = eu.x * .8 - (opt.cam === 2 ? .075 : .035); eu.z *= .7; eu.y += clamp(c.steer * .12, -.1, .1); if (!calm) { shake *= 1 - 5 * dt; eu.x += (Math.random() - .5) * (shake * .01 + v * .00005); } cam.quaternion.setFromEuler(eu); cam.fov = (innerWidth < innerHeight ? 82 : 66) + (calm ? 0 : v * .14); }
   cam.updateProjectionMatrix(); camInit = false;
@@ -164,10 +170,10 @@ function draw(dt, render = true) {
   car.root.updateMatrixWorld(); camera(dt || .016); skyO.position.copy(cam.position); shade.follow(c.x, c.y, c.z, c.yaw, dt);
   world.update(G.t, c, cam.position); if (G.mode === 'run' || G.mode === 'count') { hud(); snd.engine(c.rpm, G.gas || (G.mode === 'count' && G.rev ? 1 : 0), Math.hypot(c.w, c.u), Math.abs(c.slipR) * Math.hypot(c.w, c.u), c.air > 0, c.surf, c.shift > 0); }
   { const L = st.locate(c.x, c.z, c.hint); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
-  if (render) { R.render(scene, cam); if (opt.q === '1') glow.draw(cam, look); }
+  if (render) { R.render(scene, cam); if (opt.q === '1') glow.draw(cam, look, cock.root.visible ? .4 : 1); }
 }
-Object.assign(G, { shade, pace, draw, begin, menu, opt, prepare, R, scene, cam, car });
+Object.assign(G, { cock, shade, pace, draw, begin, menu, opt, prepare, R, scene, cam, car });
 
 // ---------- start ----------
 menuUI(); show('menu'); size(); requestAnimationFrame(frame);
-open().then(() => G.ready = !!built);
+open().then(() => { G.ready = !!built; if (built) cock.load(opt.q === '1').catch(e => console.warn('cockpit', e)); });

@@ -22,7 +22,7 @@
 
 **https://71658-dev.github.io/forest-rally/**
 
-用電腦或手機的瀏覽器開啟就能玩。第一次要下載約 13 MB（流暢畫質）或 21 MB（精細畫質）。
+用電腦或手機的瀏覽器開啟就能玩。第一次要下載約 14 MB（流暢畫質）或 22 MB（精細畫質）。
 
 推送 `src/` 的更新到 `main` 後，網站會自動更新。
 
@@ -72,6 +72,7 @@ npm run build   # 重新產生離線版
 | `src/sound.js` | 聲音 |
 | `src/light.js` | 陽光陰影與車燈 |
 | `src/air.js` | 薄霧、光暈、陽光光束與車漆倒影 |
+| `src/cockpit.js` | 車內視角：烘焙內裝、方向盤與即時儀表 |
 | `src/pace.js` | 依電腦速度自動調整解析度 |
 | `src/loading.js` | 載入畫面與進度 |
 | `src/*.webp`、`src/*.json` | 貼圖與模型 |
@@ -85,7 +86,7 @@ npm run build   # 重新產生離線版
 
 - 地面、植物、岩石與天空：[Poly Haven](https://polyhaven.com)，CC0
 - 路面胎痕、沙塵、排氣管火焰與彎道牌（`ruts`、`dust`、`flame`、`board`）：以 Gemini 生成
-- 賽車（`car.json`、`carpaint*`）：由 Claude 操作 Blender 製作，車上的品牌與人名皆為虛構
+- 賽車（`car.json`、`carpaint*`、`cockpit*`）：由 Claude 操作 Blender 製作，車上的品牌與人名皆為虛構
 - 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT
 - 3D 程式庫：[three.js](https://threejs.org)，MIT
 - 字型：Noto Sans TC、Saira Condensed，SIL OFL

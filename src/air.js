@@ -37,14 +37,14 @@ export class Glow {
     const rt = q => new T.WebGLRenderTarget(Math.max(1, Math.ceil(x / q)), Math.max(1, Math.ceil(y / q)), { type: T.HalfFloatType, depthBuffer: false }); this.lv = [4, 8, 16, 32].map(rt); this.ray = rt(4); }
   free() { this.copy?.dispose(); this.lv?.forEach(r => r.dispose()); this.ray?.dispose(); this.w = 0; }
   pass(m, to, src) { if (src) { m.uniforms.t.value = src; const i = src.image; m.uniforms.p?.value.set(1 / i.width, 1 / i.height); } this.quad.material = m; this.R.setRenderTarget(to); this.R.render(this.scene, this.cam); }
-  draw(cam, look) { // call right after the scene has been drawn on the canvas
+  draw(cam, look, amount = 1) { // call right after the scene has been drawn on the canvas
     const R = this.R, { lv, s } = (this.fit(), this), auto = R.autoClear; R.copyFramebufferToTexture(this.copy); R.autoClear = false;
     this.bright.uniforms.k.value = look.glow[0]; this.pass(this.bright, lv[0], this.copy); for (let i = 1; i < lv.length; i++) this.pass(this.down, lv[i], lv[i - 1].texture);
     // the sun's place on the screen; the shafts fade out as it leaves the picture
     s.set(...look.dir).normalize().transformDirection(cam.matrixWorldInverse); const front = -s.z; let k = 0; if (front > .05) { s.applyMatrix4(cam.projectionMatrix); const out = Math.max(Math.abs(s.x), Math.abs(s.y)); k = 1 - Math.min(1, Math.max(0, (out - .9) / .7)); s.set(s.x / 2 + .5, s.y / 2 + .5, 0); }
-    s.z = k * k * (3 - 2 * k); this.mix.uniforms.c.value.setRGB(...look.shaft); if (s.z > 0) { this.rays.uniforms.asp.value = this.w / this.h; this.pass(this.rays, this.ray, lv[1].texture); } else this.mix.uniforms.c.value.set(0);
+    s.z = k * k * (3 - 2 * k); this.mix.uniforms.c.value.setRGB(...look.shaft).multiplyScalar(amount); if (s.z > 0) { this.rays.uniforms.asp.value = this.w / this.h; this.pass(this.rays, this.ray, lv[1].texture); } else this.mix.uniforms.c.value.set(0);
     for (let i = lv.length - 1; i > 0; i--) this.pass(this.up, lv[i - 1], lv[i].texture);
-    this.mix.uniforms.g.value = lv[0].texture; this.mix.uniforms.r.value = this.ray.texture; this.mix.uniforms.a.value = look.glow[1]; this.pass(this.mix, null); R.autoClear = auto;
+    this.mix.uniforms.g.value = lv[0].texture; this.mix.uniforms.r.value = this.ray.texture; this.mix.uniforms.a.value = look.glow[1] * amount; this.pass(this.mix, null); R.autoClear = auto;
   }
 }
 
