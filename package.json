@@ -1,0 +1,15 @@
+{
+  "name": "wrc-game",
+  "version": "1.0.0",
+  "private": true,
+  "description": "林道拉力賽：可在瀏覽器遊玩的 3D 拉力賽車遊戲",
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "build": "node tools/build-offline.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "three": "0.170.0"
+  }
+}

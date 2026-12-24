@@ -1,0 +1,62 @@
+# 林道拉力賽
+
+在瀏覽器玩的 3D 拉力賽車遊戲。有「暮林」與「雲山」兩個賽段，可選傍晚或夜間，用鍵盤、觸控或手把操作。
+
+## 直接玩（離線版）
+
+用 Chrome、Edge、Firefox 或 Safari 開啟 `dist/林道拉力賽_離線版.html`，不需要網路，也不用安裝。
+
+`dist/` 是產生出來的檔案，不放進 git。從 git 重新取得專案後，照下面的步驟產生。
+
+## 開發
+
+需要 Node.js 18 以上。
+
+```bash
+npm install     # 第一次要安裝
+npm start       # 開 http://localhost:8080，改完重新整理就能看到
+npm run build   # 重新產生離線版
+```
+
+`npm start` 開的是線上版，3D 程式庫與字型會從網路載入，所以開發時需要網路。直接點兩下 `src/index.html` 無法執行。
+
+## 操作
+
+| 按鍵 | 功能 |
+|---|---|
+| 方向鍵或 W A S D | 駕駛 |
+| 空白鍵 | 手煞車 |
+| C | 切換視角 |
+| R | 回賽道 |
+| P | 暫停 |
+| M | 靜音 |
+
+電腦較慢時，在選單選「流暢畫質」。
+
+## 檔案
+
+| 位置 | 內容 |
+|---|---|
+| `src/index.html` | 選單與畫面資訊 |
+| `src/game.js` | 主程式：畫面、操作、計時、選單 |
+| `src/sim.js` | 車輛物理與自動駕駛 |
+| `src/stage.js` | 兩個賽段的路線與地形 |
+| `src/world.js` | 天空、地面、路面、石頭、沙塵 |
+| `src/plants.js` | 樹木、草與林地植物 |
+| `src/crowd.js` | 觀眾 |
+| `src/trackside.js` | 拱門、警示帶、彎道牌、原木堆 |
+| `src/sound.js` | 聲音 |
+| `src/*.webp`、`src/*.json` | 貼圖與模型 |
+| `offline/fonts/` | 離線版用的字型，只含目前用到的中文字 |
+| `tools/` | 開發伺服器與離線版打包程式 |
+
+新增的中文字如果不在 `offline/fonts/` 裡，離線版會改用電腦內建的字型顯示。
+
+## 素材授權
+
+- 地面、植物、岩石與天空：[Poly Haven](https://polyhaven.com)，CC0
+- 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT
+- 3D 程式庫：[three.js](https://threejs.org)，MIT
+- 字型：Noto Sans TC、Saira Condensed，SIL OFL
+
+授權全文在 `licenses/`。

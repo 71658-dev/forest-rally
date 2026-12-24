@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>林道拉力賽</title>
+<meta name="claude:search" content="A playable 3D rally racing game in Traditional Chinese. The player drives a white, navy and orange number 27 hatchback against the clock on two gravel stages, a fast forest road and a mountain climb with hairpins, by day or night. It has slides, jumps, dust, co-driver pace notes, a ghost of the best run and medals, and works with keyboard, touch or gamepad.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Noto+Sans+TC:wght@400;700;900&display=swap">
+<style>
+:root{--navy:#10234a;--or:#ff5a1f;--wh:#f6f4ee;--num:'Saira Condensed','Noto Sans TC',sans-serif;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#d99a62;color:var(--wh);font:16px/1.5 'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
+button{font:700 16px/1.2 inherit;font-family:inherit;color:inherit;border:0;cursor:pointer;min-height:44px}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="賽車畫面"></canvas>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));font-family:var(--num);text-shadow:0 1px 6px #0009}
+#clock{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);text-align:center}
+#time{font-weight:800;font-size:clamp(34px,6vw,54px);line-height:1;font-variant-numeric:tabular-nums}
+#split{height:28px;font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
+#split.up{color:#ffb59a}#split.dn{color:#a9f0c0}
+#notes{position:absolute;left:50%;top:clamp(92px,16vh,130px);transform:translateX(-50%);display:flex;gap:8px}
+.note{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 10px;background:var(--navy);font-weight:800;font-size:clamp(22px,3.6vw,32px);line-height:1;white-space:nowrap;text-shadow:none}
+.note svg{width:1.25em;height:1.25em;flex:none}
+.note.hot{background:var(--or);color:#1a0d06}.note.next{opacity:.82;font-size:clamp(17px,2.6vw,22px);align-self:center}
+#speed{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));text-align:right}
+#kmh{font-weight:800;font-size:clamp(54px,10vw,92px);line-height:.82;font-variant-numeric:tabular-nums}
+#unit{font-weight:700;font-size:18px}
+#rpm{width:clamp(130px,22vw,210px);height:9px;background:#0006;margin:8px 0 0 auto}#rpm i{display:block;height:100%;width:0;background:var(--wh)}
+#prog{position:absolute;left:max(18px,env(safe-area-inset-left));top:50%;height:min(44vh,300px);width:5px;background:#0005;transform:translateY(-50%)}
+#prog i{position:absolute;left:0;bottom:0;width:100%;background:var(--wh);height:0}#prog b{position:absolute;left:-4px;width:13px;height:3px;background:var(--or)}
+#msg{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font-weight:800;font-size:clamp(64px,15vw,150px);line-height:1;text-align:center;white-space:nowrap}
+#msg.s{font-size:clamp(24px,5vw,40px)}
+#top{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;gap:6px;pointer-events:auto}
+#top button{background:#10234acc;padding:0 13px;font-size:15px}
+#touch button{position:absolute;pointer-events:auto;background:#10234a99;touch-action:none;font-size:17px;display:grid;place-items:center}
+#touch button.on{background:var(--or);color:#1a0d06}
+#touch svg{width:34px;height:34px}
+#tl,#tr{width:clamp(74px,19vw,112px);height:clamp(84px,21vw,120px);bottom:max(18px,env(safe-area-inset-bottom))}
+#tl{left:max(14px,env(safe-area-inset-left))}#tr{left:calc(max(14px,env(safe-area-inset-left)) + clamp(74px,19vw,112px) + 8px)}
+#tg,#tb{width:clamp(74px,19vw,112px);bottom:max(18px,env(safe-area-inset-bottom))}
+#tg{height:clamp(112px,28vw,150px);right:max(14px,env(safe-area-inset-right))}#tb{height:clamp(84px,21vw,120px);right:calc(max(14px,env(safe-area-inset-right)) + clamp(74px,19vw,112px) + 8px)}
+#th{width:clamp(74px,19vw,112px);height:52px;right:calc(max(14px,env(safe-area-inset-right)) + clamp(74px,19vw,112px) + 8px);bottom:calc(max(18px,env(safe-area-inset-bottom)) + clamp(84px,21vw,120px) + 8px)}
+.touch #speed{bottom:auto;right:max(16px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 54px)}.touch #kmh{font-size:48px}.touch #rpm{width:90px}
+@media(max-width:560px){.touch #notes{top:150px}#top button{padding:0 10px;font-size:14px}#clock{left:max(30px,env(safe-area-inset-left));transform:none;text-align:left}}
+</style>
+<div id="hud" hidden>
+  <div id="clock"><div id="time">0:00.00</div><div id="split" aria-live="polite"></div></div>
+  <div id="notes"></div>
+  <div id="prog" aria-hidden="true"><i></i></div>
+  <div id="msg" aria-live="assertive"></div>
+  <div id="speed"><div id="kmh">0</div><div id="unit"><span id="gear">1</span> 檔　km/h</div><div id="rpm"><i></i></div></div>
+  <div id="top"><button id="bcam">視角</button><button id="bres">回賽道</button><button id="bpau">暫停</button></div>
+  <div id="touch" hidden>
+    <button id="tl" aria-label="左轉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M15 4 7 12l8 8"/></svg></button>
+    <button id="tr" aria-label="右轉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m9 4 8 8-8 8"/></svg></button>
+    <button id="tb">煞車</button><button id="tg">油門</button><button id="th">手煞車</button>
+  </div>
+</div>
+
+<style>
+#menu,#end,#pause{position:fixed;inset:0;display:flex;align-items:flex-start;overflow:auto;touch-action:pan-y}
+.sheet{margin-top:auto;width:min(560px,100%);padding:26px max(24px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));background:var(--navy)}
+#menu h1,.sheet h2{margin:0;font-weight:900;font-size:clamp(34px,6.4vw,50px);line-height:1.05}
+.sheet p{margin:6px 0 16px;max-width:34em}
+.pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.pick button{background:#ffffff17;text-align:left;padding:11px 14px;font-weight:400;font-size:14px;line-height:1.45}
+.pick button strong{display:block;font-size:19px;font-weight:900}
+.pick button[aria-pressed=true]{background:var(--wh);color:var(--navy)}
+.pick.sm button{text-align:center;font-weight:700;font-size:15px}
+.go{width:100%;background:var(--or);color:#1a0d06;font-size:21px;font-weight:900;min-height:58px;margin-top:6px}
+.go:disabled{opacity:.75;cursor:progress}
+.alt{background:#ffffff1f;padding:0 18px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.row>*{flex:1 1 140px}
+.keys{margin:14px 0 0!important;font-size:14px;line-height:2!important;opacity:.9}
+kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin-right:3px}
+.res{font:800 clamp(56px,12vw,88px)/1 var(--num);font-variant-numeric:tabular-nums;margin:4px 0}
+.sheet table{width:100%;border-collapse:collapse;margin:8px 0 12px;font-variant-numeric:tabular-nums}
+.sheet td{padding:6px 0;border-top:1px solid #ffffff2b}.sheet td+td{text-align:right;font-family:var(--num);font-weight:700;font-size:18px}
+#medal{display:inline-block;padding:5px 14px;font-weight:900;color:#1c1405}
+@media(min-width:900px){#menu{align-items:stretch}#menu .sheet{display:flex;flex-direction:column;justify-content:flex-end;width:440px;min-height:100%}}
+.touch .keys{display:none}
+@media(max-height:620px){.sheet{padding-top:14px;padding-bottom:12px}.keys,#menu p{display:none}#menu h1{font-size:28px;margin-bottom:8px}.pick{gap:6px;margin-bottom:6px}.pick button{padding:6px 12px}.go{min-height:48px;margin-top:2px}}
+@media(orientation:portrait) and (max-width:899px){.sheet{width:100%}}
+@media(orientation:landscape) and (max-width:899px){.sheet{width:min(400px,56%)}}
+</style>
+<div id="menu">
+  <div class="sheet">
+    <h1>林道拉力賽</h1>
+    <p>駕駛你的 27 號賽車跑完計時賽段。聽副駕報路，用甩尾過彎，別撞樹。</p>
+    <div class="pick" id="pstage"></div>
+    <div class="pick sm" id="ptime"><button data-v="dusk">傍晚</button><button data-v="night">夜間</button></div>
+    <div class="pick sm" id="passist"><button data-v="1">輔助駕駛</button><button data-v="0">純手動甩尾</button></div>
+    <div class="pick sm" id="pq"><button data-v="0">流暢畫質</button><button data-v="1">精細畫質</button></div>
+    <button class="go" id="go" disabled>載入賽車中</button>
+    <p class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>或<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>駕駛　<kbd>空白鍵</kbd>手煞車　<kbd>C</kbd>視角　<kbd>R</kbd>回賽道　<kbd>P</kbd>暫停　<kbd>M</kbd>靜音<br>實景掃描素材：Poly Haven（CC0）<br>觀眾：Microsoft Rocketbox（<a href="LICENSE-rocketbox.txt" style="color:inherit">MIT 授權</a>）</p>
+  </div>
+</div>
+<div id="pause" hidden><div class="sheet"><h2>暫停</h2><p id="ptxt"></p><button class="go" id="pgo">繼續</button><div class="row"><button class="alt" id="pre">重新開始</button><button class="alt" id="pmu">關閉聲音</button><button class="alt" id="pme">回主選單</button></div></div></div>
+<div id="end" hidden><div class="sheet"><h2 id="eh">抵達終點</h2><div class="res" id="et"></div><span id="medal"></span><table id="etab"></table><button class="go" id="ego">再跑一次</button><div class="row"><button class="alt" id="enx">換另一個賽段</button><button class="alt" id="eme">回主選單</button></div></div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" src="game.js"></script>
+<script>
+{ // a plain message if 3D cannot start
+  const f=t=>{const b=document.getElementById('go');if(b&&b.disabled)b.textContent=t};
+  addEventListener('error',e=>{if(e.target&&e.target.tagName==='SCRIPT')f('遊戲檔案載入失敗，請重新整理')},true);
+  try{if(!document.createElement('canvas').getContext('webgl2'))f('這個瀏覽器不支援 3D 畫面')}catch(e){f('這個瀏覽器不支援 3D 畫面')}
+}
+</script>
+</body>
+</html>

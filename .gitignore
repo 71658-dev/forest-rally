@@ -1,0 +1,21 @@
+# 套件與產生的檔案
+node_modules/
+dist/
+
+# 記錄與暫存
+*.log
+*.tmp
+.cache/
+
+# 本機設定與密鑰
+.env
+.env.*
+!.env.example
+
+# 編輯器與作業系統
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
