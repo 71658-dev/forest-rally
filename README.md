@@ -64,6 +64,7 @@ npm run build   # 重新產生離線版
 
 - 地面、植物、岩石與天空：[Poly Haven](https://polyhaven.com)，CC0
 - 路面胎痕、沙塵、排氣管火焰與彎道牌（`ruts`、`dust`、`flame`、`board`）：專案作者提供的素材
+- 賽車（`car.json`、`carpaint*`）：專案自製模型 `rally_car_27.glb` 的減面版，車上的品牌與人名皆為虛構
 - 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT
 - 3D 程式庫：[three.js](https://threejs.org)，MIT
 - 字型：Noto Sans TC、Saira Condensed，SIL OFL
