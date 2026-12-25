@@ -4,7 +4,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const GEAR = [0, 13, 20, 28, 37, 49];                  // top speed of each gear, m/s
 const M = 1250, IZ = 1900, A = 1.29, B = 1.26, L = A + B, HC = .48, G = 9.81, PW = 255e3, FMAX = 10200, BRK = 13500;
 
-export function newCar(st) { const c = { x: 0, y: 0, z: 0, yaw: 0, w: 0, u: 0, r: 0, vy: 0, steer: 0, inp: 0, gear: 1, rpm: .2, shift: 0, air: 0, hint: 0, pitch: 0, roll: 0, gp: 0, gr: 0, ax: 0, ay: 0, sus: 0, susV: 0, slipR: 0, slipF: 0, spin: 0, off: 0, s: 0, surf: 1, hit: 0, land: 0, lastG: 0 }; place(c, st, st.start - 6); return c; }
+export function newCar(st) { const c = { x: 0, y: 0, z: 0, yaw: 0, w: 0, u: 0, r: 0, vy: 0, steer: 0, inp: 0, gear: 1, rpm: .2, shift: 0, air: 0, hint: 0, pitch: 0, roll: 0, gp: 0, gr: 0, ax: 0, ay: 0, sus: 0, susV: 0, slipR: 0, slipF: 0, spin: 0, off: 0, s: 0, surf: 1, hit: 0, land: 0, lastG: 0, grip: 1 }; place(c, st, st.start - 6); return c; }
 export function place(c, st, s) { const i = clamp(Math.round(s / 2), 0, st.N - 2); c.x = st.X[i]; c.z = st.Z[i]; c.yaw = st.T[i]; c.hint = i; c.y = st.ground(c.x, c.z, i); c.lastG = c.y; c.w = c.u = c.r = c.vy = c.steer = c.inp = c.ax = c.ay = c.sus = c.susV = 0; c.air = 0; c.gear = 1; c.s = i * 2; c.off = 0; tilt(c, st, 1); }
 
 function tilt(c, st, f) {
@@ -22,7 +22,7 @@ export function step(c, st, ctl, dt, assist = 1, trees = null) {
   const want = clamp(c.inp * lock - beta * (.42 + .30 * assist) - c.r * .030 * assist, -.62, .62); c.steer += clamp(want - c.steer, -5.5 * dt, 5.5 * dt);
   // surface under the car
   const Lc = st.locate(c.x, c.z, c.hint); c.hint = Lc.i; c.off = Lc.off; c.s = Lc.s;
-  const road = 1 - clamp((Math.abs(Lc.off) - W + .1) / 1.6, 0, 1); c.surf = road; const mu = (.66 + .42 * road);
+  const road = 1 - clamp((Math.abs(Lc.off) - W + .1) / 1.6, 0, 1); c.surf = road; const mu = (.66 + .42 * road) * c.grip; // grip: 1 when dry
   const load = c.air > 0 ? 0 : 1 + clamp(c.sus * .0, 0, 0);
   const nf = Math.max(500, M * G * B / L - M * c.ax * HC / L) * load, nr = Math.max(500, M * G * A / L + M * c.ax * HC / L) * load;
   // gearbox
