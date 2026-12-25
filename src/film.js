@@ -23,7 +23,7 @@ export class Film {
   constructor(R) {
     this.R = R; this.ok = R.extensions.has('EXT_color_buffer_float'); this.cam = new T.Camera(); this.scene = new T.Scene(); this.quad = new T.Mesh(new T.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
     this.size = new T.Vector2(); this.last = new T.Matrix4(); this.pos = new T.Vector3(1e9, 0, 0); this.p = new T.Vector3(); this.m = new T.Matrix4();
-    const v = x => ({ value: x }), u = this.u = { tD: v(null), uP: v(new T.Vector4()), uNF: v(new T.Vector2()), tC: v(null), tS: v(null), uPx: v(new T.Vector2()), uPrev: v(new T.Matrix4()), uCar: v(new T.Matrix4()), uShut: v(0), uIn: v(0), uT: v(0), uLamp: v(new T.Vector3()), uAim: v(new T.Vector3()), uUp: v(new T.Vector3()), uBeam: v(0) };
+    const v = x => ({ value: x }), u = this.u = { tD: v(null), uP: v(new T.Vector4()), uNF: v(new T.Vector2()), tC: v(null), tS: v(null), uPx: v(new T.Vector2()), uPrev: v(new T.Matrix4()), uCar: v(new T.Matrix4()), uShut: v(0), uIn: v(0), uT: v(0), uLamp: v(new T.Vector3()), uAim: v(new T.Vector3()), uUp: v(new T.Vector3()), uBeam: v(0), toneMappingExposure: v(1) };
     const mat = (f, o) => new T.ShaderMaterial({ uniforms: u, vertexShader: QV, fragmentShader: SPACE + f, depthTest: false, depthWrite: false, toneMapped: false, ...o });
     // r: how open a spot is, g: light of the lamps that the air throws back
     this.shade = mat(`uniform vec2 uPx; uniform float uIn,uBeam; uniform vec3 uLamp,uAim,uUp;
@@ -37,20 +37,21 @@ export class Film {
         gl_FragColor=vec4(open,min(1.,mist),0.,1.); }`);
     // blur over 4 x 4 spots, which is the size of the noise, without crossing edges
     this.soft = mat(`uniform sampler2D tS; uniform vec2 uPx; void main(){ float z=far(v),w=0.; vec2 s=vec2(0.); for(int i=0;i<4;i++) for(int j=0;j<4;j++){ vec2 o=v+(vec2(float(i),float(j))-1.5)*uPx*2.; float k=exp(-abs(far(o)-z)/(.02*z+.05)*1.5)+.001; s+=texture2D(tS,o).rg*k; w+=k; } gl_FragColor=vec4(s/w,0.,1.); }`);
-    this.lens = mat(`uniform sampler2D tC,tS; uniform mat4 uPrev,uCar; uniform vec2 uPx; uniform float uShut,uIn,uT;
+    this.lens = mat(`#include <tonemapping_pars_fragment>
+      uniform sampler2D tC,tS; uniform mat4 uPrev,uCar; uniform vec2 uPx; uniform float uShut,uIn,uT;
       bool fixed_(vec3 p){ if(uIn>.5) return p.z>-2.5; vec3 q=abs((uCar*vec4(p,1.)).xyz-vec3(0.,.84,.05)); return q.x<1.12&&q.y<.76&&q.z<2.30; } // the car goes along with the camera
       float room(vec3 p){ if(uIn>.5) return 1.; vec3 q=abs((uCar*vec4(p,1.)).xyz-vec3(0.,.8,.05))-vec3(1.1,.72,2.3); return smoothstep(.05,1.6,length(max(q,vec3(0.)))); } // the ground right beside the car stays readable, without an edge
-      vec3 tone(vec3 c){ return sRGBTransferOETF(vec4(toneMapping(min(c,vec3(60.))),1.)).rgb; }
+      vec3 tone(vec3 c){ return sRGBTransferOETF(vec4(CustomToneMapping(min(c,vec3(60.))),1.)).rgb; }
       void main(){ float z=far(v), n=grain(gl_FragCoord.xy+fract(uT*7.)*61.); vec3 p=at(v,z), c=texture2D(tC,v).rgb; vec2 mv=vec2(0.);
         if(uShut>0.&&!fixed_(p)){ vec4 q=uPrev*vec4(p,1.); mv=(v-(q.xy/q.w*.5+.5))*uShut*room(p); float l=length(mv); mv*=min(1.,.035/max(l,1e-5)); if(l>.0008){ vec3 s=c; float w=1.; for(int i=0;i<8;i++){ vec2 o=v+mv*((float(i)+n)/8.-.5); if(o.x<0.||o.x>1.||o.y<0.||o.y>1.) continue; if(fixed_(at(o,far(o)))) continue; s+=min(texture2D(tC,o).rgb,vec3(12.)); w+=1.; } c=s/w; } }
         vec2 s=texture2D(tS,v).rg; float l=dot(c,vec3(.3,.6,.1)); c*=mix(s.r,1.,smoothstep(.8,3.,l)); c+=vec3(1.,.90,.74)*s.g;
         vec3 o=tone(c); float still=1.-smoothstep(.0005,.004,length(mv)); if(still>0.){ vec3 a=texture2D(tC,v+vec2(uPx.x,0.)).rgb,b=texture2D(tC,v-vec2(uPx.x,0.)).rgb,d=texture2D(tC,v+vec2(0.,uPx.y)).rgb,e=texture2D(tC,v-vec2(0.,uPx.y)).rgb,m=texture2D(tC,v).rgb; o+=clamp((tone(m)-(tone(a)+tone(b)+tone(d)+tone(e))*.25)*.30,-.06,.06)*still; }
         vec2 k=v-.5; o*=1.-.30*smoothstep(.12,.75,dot(k,k)*1.5); o+=(n-.5)*.018*(1.-.6*dot(o,vec3(.33)));
-        gl_FragColor=vec4(o,1.); }`, { toneMapped: true });
+        gl_FragColor=vec4(o,1.); }`);
   }
   fit() { const { x, y } = this.R.getDrawingBufferSize(this.size); if (this.w === x && this.h === y) return; this.free(); this.w = x; this.h = y; const d = new T.DepthTexture(x, y, T.UnsignedIntType);
-    this.full = new T.WebGLRenderTarget(x, y, { type: T.HalfFloatType, samples: 4, depthTexture: d }); const half = () => new T.WebGLRenderTarget(Math.ceil(x / 2), Math.ceil(y / 2), { depthBuffer: false }); this.a = half(); this.b = half(); this.u.uPx.value.set(1 / x, 1 / y); }
-  free() { for (const k of ['full', 'a', 'b']) { this[k]?.depthTexture?.dispose(); this[k]?.dispose(); this[k] = null; } this.w = 0; }
+    this.full = new T.WebGLRenderTarget(x, y, { type: T.HalfFloatType, samples: 4, depthTexture: d }); const half = () => new T.WebGLRenderTarget(Math.ceil(x / 2), Math.ceil(y / 2), { depthBuffer: false }); this.a = half(); this.b = half(); this.out = new T.WebGLRenderTarget(x, y, { depthBuffer: false }); /* the finished picture, for glow in air.js */ this.u.uPx.value.set(1 / x, 1 / y); }
+  free() { for (const k of ['full', 'a', 'b', 'out']) { this[k]?.depthTexture?.dispose(); this[k]?.dispose(); this[k] = null; } this.w = 0; }
   pass(m, to) { this.quad.material = m; this.R.setRenderTarget(to); this.R.render(this.scene, this.cam); }
   // what: seconds since the last picture, the car, whether we sit in it, no motion blur, the lamps (at night), time
   draw(scene, cam, { dt, car, inside, still, beam, t }) {
@@ -59,6 +60,6 @@ export class Film {
     u.uCar.value.copy(car.matrixWorld).invert().multiply(cam.matrixWorld); u.uPrev.value.multiplyMatrices(this.last, cam.matrixWorld); this.last.multiplyMatrices(cam.projectionMatrix, V);
     const now = this.p.setFromMatrixPosition(cam.matrixWorld), jump = now.distanceTo(this.pos) > 6; this.pos.copy(now); u.uShut.value = still || jump || !(dt > 0) ? 0 : Math.min(.6, 1 / 85 / dt); // the shutter is open for 1/85 s
     if (beam) { u.uLamp.value.setFromMatrixPosition(beam.matrixWorld).applyMatrix4(V); u.uAim.value.setFromMatrixPosition(beam.target.matrixWorld).applyMatrix4(V).sub(u.uLamp.value).normalize(); u.uUp.value.set(0, 1, 0).transformDirection(V); } u.uBeam.value = beam ? .55 : 0;
-    this.pass(this.shade, this.a); u.tS.value = this.a.texture; this.pass(this.soft, this.b); u.tS.value = this.b.texture; this.pass(this.lens, null);
+    this.pass(this.shade, this.a); u.tS.value = this.a.texture; this.pass(this.soft, this.b); u.tS.value = this.b.texture; u.toneMappingExposure.value = R.toneMappingExposure; this.pass(this.lens, this.out);
   }
 }
