@@ -3,6 +3,7 @@
 // read as they are: BC7 on computers, ASTC on phones, 1 byte per pixel. Nothing more has to be downloaded.
 // Chips that know neither format simply keep the unpacked picture.
 import * as T from 'three';
+import { unpacked } from './pictures.js';
 
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D;
@@ -61,27 +62,29 @@ function start(gl) {
   tool = { pr, tab, vao: gl.createVertexArray(), fb: gl.createFramebuffer(), u: Object.fromEntries(['tS', 'tT', 'uL', 'uG', 'uA'].map(n => [n, gl.getUniformLocation(pr, n)])) };
 }
 
-// Packs a texture that has not been drawn yet. pics: the pictures of its layers when it is an array.
+// Packs a texture that has not been drawn yet.
 // The texture keeps its picture, so three.js can still send it unpacked, as it does when the graphics chip was reset.
-export function squeeze(t, alpha = false, pics = null) {
-  const img = pics ? pics[0] : t.image, w = img.width, h = img.height; if (!kind || w % 4 || h % 4 || R.getContext().isContextLost()) return t;
+const fits = t => kind && !(t.image.width % 4) && !(t.image.height % 4) && !R.getContext().isContextLost();
+export const squeeze = async (t, alpha = false) => fits(t) ? unpacked(t.image, t.flipY, b => pack(t, alpha, b)) : t;
+function pack(t, alpha, bits) {
+  const { width: w, height: h } = t.image; if (!fits(t)) return t;
   const gl = R.getContext(); if (!tool) start(gl); if (!tool) { R.resetState(); return t; }
-  const { u } = tool, srgb = t.colorSpace === T.SRGBColorSpace, fmt = srgb ? kind.srgb : kind.lin, n = Math.floor(Math.log2(Math.max(w, h))) + 1, tg = pics ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, size = l => [Math.max(1, w >> l), Math.max(1, h >> l)], two = gl.TEXTURE_2D;
+  const { u } = tool, srgb = t.colorSpace === T.SRGBColorSpace, fmt = srgb ? kind.srgb : kind.lin, n = Math.floor(Math.log2(Math.max(w, h))) + 1, size = l => [Math.max(1, w >> l), Math.max(1, h >> l)], two = gl.TEXTURE_2D;
   while (gl.getError() !== gl.NO_ERROR);
   gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, t.flipY); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-  const out = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(tg, out); if (pics) gl.texStorage3D(tg, n, fmt, w, h, pics.length); else gl.texStorage2D(tg, n, fmt, w, h);
+  const out = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(two, out); gl.texStorage2D(two, n, fmt, w, h);
   const par = R.extensions.get('EXT_texture_filter_anisotropic'), wrap = { [T.RepeatWrapping]: gl.REPEAT, [T.ClampToEdgeWrapping]: gl.CLAMP_TO_EDGE, [T.MirroredRepeatWrapping]: gl.MIRRORED_REPEAT };
-  gl.texParameteri(tg, gl.TEXTURE_WRAP_S, wrap[t.wrapS]); gl.texParameteri(tg, gl.TEXTURE_WRAP_T, wrap[t.wrapT]); gl.texParameteri(tg, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(tg, gl.TEXTURE_MAG_FILTER, gl.LINEAR); if (par && t.anisotropy > 1) gl.texParameterf(tg, par.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(t.anisotropy, R.capabilities.getMaxAnisotropy()));
+  gl.texParameteri(two, gl.TEXTURE_WRAP_S, wrap[t.wrapS]); gl.texParameteri(two, gl.TEXTURE_WRAP_T, wrap[t.wrapT]); gl.texParameteri(two, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(two, gl.TEXTURE_MAG_FILTER, gl.LINEAR); if (par && t.anisotropy > 1) gl.texParameterf(two, par.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(t.anisotropy, R.capabilities.getMaxAnisotropy()));
   const src = gl.createTexture(), mid = gl.createTexture(), buf = gl.createBuffer(); gl.bindTexture(two, src); gl.texStorage2D(two, n, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h); gl.texParameteri(two, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST); gl.texParameteri(two, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   gl.bindTexture(two, mid); gl.texStorage2D(two, 1, gl.RGBA32UI, w / 4, h / 4); gl.bindFramebuffer(gl.FRAMEBUFFER, tool.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, two, mid, 0);
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, w * h, gl.STREAM_COPY); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
   gl.useProgram(tool.pr); gl.bindVertexArray(tool.vao); for (const k of [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST, gl.SAMPLE_ALPHA_TO_COVERAGE, gl.POLYGON_OFFSET_FILL]) gl.disable(k); gl.colorMask(true, true, true, true);
   gl.uniform1i(u.tS, 0); gl.uniform1i(u.tT, 1); gl.uniform1i(u.uG, srgb); gl.uniform1i(u.uA, alpha); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(two, tool.tab); gl.activeTexture(gl.TEXTURE0);
-  (pics || [img]).forEach((im, z) => { gl.bindTexture(two, src); gl.texSubImage2D(two, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(two);
-    for (let l = 0; l < n; l++) { const [a, b] = size(l), bw = Math.ceil(a / 4), bh = Math.ceil(b / 4), len = bw * bh * 16; gl.bindTexture(two, src); gl.uniform1i(u.uL, l); gl.viewport(0, 0, bw, bh); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.readPixels(0, 0, bw, bh, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf); gl.bindTexture(tg, out); // straight from the chip to the chip
-      if (pics) gl.compressedTexSubImage3D(tg, l, 0, 0, z, a, b, 1, fmt, len, 0); else gl.compressedTexSubImage2D(tg, l, 0, 0, a, b, fmt, len, 0); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); } });
-  const bad = gl.getError(); gl.deleteTexture(src); gl.deleteTexture(mid); gl.deleteBuffer(buf); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); R.resetState();
+  gl.bindTexture(two, src); gl.texSubImage2D(two, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bits); gl.generateMipmap(two); // a bitmap comes turned the right way already, the settings above are for plain pictures
+  for (let l = 0; l < n; l++) { const [a, b] = size(l), bw = Math.ceil(a / 4), bh = Math.ceil(b / 4), len = bw * bh * 16; gl.bindTexture(two, src); gl.uniform1i(u.uL, l); gl.viewport(0, 0, bw, bh); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.readPixels(0, 0, bw, bh, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf); gl.bindTexture(two, out); // straight from the chip to the chip
+    gl.compressedTexSubImage2D(two, l, 0, 0, a, b, fmt, len, 0); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); }
+  const bad = gl.getError(); gl.deleteTexture(src); gl.deleteTexture(mid); gl.deleteBuffer(buf); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); R.resetState(); gl.flush(); // so that the chip starts now, not when the next picture is drawn
   if (bad !== gl.NO_ERROR) { console.warn('squeeze', bad); gl.deleteTexture(out); kind = null; return t; }
   const p = R.properties.get(t); p.__webglTexture = out; p.__webglInit = true; p.__version = t.version; t.userData.packed = n; // three.js takes it as sent
   t.addEventListener('dispose', () => { const q = R.properties.get(t); if (q.__webglTexture === out) { gl.deleteTexture(out); R.properties.remove(t); } }); return t;

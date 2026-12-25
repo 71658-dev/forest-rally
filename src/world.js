@@ -6,6 +6,7 @@ import { loadCrowd, buildCrowd } from './crowd.js';
 import { loadPlants, buildPlants, plantMaterial, TREE } from './plants.js';
 import { trackside, stakesAndTape } from './trackside.js';
 import { squeeze } from './squeeze.js';
+import { picture, unpacked } from './pictures.js';
 import { landmarks, rockMaterial, scenery } from './scenery.js';
 import { WET, rain } from './weather.js';
 
@@ -28,16 +29,16 @@ const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; 
 // 'ruts' is not tiled over the ground: it follows the middle of the road, wheel tracks and all.
 const LAYER = ['road', 'stones', 'moss', 'leaves', 'ruts', 'floor']; // floor: needles, moss, lichen and cones under the trees
 let A = null; const got = {}; export const pictures = () => A;
-const pic = u => got[u] ||= track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(u)); i.src = u; }));
 export async function loadAssets(hq) {
-  const s = hq ? '' : '_s', need = [...LAYER.flatMap(n => [n + '.webp', n + '_n.webp']), `trees${s}.webp`, `trees_n${s}.webp`, `cards${s}.webp`, `cards_n${s}.webp`, 'rock.webp', 'rock_n.webp', 'sky_dusk.webp', 'sky_night.webp', 'dust.webp', 'hills.webp'];
-  const [im, rocks] = await Promise.all([Promise.all(need.map(async u => [u, await pic(u)])).then(Object.fromEntries), got.rocks ||= track('rocks.json', fetch('rocks.json').then(r => r.json())), loadCrowd(hq), loadPlants(hq)]); if (A && A.hq === hq) return A;
-  if (A) for (const k in A) if (A[k].isTexture) A[k].dispose();
-  const N = hq ? 1024 : 512, arr = (suf, srgb) => { const d = new Uint8Array(N * N * 4 * LAYER.length), [c, g] = cv(N, N); LAYER.forEach((l, i) => { g.drawImage(im[l + suf], 0, 0, N, N); d.set(g.getImageData(0, 0, N, N).data, i * N * N * 4); }); const t = new T.DataArrayTexture(d, N, N, LAYER.length); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? hq ? 6 : 2 : hq ? 2 : 1; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t; };
-  const tx = (u, srgb, rep) => { const t = new T.Texture(im[u]); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = hq ? 4 : 1; if (rep) t.wrapS = t.wrapT = T.RepeatWrapping; t.premultiplyAlpha = false; t.needsUpdate = true; return t; };
-  const sk = u => { const t = tx(u); t.generateMipmaps = false; t.minFilter = T.LinearFilter; t.wrapS = T.RepeatWrapping; return t; };
-  const rk = (u, s) => { const t = tx(u, s, true); t.flipY = false; return t; };
-  return A = { hq, alb: arr('.webp', true), nrm: arr('_n.webp'), tr: squeeze(tx(`trees${s}.webp`, true), true), trn: squeeze(tx(`trees_n${s}.webp`)), ca: squeeze(tx(`cards${s}.webp`, true), true), can: squeeze(tx(`cards_n${s}.webp`)), rock: squeeze(rk('rock.webp', true)), rockn: squeeze(rk('rock_n.webp')), dusk: sk('sky_dusk.webp'), night: sk('sky_night.webp'), hills: Object.assign(tx('hills.webp', true), { wrapS: T.MirroredRepeatWrapping }), rocks, puff: tx('dust.webp', true) };
+  if (A && A.hq === hq) return A;
+  // Each picture goes to the graphics chip as soon as it is here, while the others are still on their way.
+  const s = hq ? '' : '_s', N = hq ? 1024 : 512, arr = async (suf, srgb) => { const d = new Uint8Array(N * N * 4 * LAYER.length); await Promise.all(LAYER.map(async (l, i) => unpacked(await picture(l + suf), false, b => { const [, g] = cv(N, N); g.drawImage(b, 0, 0, N, N); d.set(g.getImageData(0, 0, N, N).data, i * N * N * 4); }))); const t = new T.DataArrayTexture(d, N, N, LAYER.length); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? hq ? 6 : 2 : hq ? 2 : 1; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t; };
+  const tx = async (u, srgb, more) => { const t = new T.Texture(await picture(u)); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = hq ? 4 : 1; t.needsUpdate = true; return Object.assign(t, more); };
+  const sq = (u, srgb, alpha, more) => tx(u, srgb, more).then(t => squeeze(t, alpha)), sk = u => tx(u, false, { generateMipmaps: false, minFilter: T.LinearFilter, wrapS: T.RepeatWrapping }), tile = { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, flipY: false };
+  const all = { alb: arr('.webp', true), nrm: arr('_n.webp'), tr: sq(`trees${s}.webp`, true, true), trn: sq(`trees_n${s}.webp`), ca: sq(`cards${s}.webp`, true, true), can: sq(`cards_n${s}.webp`), rock: sq('rock.webp', true, false, tile), rockn: sq('rock_n.webp', false, false, tile), dusk: sk('sky_dusk.webp'), night: sk('sky_night.webp'), hills: tx('hills.webp', true, { wrapS: T.MirroredRepeatWrapping }), puff: tx('dust.webp', true),
+    rocks: got.rocks ||= track('rocks.json', fetch('rocks.json').then(r => r.json())) };
+  const [, , ...v] = await Promise.all([loadCrowd(hq), loadPlants(hq), ...Object.values(all)]), old = A; A = { hq }; Object.keys(all).forEach((k, i) => A[k] = v[i]);
+  for (const k in old) if (old[k].isTexture) old[k].dispose(); return A;
 }
 
 const TIME = { value: 0 }, SUN = { value: new T.Vector3() }, SUNC = { value: new T.Color() };
@@ -47,7 +48,12 @@ function groundMaterial(hq, wet) { const N = hq ? 1024 : 512;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aG; attribute vec3 aR; varying vec3 vR; varying vec2 vG; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR; vG=aG; vW=position.xz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vR; uniform mediump sampler2DArray tA,tN; varying vec2 vG; varying vec2 vW; vec3 gN; float gH,gW;
-      void lay(float w,float i,vec2 uv,vec2 dx,vec2 dy,inout vec3 c,inout vec3 n,inout float t){ w*=smoothstep(.05,.15,w); if(w>.02){ vec3 k=textureGrad(tA,vec3(uv,i),dx,dy).rgb, q=textureGrad(tN,vec3(uv,i),dx,dy).rgb; float h=pow(w,1.)*(.12+q.b*q.b*1.6); h=h*h; c+=k*h; n+=vec3(q.rg*2.-1.,q.b)*h; t+=h; } }${wet ? WET.pars(hq) : ''}`)
+      // Most spots are covered by one or two layers, though several take part: the heights (in the normal map, cheap to read) tell which.
+      // Colours of layers that make up less than a quarter of the spot are read in the plain way, below about 2 % not at all;
+      // only the main ones get the slow reading that keeps slanted ground sharp.
+      float mipAt(vec2 a,vec2 b,float n){ float x=dot(a,a),y=dot(b,b); return .5*log2(max(1e-12,max(min(x,y),max(x,y)/(n*n))))+${Math.log2(N).toFixed(1)}; } // the level that a reading of up to n spots in a row would use
+      float lay(float w,float i,vec2 uv,vec2 dx,vec2 dy,inout vec3 n,inout float t){ w*=smoothstep(.05,.15,w); if(w<=.02) return 0.; vec3 q=${hq ? 'textureGrad(tN,vec3(uv,i),dx,dy)' : 'textureLod(tN,vec3(uv,i),mipAt(dx,dy,1.))'}.rgb; float h=w*(.12+q.b*q.b*1.6); h=h*h; n+=vec3(q.rg*2.-1.,q.b)*h; t+=h; return h; }
+      void tone(float h,float i,vec2 uv,vec2 dx,vec2 dy,float t,inout vec3 c,inout float a){ h*=smoothstep(.015,.04,h/t); if(h>0.){ vec3 k=h<.25*t?textureLod(tA,vec3(uv,i),mipAt(dx,dy,2.)).rgb:textureGrad(tA,vec3(uv,i),dx,dy).rgb; c+=k*h; a+=h; } }${wet ? WET.pars(hq) : ''}`)
      .replace('#include <map_fragment>', `
       vec2 P=vW, dx=dFdx(P), dy=dFdy(P); float ao=abs(vG.y), g=vG.x;
       float px=log2(max(1e-5,min(length(dx),length(dy)))*${N}.)+1.; vec3 b1=textureLod(tA,vec3(P*.013,2.),px-6.27).rgb, b2=textureLod(tA,vec3(P*.0041+.3,1.),px-7.93).rgb; float lo=b1.g*1.9+b2.r*.8;       // broad patches
@@ -56,10 +62,12 @@ function groundMaterial(hq, wet) { const N = hq ? 1024 : 512;
       float n3=textureLod(tA,vec3(P*.047+.17,3.),px-4.41).r, n4=textureLod(tN,vec3(P*.021+.6,0.),px-5.57).b;                                       // finer patches
       float st=road*clamp(.34+mid*.34+rim*.95-rut*.42+(lo-1.)*.7,0.,1.), gv=road*(1.-st*.85), rest=1.-road, lv=rest*smoothstep(.66,1.02,lo+.16*(1.-smoothstep(4.,9.,ao))), ms=rest-lv, fl=ms*smoothstep(3.7,7.5,ao+(n3-.3)*4.)*smoothstep(.30,.52,n4+.30*smoothstep(6.,14.,ao)); ms-=fl;
       vec3 c=vec3(0.),n=vec3(0.); float t=1e-5; mat2 r1=mat2(.8,.6,-.6,.8);
-      float mixA=${hq ? 'smoothstep(.36,.64,n4)' : '1.'}; float rt=road*(1.-smoothstep(1.75,2.08,ao))*step(.5,dot(vR.yz,vR.yz))*.85; gv*=1.-rt; st*=1.-rt*.8; if(rt>.004){ vec2 u=vec2(.494+vG.y/4.16,vR.x/4.16), ux=dFdx(u), uy=dFdy(u); vec3 k=textureGrad(tA,vec3(u,4.),ux,uy).rgb, q=textureGrad(tN,vec3(u,4.),ux,uy).rgb; float h=rt*(.12+q.b*q.b*1.6); h*=h; vec2 m=q.rg*2.-1.; m=vec2(vR.y*m.x-vR.z*m.y,-vR.z*m.x-vR.y*m.y); c+=k*h; n+=vec3(m,q.b)*h; t+=h; } lay(gv*mixA,0.,P*.62,dx*.62,dy*.62,c,n,t); ${hq ? 'lay(gv*(1.-mixA),0.,(r1*P).yx*.43+.37,(r1*dx).yx*.43,(r1*dy).yx*.43,c,n,t);' : ''}
-      float fall=road*smoothstep(1.2,3.6,ao)*step(ao,30.)*smoothstep(.20,.44,n3)*.55; lay(fall,3.,P*.55+.2,dx*.55,dy*.55,c,n,t);                    // leaves blown on to the verge of the road
-      lay(st,1.,r1*P*.36,r1*dx*.36,r1*dy*.36,c,n,t); float bl=.56*(1.+7.*smoothstep(14.,55.,length(vViewPosition))); lay(ms,2.,P*.56,dx*bl,dy*bl,c,n,t); lay(lv,3.,r1*P*.50,r1*dx*.50,r1*dy*.50,c,n,t); float t0=t; lay(fl,5.,r1*P*.47+.13,r1*dx*.47,r1*dy*.47,c,n,t); float fs=(t-t0)/t;
-      c/=t; n/=t; gN=vec3(n.xy*(1.5-.7*rut*road),0.); gH=n.z;
+      float mixA=${hq ? 'smoothstep(.36,.64,n4)' : '1.'}; float rt=road*(1.-smoothstep(1.75,2.08,ao))*step(.5,dot(vR.yz,vR.yz))*.85; gv*=1.-rt; st*=1.-rt*.8; vec2 u=vec2(.494+vG.y/4.16,vR.x/4.16), ux=dFdx(u), uy=dFdy(u); float h0=0.; if(rt>.004){ vec3 q=textureGrad(tN,vec3(u,4.),ux,uy).rgb; h0=rt*(.12+q.b*q.b*1.6); h0*=h0; vec2 m=q.rg*2.-1.; m=vec2(vR.y*m.x-vR.z*m.y,-vR.z*m.x-vR.y*m.y); n+=vec3(m,q.b)*h0; t+=h0; }
+      float fall=road*smoothstep(1.2,3.6,ao)*step(ao,30.)*smoothstep(.20,.44,n3)*.55;                    // leaves blown on to the verge of the road
+      float bl=.56*(1.+7.*smoothstep(14.,55.,length(vViewPosition)));
+      float h1=lay(gv*mixA,0.,P*.62,dx*.62,dy*.62,n,t), ${hq ? 'h2=lay(gv*(1.-mixA),0.,(r1*P).yx*.43+.37,(r1*dx).yx*.43,(r1*dy).yx*.43,n,t), ' : ''}h3=lay(fall,3.,P*.55+.2,dx*.55,dy*.55,n,t), h4=lay(st,1.,r1*P*.36,r1*dx*.36,r1*dy*.36,n,t), h5=lay(ms,2.,P*.56,dx*bl,dy*bl,n,t), h6=lay(lv,3.,r1*P*.50,r1*dx*.50,r1*dy*.50,n,t), h7=lay(fl,5.,r1*P*.47+.13,r1*dx*.47,r1*dy*.47,n,t); float fs=h7/t, a=1e-9;
+      tone(h0,4.,u,ux,uy,t,c,a); tone(h1,0.,P*.62,dx*.62,dy*.62,t,c,a); ${hq ? 'tone(h2,0.,(r1*P).yx*.43+.37,(r1*dx).yx*.43,(r1*dy).yx*.43,t,c,a);' : ''} tone(h3,3.,P*.55+.2,dx*.55,dy*.55,t,c,a); tone(h4,1.,r1*P*.36,r1*dx*.36,r1*dy*.36,t,c,a); tone(h5,2.,P*.56,dx*bl,dy*bl,t,c,a); tone(h6,3.,r1*P*.50,r1*dx*.50,r1*dy*.50,t,c,a); tone(h7,5.,r1*P*.47+.13,r1*dx*.47,r1*dy*.47,t,c,a);
+      c/=a; n/=t; gN=vec3(n.xy*(1.5-.7*rut*road),0.); gH=n.z;
       c*=mix(.40,1.18,smoothstep(.02,.66,gH)); c*=mix(1.,.72,rut*road); c*=.66+.36*lo;                                       // hollows, wheel tracks, patches
       gW=road*smoothstep(.93,1.10,lo)*(.30+.70*rut)*smoothstep(.70,.34,gH+(1.-rut)*.10); gN.xy*=1.-.8*gW; c*=1.-.46*gW-.16*road*smoothstep(.9,1.15,lo);          // damp hollows
       ${wet ? WET.pools : ''}

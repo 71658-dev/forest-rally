@@ -2,6 +2,7 @@
 // branch-by-branch models built from the same scans; the short grass is real blades that follow the camera.
 import * as T from 'three';
 import { track } from './loading.js';
+import { picture } from './pictures.js';
 import { W, rng } from './stage.js';
 import { squeeze } from './squeeze.js';
 
@@ -11,10 +12,10 @@ const cam = { value: new T.Vector3() }, R_NEAR = 30;
 let X = null; const got = {};
 
 export async function loadPlants(hq) { // extra files: close-up trees (fine quality only), ferns and dead wood
-  const pic = u => got[u] ||= track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(u)); i.src = u; })), js = u => got[u] ||= track(u, fetch(u).then(r => r.json()));
-  const tx = (i, srgb, an) => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = an; t.needsUpdate = true; return t; };
-  const [pi, pj, ni, nn, nj] = await Promise.all([pic('props.webp'), js('props.json'), ...(hq ? [pic('near.webp'), pic('near_n.webp'), js('near.json')] : [])]);
-  X ||= {}; X.props ||= squeeze(tx(pi, true, 4), true); X.pj = pj; if (hq) { X.near ||= squeeze(tx(ni, true, 4), true); X.nearN ||= squeeze(tx(nn, false, 2)); X.nj = nj; } return X;
+  const js = u => got[u] ||= track(u, fetch(u).then(r => r.json()));
+  const tx = (u, srgb, an, alpha) => got[u] ||= picture(u).then(i => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = an; t.needsUpdate = true; return squeeze(t, alpha); });
+  const [props, pj, near, nearN, nj] = await Promise.all([tx('props.webp', true, 4, true), js('props.json'), ...(hq ? [tx('near.webp', true, 4, true), tx('near_n.webp', false, 2), js('near.json')] : [])]);
+  return X = Object.assign(X || {}, { props, pj }, hq && { near, nearN, nj });
 }
 
 // Coverage from alpha must not reach the canvas's own alpha, or the page behind it shines through as pale specks.
