@@ -78,7 +78,7 @@ async function loadCar() { carPart(0);
 
 // ---------- state ----------
 const G = window.__rally = { mode: 'load', t: 0, clock: 0, pen: 0, count: 0, splits: [], rec: [], best: null, noteI: 0, auto: false, c: null };
-const snd = new Sound(); snd.mute = !!store.get('mute', false); const pads = new Pads(touch, store.get('touch', {}), v => store.set('touch', v));
+const snd = new Sound(); snd.mute = !!store.get('mute', false); snd.load(); const pads = new Pads(touch, store.get('touch', {}), v => store.set('touch', v));
 let built = '', carIn = null; const wait = ms => new Promise(r => setTimeout(r, ms));
 async function prepare() { // builds the chosen stage and light
   const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = true; go.textContent = '載入中'; await wait(40);

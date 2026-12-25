@@ -31,20 +31,21 @@ for (const [family, file, weights] of [['Noto Sans TC', 'noto-sans-tc', [400, 70
 // 3. 素材
 let data = '';
 for (const f of (await readdir(at('src'))).sort()) {
-  if (f.endsWith('.webp') && f !== 'load.webp') data += `<script type="text/plain" data-f="${f}">${await b64('src', f)}</script>\n`;
+  if (/\.(webp|mp3)$/.test(f) && f !== 'load.webp') data += `<script type="text/plain" data-f="${f}">${await b64('src', f)}</script>\n`;
   if (f.endsWith('.json')) { const t = await text('src', f); if (t.includes('</')) throw new Error(f + ' 含有 </'); data += `<script type="text/plain" data-f="${f}">${t}</script>\n`; }
 }
 const helper = `<script>
 const OFF={u:{},s(n){const e=document.querySelector('script[data-f="'+n+'"]');if(!e)throw new Error('missing '+n);return e.textContent},
- url(n){if(OFF.u[n])return OFF.u[n];const b=atob(OFF.s(n)),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return OFF.u[n]=URL.createObjectURL(new Blob([a],{type:'image/webp'}))},
- async fetch(n){return new Response(OFF.s(n))}};
+ b(n){const b=atob(OFF.s(n)),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a},
+ url(n){return OFF.u[n]||=URL.createObjectURL(new Blob([OFF.b(n)],{type:'image/webp'}))},
+ async fetch(n){return new Response(n.endsWith('.mp3')?OFF.b(n):OFF.s(n))}};
 </script>
 `;
 
 // 4. 授權聲明視窗
 const notes = [['觀眾模型：Microsoft Rocketbox', 'microsoft-rocketbox'], ['3D 程式庫：three.js', 'three'], ['字型：Noto Sans TC', 'noto-sans-tc'], ['字型：Saira Condensed', 'saira-condensed']];
 let legal = ''; for (const [t, f] of notes) legal += `${t}\n\n${await text('licenses', f + '.txt')}\n\n`;
-legal = (legal + '地面、植物與岩石素材：Poly Haven（CC0）；天空、遠山、林地與部分植物：以 Gemini 生成').replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+legal = (legal + '地面、植物與岩石素材：Poly Haven（CC0）；天空、遠山、林地與部分植物：以 Gemini 生成；引擎聲：TheLittleCrow 於 Freesound 的實錄（CC0）').replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 const dialog = `<dialog id="licd" style="max-width:min(720px,92vw);max-height:86vh;overflow:auto;background:#10234a;color:#f6f4ee;border:0;padding:20px;touch-action:pan-y"><button id="licx" style="background:#ff5a1f;color:#1a0d06;padding:0 18px">關閉</button><pre style="white-space:pre-wrap;font:13px/1.5 monospace">${legal}</pre></dialog>
 <script>{const d=document.getElementById("licd");document.getElementById("lic").onclick=e=>{e.preventDefault();d.showModal()};document.getElementById("licx").onclick=()=>d.close()}</script>
 `;
