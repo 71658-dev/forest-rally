@@ -3,6 +3,16 @@ const REPEAT = [.38, .14], hidden = e => !e.offsetParent && getComputedStyle(e).
 
 export function firstPad() { try { return [...navigator.getGamepads()].find(p => p && p.connected) || null; } catch { return null; } }
 
+// The gamepad shakes with the car: landings, blows, sliding tyres and rough ground. Only while the player drives with it.
+export class Rumble {
+  constructor() { this.used = 0; this.t = 0; }
+  feel(dt, c, slide, on) {
+    this.t -= dt; if (!on || !this.used) return; const blow = Math.min(1, Math.max(c.land * .16, c.hit * .14)); if (blow < .25 && this.t > 0) return;
+    const v = Math.min(1, Math.abs(c.w) / 30), strong = Math.max(blow, c.air > 0 ? 0 : (1 - c.surf) * v * .5), weak = Math.max(blow * .7, Math.min(.45, slide * .04)); if (strong < .04 && weak < .06) return;
+    this.t = blow >= .25 ? .22 : .09; try { firstPad()?.vibrationActuator?.playEffect?.('dual-rumble', { duration: this.t * 1000 + 40, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => { }); } catch { }
+  }
+}
+
 export class PadMenu {
   // on: { pause, camera, rescue, back } ; layer(): the open sheet or dialog, or null while driving
   constructor(layer, on) { this.layer = layer; this.on = on; this.down = {}; this.dir = ''; this.wait = 0; this.at = null; this.armed = true; addEventListener('pointerdown', () => this.mark(false), true); addEventListener('keydown', () => this.mark(false), true); }
