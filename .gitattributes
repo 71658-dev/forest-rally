@@ -1,12 +1,13 @@
 # 文字檔在版本庫一律用 LF
 * text=auto eol=lf
 
-# 圖片與字型不做換行轉換
+# 圖片、字型與聲音不做換行轉換
 *.webp  binary
 *.png   binary
 *.jpg   binary
 *.glb   binary
 *.woff2 binary
+*.mp3   binary
 
 # 模型資料很大，不顯示逐行差異
 src/car.json      -diff

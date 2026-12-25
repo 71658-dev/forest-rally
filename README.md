@@ -16,7 +16,7 @@
 | **Gemini** | 概念圖，以及天空、星空、遠山、林地、灌木、泥濺、路面胎痕、沙塵、排氣管火焰、彎道牌的貼圖 |
 | **Blender** | 製作 27 號賽車的 3D 模型，約 350 萬面，再減面成遊戲版本 |
 
-森林與地面的實景素材、觀眾模型、3D 程式庫和字型來自開放授權的專案，列在[素材授權](#素材授權)。
+森林與地面的實景素材、觀眾模型、引擎錄音、3D 程式庫和字型來自開放授權的專案，列在[素材授權](#素材授權)。
 
 ## 線上玩
 
@@ -96,7 +96,8 @@ npm run build   # 重新產生離線版
 | `src/scenery.js` | 林下植物、岩石、圍籬、石牆、草捆、旗幟、小木屋、落葉與遠山 |
 | `src/crowd.js` | 觀眾 |
 | `src/trackside.js` | 拱門、警示帶、彎道牌、原木堆 |
-| `src/sound.js` | 聲音 |
+| `src/sound.js` | 聲音：引擎用實錄循環，其他音效由程式合成 |
+| `src/engine.mp3`、`src/engine.json` | 引擎聲循環，以及每段的位置與轉速 |
 | `src/light.js` | 陽光陰影與車燈 |
 | `src/air.js` | 薄霧、光暈、陽光光束與車漆倒影 |
 | `src/film.js` | 色調，以及精細畫質的接觸陰影、動態模糊、夜間光束與顆粒 |
@@ -118,6 +119,7 @@ npm run build   # 重新產生離線版
 - 天空、遠山、林地地面、泥濺、路面胎痕、沙塵、排氣管火焰與彎道牌（`sky_*`、`hills`、`floor*`、`mud`、`ruts*`、`dust`、`flame`、`board`），以及 `cards*` 下方兩排的越橘、石楠、蕨與草：以 Gemini 生成
 - 賽車（`car.json`、`carpaint*`、`cockpit*`）：由 Claude 操作 Blender 製作，車上的品牌與人名皆為虛構
 - 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT
+- 引擎聲（`engine.mp3`）：TheLittleCrow 錄製的 [Mini Cooper S 2019](https://freesound.org/people/TheLittleCrow/packs/37350/)，CC0，取自 Freesound，再剪成不同轉速的循環
 - 3D 程式庫：[three.js](https://threejs.org)，MIT
 - 字型：Noto Sans TC、Saira Condensed，SIL OFL
 
