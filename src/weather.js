@@ -1,0 +1,40 @@
+// Rain and wet ground. Fog and light of each weather are set in LOOK (world.js) and drawn by air.js.
+import * as T from 'three';
+import { mirror } from './air.js';
+
+// ---------- wet road ----------
+// Changes the ground shader of world.js: everything darker and smoother, water standing in the wheel tracks and hollows.
+// The water shows the sky from the environment map and the forest from the strip of trees that the car paint uses too.
+export const WET = {
+  pars: hq => `uniform sampler2D uStrip; uniform float uT; float gN2;
+    vec2 ring(vec2 p,float r){ vec2 i=floor(p); vec3 h=fract(sin(vec3(dot(i,vec2(12.98,78.23)),dot(i,vec2(39.35,11.13)),dot(i,vec2(73.16,52.24))))*43758.55); float t=fract(uT*r+h.z); vec2 d=fract(p)-.3-.4*h.xy; float l=length(d), w=(l-t*.42)*26.; return d/(l+.01)*sin(w)*exp(-w*w*.12)*(1.-t)*(1.-t); }
+    vec3 forest(vec3 sky,vec3 r){ float side=r.x*vR.y-r.z*vR.z, along=-r.x*vR.z-r.z*vR.y, far=(9.-sign(side)*vG.y)/max(abs(side),.02), h=far*max(r.y,0.);
+      vec2 u=vec2((vR.x+along*far)/64.+step(0.,side)*.37,clamp(h/20.,.02,.98)); vec4 k=textureLod(uStrip,u,clamp(log2(far*.12),0.,5.)); k.a*=smoothstep(1.,.85,h/20.); return mix(sky,k.rgb/max(k.a,.25),min(.8,k.a)); }`,
+  // gW: how much water stands here
+  pools: 'gW=road*smoothstep(.0,.13,.36+.24*rut+(lo-1.)*1.5+(n4-.5)*1.7-gH*.46-.22*rim); gN.xy*=(1.-.35*road)*(1.-gW); c*=mix(mix(.70,.46,road),.34,gW);',
+  rough: 'float roughnessFactor=mix(mix(.86,.36,road),.04,gW);',
+  ripples: hq => `if(gW>.3&&length(vViewPosition)<${hq ? 24 : 12}.){ vec2 q=ring(vW*3.1,1.5)${hq ? '+ring(vW*4.7+.37,1.9)' : ''}; q*=.16*gW*smoothstep(${hq ? 24 : 12}.,4.,length(vViewPosition)); normal=normalize(normal+gT*q.x+gB*q.y); }`,
+  reflect: '#include <lights_fragment_maps>\nmaterial.specularColor=vec3(mix(.07,.24,gW)); /* a little more mirror than real water, to read at speed */ if(gW>.05) radiance=mix(radiance,forest(radiance,inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix)),gW);',
+  uniforms: TIME => ({ uT: TIME, uStrip: mirror.uStrip })
+};
+
+// ---------- falling rain ----------
+// A box of drops goes with the camera, each drop keeps its place in the world. A drop is drawn as the line it moves along
+// while the shutter is open, as seen from the moving car, so the rain slants towards the driver at speed.
+const BOX = [24, 12, 24], FALL = [1.4, -9.5, .8];
+export function rain({ root, up, TIME, look, hq }) {
+  const n = hq ? 1500 : 600, P = new Float32Array(n * 12), C = new Int8Array(n * 8), I = new Uint16Array(n * 6), g = new T.BufferGeometry();
+  for (let i = 0; i < n; i++) { const s = [Math.random(), Math.random(), Math.random()]; for (let k = 0; k < 4; k++) { P.set(s, i * 12 + k * 3); C[i * 8 + k * 2] = k & 1 ? 1 : -1; C[i * 8 + k * 2 + 1] = k >> 1; } I.set([0, 1, 2, 1, 3, 2].map(k => k + i * 4), i * 6); }
+  g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('aC', new T.BufferAttribute(C, 2)); g.setIndex(new T.BufferAttribute(I, 1));
+  const eye = new T.Vector3(1e9, 0, 0), mid = new T.Vector3(), vel = new T.Vector3(), v = new T.Vector3(); let at = 0;
+  const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uT: TIME, uMid: { value: mid }, uVel: { value: vel }, uC: { value: new T.Color(...look.rain) }, uPx: { value: .002 } },
+    vertexShader: `attribute vec2 aC; uniform vec3 uMid,uVel; uniform float uT,uPx; varying float a; varying float y;
+      void main(){ vec3 B=vec3(${BOX.map(x => x.toFixed(1))}),F=vec3(${FALL.map(x => x.toFixed(1))}); float r=.85+.3*fract(position.x*91.7+position.z*37.); vec3 p=uMid-B*.5+mod(position*B+F*r*uT-uMid,B), e=abs(p-uMid)/B*2.;
+        vec4 u=viewMatrix*vec4(p,1.), w=viewMatrix*vec4(p-(F*r-uVel)*.022,1.); float z=-max(u.z,w.z); y=aC.y; a=smoothstep(1.3,3.,z)*smoothstep(1.,.75,max(e.x,e.z));
+        vec3 q=mix(u.xyz,w.xyz,aC.y), s=normalize(cross(w.xyz-u.xyz,q)+vec3(1e-6,0.,0.)); float wide=max(.0035,uPx*-q.z); a*=.0035/wide*.75+.25; q+=s*aC.x*wide*.5*2.; gl_Position=z<1.3?vec4(0.,0.,2.,1.):projectionMatrix*vec4(q,1.); }`,
+    fragmentShader: 'uniform vec3 uC; varying float a; varying float y; void main(){ gl_FragColor=vec4(uC,a*.42*sin(y*3.1416));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
+  const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 6; root.add(o);
+  o.onBeforeRender = (R, s, cam) => { m.uniforms.uPx.value = 1 / (R.domElement.height * cam.projectionMatrix.elements[5]); };
+  up.push((t, car, cam) => { const dt = t - at; at = t; if (dt > 0) { v.subVectors(cam, eye).divideScalar(dt); if (v.length() > 90) v.set(0, 0, 0); vel.lerp(v, Math.min(1, dt * 12)); } eye.copy(cam);
+    v.set(car.x - cam.x, 0, car.z - cam.z); if (v.length() < 2.2) v.set(-Math.sin(car.yaw), 0, -Math.cos(car.yaw)); mid.copy(cam).addScaledVector(v.normalize(), 9); });
+}

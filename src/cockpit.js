@@ -24,7 +24,7 @@ export class Cockpit {
   load(fine) { return this.job ||= (async () => {
     const s = fine ? '' : '_s', [a, c, n, d, w] = await Promise.all([pic(`cockpit${s}.webp`), pic('cockpit_c.webp'), pic('cockpit_n.webp'), pic('cockpit_d.webp'), fetch('cockpit.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })]);
     const tx = (i, o) => Object.assign(new T.Texture(i), { needsUpdate: true, anisotropy: 2, ...o }), { car, sun } = this.shade;
-    const u = this.u = { tA: { value: tx(a, { premultiplyAlpha: true }) }, tC: { value: tx(c, { colorSpace: T.SRGBColorSpace }) }, tN: { value: tx(n) }, tD: { value: tx(d, { generateMipmaps: false, minFilter: T.LinearFilter }) }, mCar: { value: null }, mSun: { value: null }, xCar: { value: car.shadow.matrix }, xSun: { value: sun.shadow.matrix }, sCar: { value: car.shadow.mapSize }, sSun: { value: sun.shadow.mapSize }, uRot: { value: new T.Matrix3() }, uEye: { value: new T.Vector3() }, uSun: { value: new T.Vector3() }, uSunC: { value: new T.Color() }, uAmb: { value: new T.Color() }, uGlow: { value: new T.Vector3() }, uDust: { value: new T.Color() }, tM: this.mud };
+    const u = this.u = { tA: { value: tx(a, { premultiplyAlpha: true }) }, tC: { value: tx(c, { colorSpace: T.SRGBColorSpace }) }, tN: { value: tx(n) }, tD: { value: tx(d, { generateMipmaps: false, minFilter: T.LinearFilter }) }, mCar: { value: null }, mSun: { value: null }, xCar: { value: car.shadow.matrix }, xSun: { value: sun.shadow.matrix }, sCar: { value: car.shadow.mapSize }, sSun: { value: sun.shadow.mapSize }, uRot: { value: new T.Matrix3() }, uEye: { value: new T.Vector3() }, uSun: { value: new T.Vector3() }, uSunC: { value: new T.Color() }, uAmb: { value: new T.Color() }, uGlow: { value: new T.Vector3() }, uDust: { value: new T.Color() }, uWet: { value: 0 }, tM: this.mud };
     const ball = new T.SphereGeometry(1, 40, 24, (-90 - YAW) * rad, 2 * YAW * rad, (90 - HIGH) * rad, (HIGH - LOW) * rad); // the part of a ball around the driver's head that has a picture
     const inner = new T.ShaderMaterial({ uniforms: u, side: T.DoubleSide, vertexShader: '#include <packing>\n' + VERT, fragmentShader: `#include <packing>\n${LIGHT} uniform vec3 uGlow;
       void main(){ vec3 d=normalize(vDir); vec2 t=place(d); vec4 a=texture2D(tA,t); if(a.a<.03) discard; vec4 c=texture2D(tC,t); vec3 n=uRot*normalize(texture2D(tN,t).rgb*2.-1.), w=uRot*d; float far=.2*exp(texture2D(tD,t).r*3.21888);
@@ -37,9 +37,18 @@ export class Cockpit {
       }` });
     Object.assign(inner, { alphaToCoverage: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.ZeroFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor });
     // dust on the glass: hardly there in the shade, bright when looking towards the sun; cleaner where the wipers go
-    const film = new T.ShaderMaterial({ uniforms: u, side: T.DoubleSide, transparent: true, depthWrite: false, depthTest: false, vertexShader: '#include <packing>\n' + VERT, fragmentShader: `#include <packing>\n${LIGHT} uniform vec3 uDust; uniform sampler2D tM;
+    const film = new T.ShaderMaterial({ uniforms: u, side: T.DoubleSide, transparent: true, depthWrite: false, depthTest: false, vertexShader: '#include <packing>\n' + VERT, fragmentShader: `#include <packing>\n${LIGHT} uniform vec3 uDust; uniform float uWet; uniform sampler2D tM;
       float h2(vec2 p){ return fract(sin(dot(p,vec2(12.98,78.23)))*43758.55); } float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+1.),f.x),f.y); }
-      void main(){ vec3 d=normalize(vDir); float a=texture2D(tA,place(d)).a; if(a>.97) discard; vec2 p=d.xy/max(-d.z,.25); vec2 q=vec2(p.x-.55,p.y+.62); float r=length(q), wipe=smoothstep(.98,1.02,r+.012*n2(p*30.)); q=vec2(p.x+.55,p.y+.62); wipe=min(wipe,smoothstep(.98,1.02,length(q)+.012*n2(p*30.))); if(abs(p.x)>1.5) wipe=1.;
+      // rain: uWet is the time, 0 when dry. Drops gather until a blade comes by; each spot knows how long ago that was.
+      const float LAP=1.05; float since(vec2 q){ float x=clamp((atan(q.y,q.x)-.10)/2.5,0.,1.), f=acos(1.-2.*x)/6.2831853, t=uWet/LAP; return min(fract(t-f),fract(t+f)); }
+      float blade(vec2 q){ float t=.10+2.5*(.5-.5*cos(uWet/LAP*6.2831853)), r=length(q); vec2 e=vec2(cos(t),sin(t)); return smoothstep(.016,.008,abs(q.x*e.y-q.y*e.x))*step(0.,dot(q,e))*smoothstep(1.,.99,r)*step(.12,r); }
+      vec2 drops(vec2 p,float k,float full){ vec2 g=p*k, i=floor(g); float h=h2(i), s=.10+.20*h2(i+7.3); vec2 o=(fract(g)-.5-(vec2(h2(i+3.1),h2(i+5.7))-.5)*.5)*vec2(1.,.8); float l=length(o)/s; return h<full*full*.62?vec2(smoothstep(1.,.8,l),.5-o.y/s*.5):vec2(0.); }
+      void main(){ vec3 d=normalize(vDir); float a=texture2D(tA,place(d)).a; if(a>.97) discard; vec2 p=d.xy/max(-d.z,.25);
+        if(uWet>0.){ vec2 l=vec2(p.x+.55,p.y+.62), r=vec2(p.x-.55,p.y+.62); float full=1., bl=0.; if(abs(p.x)<1.5){ if(length(l)<1.) full=min(full,since(l)); if(length(r)<1.) full=min(full,since(r)); bl=max(blade(l),blade(r)); }
+          vec2 k=drops(p,38.,full), k2=drops(p+3.7,64.,full); if(k2.x>k.x) k=k2; float al=k.x*.42+.04*full; gl_FragColor=vec4(mix(uDust*mix(.25,1.25,k.y*k.y),vec3(.004),bl),max(al,bl*.92)*(1.-a));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          return; } vec2 q=vec2(p.x-.55,p.y+.62); float r=length(q), wipe=smoothstep(.98,1.02,r+.012*n2(p*30.)); q=vec2(p.x+.55,p.y+.62); wipe=min(wipe,smoothstep(.98,1.02,length(q)+.012*n2(p*30.))); if(abs(p.x)>1.5) wipe=1.;
         float spots=smoothstep(.70,.95,n2(p*46.)*.6+n2(p*120.)*.45), m=(.35+.65*n2(p*5.))*(.4+.6*n2(p*60.))*mix(.35,1.,wipe)+spots*.5; float sp=smoothstep(.35,.8,texture2D(tM,vec2(p.x*.42+.31,.40-.30*(p.y+.4))).r)*mix(.0,1.,wipe)*.75; vec3 w=uRot*d; float g=pow(max(dot(w,uSun),0.),6.)*vLit;
         gl_FragColor=vec4(uDust*(.55+2.2*g)*mix(1.,.16,sp),max(clamp(m*(.05+.34*g),0.,.6),sp*.8)*(1.-a));
         #include <tonemapping_fragment>
@@ -60,7 +69,7 @@ export class Cockpit {
   show(on) { this.root.visible = on && this.ready; return this.root.visible; }
   // once per picture while visible; body: the moving part of the car, v: what the display shows
   update(body, look, axis, steer, v, now) {
-    const u = this.u, { car, sun } = this.shade; body.updateWorldMatrix(true, false); u.uRot.value.setFromMatrix4(body.matrixWorld); u.uEye.value.copy(EYE).applyMatrix4(body.matrixWorld); u.uSun.value.copy(this.shade.dir); u.uSunC.value.set(look.sun).multiplyScalar(look.sunI); u.uAmb.value.set(look.amb[0]).multiplyScalar(look.cabin); this.fill.value = 14 / look.cabin; u.uDust.value.setRGB(...look.dust).multiplyScalar(look.cabin).multiplyScalar(this.thin); u.mCar.value = car.shadow.map?.texture || null; u.mSun.value = sun.shadow.map?.texture || null;
+    const u = this.u, { car, sun } = this.shade; body.updateWorldMatrix(true, false); u.uRot.value.setFromMatrix4(body.matrixWorld); u.uEye.value.copy(EYE).applyMatrix4(body.matrixWorld); u.uSun.value.copy(this.shade.dir); u.uSunC.value.set(look.sun).multiplyScalar(look.sunI); u.uAmb.value.set(look.amb[0]).multiplyScalar(look.cabin); this.fill.value = 14 / look.cabin; u.uDust.value.setRGB(...look.dust).multiplyScalar(look.cabin).multiplyScalar(this.thin); u.uWet.value = look.rain ? now + 1 : 0; u.mCar.value = car.shadow.map?.texture || null; u.mSun.value = sun.shadow.map?.texture || null;
     this.wheel.rotation.set(0, 0, 0); this.wheel.rotateOnAxis(axis, steer);
     const k = [v.gear, v.kmh, Math.round(v.rpm * 30), v.time].join(); if (k !== this.key && now - this.at > .06) { this.key = k; this.at = now; this.paint(v); }
   }
