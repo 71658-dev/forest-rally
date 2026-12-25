@@ -77,9 +77,9 @@ export function buildStage(id) {
     const ao = Math.abs(L.off), dd = L.d > ao + .5 ? L.d : ao;
     if (dd < W + .5) return roadY(L.a, L.t, L.off);
     let sy = 0, sw = 0; if (L.d < 42) around(px, pz, 40, i => { const dx = px - X[i], dz = pz - Z[i], q = dx * dx + dz * dz + .5, w = 1 / (q * q); sy += w * Y[i]; sw += w; });
-    const near = dd < W + 3 ? roadY(L.a, L.t, L.off) : 0, idw = sw ? sy / sw : far(px, pz), yr = dd < W + 3 ? near + (idw - near) * ss(W + .5, W + 3, dd) : idw;
+    const near = dd < W + 3 ? roadY(L.a, L.t, L.off) : 0, fh = far(px, pz), idw = sw ? sy / sw : fh, yr = dd < W + 3 ? near + (idw - near) * ss(W + .5, W + 3, dd) : idw;
     const o = dd - W, ditch = -.34 * Math.exp(-(((o - 1.7) / .75) ** 2)), bumps = fbm(px * .16, pz * .16, 3) * 1.1 * ss(1, 7, o), side = ss(2, 9, o) * (.5 + 1.6 * fbm(px * .02 + 40, pz * .02, 2));
-    const base = far(px, pz) + fbm(px * .0075, pz * .0075, 4) * def.hills * 2.4 * ss(18, 120, dd);
+    const base = fh + fbm(px * .0075, pz * .0075, 4) * def.hills * 2.4 * ss(18, 120, dd);
     return yr + (base - yr) * ss(5, 40, dd) + ditch + bumps + side;
   }
 
