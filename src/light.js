@@ -16,7 +16,9 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
     float k=smoothstep(.86,.98,max(e.x,e.y)),s=1.;
     if(k<1.) s=getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,1.,directionalLightShadows[0].shadowBias,directionalLightShadows[0].shadowRadius,vDirectionalShadowCoord[0]);
     if(k>0.) s=mix(s,max(g.x,g.y)<.99?softCompare(directionalShadowMap[1],directionalLightShadows[1].shadowMapSize,b):1.,k);
-    if(max(h.x,h.y)<.99) s=min(s,softCompare(directionalShadowMap[2],directionalLightShadows[2].shadowMapSize,vec3(c.xy,min(c.z+directionalLightShadows[2].shadowBias,.9999))));
+    if(max(h.x,h.y)<.99&&s>0.){ vec3 q=vec3(c.xy,min(c.z+directionalLightShadows[2].shadowBias,.9999)); vec2 z=directionalLightShadows[2].shadowMapSize; float w=directionalLightShadows[2].shadowRadius;
+      if(w<.01) s=min(s,softCompare(directionalShadowMap[2],z,q));
+      else { float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),t=0.; for(int i=0;i<4;i++){ float r=w*sqrt((float(i)+.5)/4.); t+=softCompare(directionalShadowMap[2],z,q+vec3(cos(a),sin(a),0.)*r); a+=2.399963; } s=min(s,t*.25); } } // the moon behind thin cloud throws no sharp edge
     return s; }
   #endif
 #endif`);
@@ -67,8 +69,8 @@ export class Shadows {
     if (end === LOTS) { const o = this.sun.shadow, m = o.map; o.map = s.map; s.map = m; o.matrix.copy(s.matrix); }
   }
   // Call after the world is built: the far map is fitted around the road as the sun sees it.
-  stage(root, st, dir) {
-    this.root = root; this.dir.set(...dir).normalize(); this.right.set(0, 1, 0).cross(this.dir).normalize(); this.up.crossVectors(this.dir, this.right); this.trees.children = root.children.filter(m => m.castShadow && m.geometry?.attributes.iP); this.gather();
+  stage(root, st, dir, soft = 0) { // soft: half width of the blurred edge of the car's shadow, as a part of its map
+    this.root = root; this.car.shadow.radius = soft; this.dir.set(...dir).normalize(); this.right.set(0, 1, 0).cross(this.dir).normalize(); this.up.crossVectors(this.dir, this.right); this.trees.children = root.children.filter(m => m.castShadow && m.geometry?.attributes.iP); this.gather();
     const v = this.v, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], ax = [this.right, this.up, this.dir]; for (let i = 0; i < st.N; i += 4) { v.set(st.X[i], st.Y[i], st.Z[i]); ax.forEach((a, k) => { const d = v.dot(a); lo[k] = Math.min(lo[k], d); hi[k] = Math.max(hi[k], d); }); }
     const pad = [70, 40, 150], c = this.far.shadow.camera, half = k => (hi[k] - lo[k]) / 2 + pad[k]; Object.assign(c, { left: -half(0), right: half(0), top: half(1), bottom: -half(1), near: 1, far: 1 + 2 * half(2) }); c.updateProjectionMatrix();
     this.far.target.position.set(0, 0, 0); ax.forEach((a, k) => this.far.target.position.addScaledVector(a, (hi[k] + lo[k]) / 2)); this.far.position.copy(this.far.target.position).addScaledVector(this.dir, half(2) + 1); this.reset();
