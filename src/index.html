@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>林道拉力賽</title>
-<meta name="claude:search" content="A playable 3D rally racing game in Traditional Chinese. The player drives a white, navy and orange number 27 hatchback against the clock on two gravel stages, a fast forest road and a mountain climb with hairpins, by day or night. It has slides, jumps, dust, co-driver pace notes, a ghost of the best run and medals, and works with keyboard, touch or gamepad.">
+<meta name="claude:search" content="A playable 3D rally racing game in Traditional Chinese. The player drives a white, navy and orange number 27 hatchback against the clock on two gravel stages, a fast forest road and a mountain climb with hairpins, at dusk, at night, in morning fog or in rain. It has slides, jumps, dust, co-driver pace notes, a ghost of the best run and medals, and works with keyboard, touch or gamepad.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Noto+Sans+TC:wght@400;700;900&display=swap">
 <style>
 :root{--navy:#10234a;--or:#ff5a1f;--wh:#f6f4ee;--num:'Saira Condensed','Noto Sans TC',sans-serif;color-scheme:dark}
@@ -126,6 +126,7 @@ body:not(.touch) #thint{display:none}
 .pick button{background:#ffffff17;text-align:left;padding:11px 14px;font-weight:400;font-size:14px;line-height:1.45}
 .pick button strong{display:block;font-size:19px;font-weight:900}
 .pick button[aria-pressed=true]{background:var(--wh);color:var(--navy)}
+.pick#ptime{grid-template-columns:repeat(4,minmax(0,1fr))}#ptime button{padding-left:4px;padding-right:4px}
 .pick.sm button{text-align:center;font-weight:700;font-size:15px}
 .go{width:100%;background:var(--or);color:#1a0d06;font-size:21px;font-weight:900;min-height:58px;margin-top:6px}
 .go:disabled{opacity:.75;cursor:progress}
@@ -155,7 +156,7 @@ kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin
     <h1>林道拉力賽</h1>
     <p>駕駛你的 27 號賽車跑完計時賽段。聽副駕報路，用甩尾過彎，別撞樹。</p>
     <div class="pick" id="pstage"></div>
-    <div class="pick sm" id="ptime"><button data-v="dusk">傍晚</button><button data-v="night">夜間</button></div>
+    <div class="pick sm" id="ptime"><button data-v="dusk">傍晚</button><button data-v="night">夜間</button><button data-v="fog">晨霧</button><button data-v="rain">雨天</button></div>
     <div class="pick sm" id="passist"><button data-v="1">輔助駕駛</button><button data-v="0">純手動甩尾</button></div>
     <div class="pick sm" id="pq"><button data-v="0">流暢畫質</button><button data-v="1">精細畫質</button></div>
     <div id="gorow"><button class="go" id="go" disabled>載入賽車中</button><button class="alt topen">觸控設定</button></div>
