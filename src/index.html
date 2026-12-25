@@ -15,7 +15,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#d99a62;color:var(--wh);font:16px/1.5 'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
 button{font:700 16px/1.2 inherit;font-family:inherit;color:inherit;border:0;cursor:pointer;min-height:44px}
-button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:focus-visible,.pad button:focus{outline:3px solid #fff;outline-offset:2px}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -58,10 +58,10 @@ window.loadFailed = t => { const l = document.getElementById('load'); l.hidden =
 <style>
 #hud{position:fixed;inset:0;pointer-events:none;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));font-family:var(--num);text-shadow:0 1px 6px #0009}
 #clock{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);text-align:center}
-#time{font-weight:800;font-size:clamp(34px,6vw,54px);line-height:1;font-variant-numeric:tabular-nums}
-#split{height:28px;font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
-#split.up{color:#ffb59a}#split.dn{color:#a9f0c0}
-#notes{position:absolute;left:50%;top:clamp(92px,16vh,130px);transform:translateX(-50%);display:flex;gap:8px}
+#time{padding:3px 14px 5px;background:#10234ab8;text-shadow:none;font-weight:800;font-size:clamp(34px,6vw,54px);line-height:1;font-variant-numeric:tabular-nums}
+#split{width:max-content;margin:3px auto 0;padding:0 10px;height:28px;line-height:28px;text-shadow:none;font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
+#split:not(:empty){background:#10234ab8}#split.up{color:#ffb59a}#split.dn{color:#a9f0c0}
+#notes{position:absolute;left:50%;top:clamp(108px,17vh,134px);transform:translateX(-50%);display:flex;gap:8px}
 .note{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 10px;background:var(--navy);font-weight:800;font-size:clamp(22px,3.6vw,32px);line-height:1;white-space:nowrap;text-shadow:none}
 .note svg{width:1.25em;height:1.25em;flex:none}
 .note.hot{background:var(--or);color:#1a0d06}.note.next{opacity:.82;font-size:clamp(17px,2.6vw,22px);align-self:center}
@@ -101,7 +101,7 @@ body:not(.touch) #thint{display:none}
 .touch #speed{bottom:auto;right:max(16px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 54px)}.touch #kmh{font-size:48px}.touch #rpm{width:90px}
 @media(orientation:landscape){.touch #speed{left:calc(max(18px,env(safe-area-inset-left)) + 24px);right:auto;top:max(14px,env(safe-area-inset-top));text-align:left}.touch #rpm{margin-left:0}#thint{top:calc(max(10px,env(safe-area-inset-top)) + 52px)}}
 @media(orientation:landscape) and (max-width:620px){.touch #time{font-size:29px}}
-@media(max-width:560px){.touch #notes{top:150px}#top button{padding:0 10px;font-size:14px}#clock{left:max(30px,env(safe-area-inset-left));transform:none;text-align:left}}
+@media(max-width:560px){.touch #notes{top:150px}#top button{padding:0 10px;font-size:14px}#clock{left:max(30px,env(safe-area-inset-left));transform:none;text-align:left}#split{margin-left:0}}
 </style>
 <div id="hud" hidden>
   <div id="clock"><div id="time">0:00.00</div><div id="split" aria-live="polite"></div></div>
@@ -138,12 +138,14 @@ kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin
 .sheet td{padding:6px 0;border-top:1px solid #ffffff2b}.sheet td+td{text-align:right;font-family:var(--num);font-weight:700;font-size:18px}
 #medal{display:inline-block;padding:5px 14px;font-weight:900;color:#1c1405}
 @media(min-width:900px){#menu{align-items:stretch}#menu .sheet{display:flex;flex-direction:column;justify-content:flex-end;width:440px;min-height:100%}}
+#ebtn{position:sticky;bottom:0;background:var(--navy);box-shadow:0 0 0 6px var(--navy)}
 .touch .keys,body:not(.touch) .topen{display:none}
 #gorow{display:flex;gap:8px;margin-top:6px}#gorow .go{margin:0;flex:1}.touch #gorow{position:sticky;bottom:0;flex:none;background:var(--navy);box-shadow:0 0 0 6px var(--navy)}
 #tset{width:min(640px,100vw - 24px);max-height:calc(100% - 16px);margin:auto;padding:20px 22px;border:0;overflow:auto;background:var(--navy);color:inherit;touch-action:pan-y}#tset::backdrop{background:#0a1730b8}
 #tset h2{margin:0 0 10px;font-weight:900;font-size:26px;line-height:1.1}#tset h3{margin:0 0 5px;font-size:15px;font-weight:700}
 #tset .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 18px}#tset .pick{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr;margin:0}#tok{position:sticky;bottom:0;margin-top:14px;box-shadow:0 0 0 6px var(--navy)}
 @media(max-height:620px){.sheet{padding-top:14px;padding-bottom:12px}.keys,#menu p{display:none}#menu h1{font-size:28px;margin-bottom:8px}.pick{gap:6px;margin-bottom:6px}.pick button{padding:6px 12px}.go{min-height:48px;margin-top:2px}}
+@media(max-height:520px){#ehead{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}#ehead h2{font-size:22px}#ehead .res{font-size:42px;margin:0}#medal{padding:2px 10px;font-size:14px}.sheet table{margin:4px 0 8px}#end td{padding:1px 0;font-size:14px}#end td+td{font-size:16px}#end .row{margin-top:6px}}
 @media(max-height:380px){#menu h1{position:absolute;clip-path:inset(50%)}}@media(max-height:480px){#tset{padding:12px 20px 14px}#tset h2{font-size:20px;margin-bottom:4px}#tset .set{gap:6px 18px}#tset h3{margin-bottom:2px}#tok{min-height:46px;margin-top:10px}}
 @media(orientation:portrait) and (max-width:899px){.sheet{width:100%}}
 @media(orientation:landscape) and (max-width:899px){.sheet{width:min(400px,56%)}}
@@ -157,7 +159,7 @@ kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin
     <div class="pick sm" id="passist"><button data-v="1">輔助駕駛</button><button data-v="0">純手動甩尾</button></div>
     <div class="pick sm" id="pq"><button data-v="0">流暢畫質</button><button data-v="1">精細畫質</button></div>
     <div id="gorow"><button class="go" id="go" disabled>載入賽車中</button><button class="alt topen">觸控設定</button></div>
-    <p class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>或<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>駕駛　<kbd>空白鍵</kbd>手煞車　<kbd>C</kbd>視角　<kbd>R</kbd>回賽道　<kbd>P</kbd>暫停　<kbd>M</kbd>靜音<br>實景掃描素材：Poly Haven（CC0）<br>觀眾：Microsoft Rocketbox（<a href="LICENSE-rocketbox.txt" style="color:inherit">MIT 授權</a>）</p>
+    <p class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>或<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>駕駛　<kbd>空白鍵</kbd>手煞車　<kbd>C</kbd>視角　<kbd>R</kbd>回賽道　<kbd>P</kbd>暫停　<kbd>M</kbd>靜音<br>手把：<kbd>A</kbd>選擇、手煞車　<kbd>Y</kbd>視角　<kbd>Back</kbd>回賽道　<kbd>Start</kbd>暫停<br>實景掃描素材：Poly Haven（CC0）<br>觀眾：Microsoft Rocketbox（<a href="LICENSE-rocketbox.txt" style="color:inherit">MIT 授權</a>）</p>
   </div>
 </div>
 <div id="pause" hidden><div class="sheet"><h2>暫停</h2><p id="ptxt"></p><button class="go" id="pgo">繼續</button><div class="row"><button class="alt" id="pre">重新開始</button><button class="alt topen">觸控設定</button><button class="alt" id="pmu">關閉聲音</button><button class="alt" id="pme">回主選單</button></div></div></div>
@@ -168,7 +170,7 @@ kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin
   <div><h3>踏板位置</h3><div class="pick sm"><button data-k="side" data-v="r">右手</button><button data-k="side" data-v="l">左手</button></div></div>
   <div id="tfull"><h3>全螢幕</h3><div class="pick sm"><button data-k="full" data-v="1">開</button><button data-k="full" data-v="0">關</button></div></div>
 </div><button class="go" id="tok">完成</button></dialog>
-<div id="end" hidden><div class="sheet"><h2 id="eh">抵達終點</h2><div class="res" id="et"></div><span id="medal"></span><table id="etab"></table><button class="go" id="ego">再跑一次</button><div class="row"><button class="alt" id="enx">換另一個賽段</button><button class="alt" id="eme">回主選單</button></div></div></div>
+<div id="end" hidden><div class="sheet"><div id="ehead"><h2 id="eh">抵達終點</h2><div class="res" id="et"></div><span id="medal"></span></div><table id="etab"></table><div id="ebtn"><button class="go" id="ego">再跑一次</button><div class="row"><button class="alt" id="enx">換另一個賽段</button><button class="alt" id="eme">回主選單</button></div></div></div></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module" src="game.js"></script>

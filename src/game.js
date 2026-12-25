@@ -13,6 +13,7 @@ import { Pace } from './pace.js';
 import { Film } from './film.js';
 import { Sound } from './sound.js';
 import { Pads } from './touch.js';
+import { PadMenu, firstPad } from './gamepad.js';
 import { track, carPart, tell, cover, uncover, fail } from './loading.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -101,7 +102,7 @@ function pause(on) { // works at any moment of a run, also while counting back i
   else if (!on && G.mode === 'pause' && !G.res) { show(''); cvs.focus(); last = 0; snd.start(); if (pads.on && G.back === 'run') { G.res = 3 * BEAT; flash('3', BEAT, true); snd.beep(440, .12); } else G.mode = G.back; }
 }
 const BEAT = .7; function countIn(dt) { const b = Math.ceil(G.res / BEAT); G.res -= dt; const a = Math.ceil(G.res / BEAT); if (G.res <= 0) { G.res = 0; G.mode = G.back; flash('GO', .6, true); snd.beep(880, .3); } else if (a !== b) { flash(String(a), BEAT, true); snd.beep(440, .12); } } // time to put the thumbs back
-function rescue() { if (G.mode !== 'run') return; const s = clamp(Math.max(st.start - 6, G.c.s - 4), 0, st.finish - 6); place(G.c, st, s); G.pen += 3; flash('回到賽道 +3 秒', 1.3); camInit = true; }
+function rescue() { if (G.mode !== 'run') return; was.c = null; const s = clamp(Math.max(st.start - 6, G.c.s - 4), 0, st.finish - 6); place(G.c, st, s); G.pen += 3; flash('回到賽道 +3 秒', 1.3); camInit = true; }
 let flashT = 0; function flash(t, d, big) { const m = $('msg'); m.textContent = t; m.className = big ? '' : 's'; flashT = d; }
 function finish() {
   const total = G.clock + G.pen, m = MEDAL[opt.stage].findIndex(x => total <= x), old = G.best; G.mode = 'end'; snd.idle(); snd.horn();
@@ -115,7 +116,7 @@ const K = {}, map = { ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', ArrowL
 addEventListener('keydown', e => { const k = map[e.code]; if (k && (G.mode === 'run' || G.mode === 'count')) { K[k] = 1; pads.use(false); e.preventDefault(); return; } if (e.repeat) return; if (e.code === 'KeyC') camNext(); else if (e.code === 'KeyR') rescue(); else if (e.code === 'KeyM') muteT(); else if (e.code === 'KeyP' || e.code === 'Escape') pause(G.mode !== 'pause' || G.res > 0); });
 addEventListener('keyup', e => { const k = map[e.code]; if (k) K[k] = 0; }); addEventListener('blur', () => { for (const k in K) K[k] = 0; pads.clear(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
 matchMedia('(orientation:portrait)').addEventListener('change', () => { if (pads.on) pause(true); }); document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) pause(true); }); // the picture just changed shape under the player's hands
-function control() { const t = pads.v; let s = (K.l ? 1 : 0) - (K.r ? 1 : 0) || t.steer, gas = K.g ? 1 : t.gas, brake = K.b ? 1 : t.brake, hand = !!K.h || t.hand; let p = null; try { p = [...navigator.getGamepads()].find(q => q && q.connected); } catch { } if (p) { const a = p.axes[0] || 0; if (Math.abs(a) > .1) s = -Math.sign(a) * ((Math.abs(a) - .1) / .9) ** 1.3; gas = Math.max(gas, p.buttons[7]?.value || 0); brake = Math.max(brake, p.buttons[6]?.value || 0); hand ||= !!p.buttons[0]?.pressed; if ((p.buttons[7]?.value || 0) > .3) pads.use(false); } return { steer: s, gas, brake, hand }; }
+function control() { const t = pads.v; let s = (K.l ? 1 : 0) - (K.r ? 1 : 0) || t.steer, gas = K.g ? 1 : t.gas, brake = K.b ? 1 : t.brake, hand = !!K.h || t.hand; const p = firstPad(); if (p) { const a = p.axes[0] || 0; if (Math.abs(a) > .1) s = -Math.sign(a) * ((Math.abs(a) - .1) / .9) ** 1.3; gas = Math.max(gas, p.buttons[7]?.value || 0); brake = Math.max(brake, p.buttons[6]?.value || 0); hand ||= padMenu.hand(p); if ((p.buttons[7]?.value || 0) > .3) pads.use(false); } return { steer: s, gas, brake, hand }; }
 const camNext = () => { opt.cam = (opt.cam + 1) % 3; store.set('opt', opt); camInit = true; };
 const muteT = () => { snd.setMute(!snd.mute); store.set('mute', snd.mute); $('pmu').textContent = snd.mute ? '開啟聲音' : '關閉聲音'; };
 $('bcam').onclick = camNext; $('bres').onclick = rescue; $('bpau').onclick = () => pause(true); $('pgo').onclick = () => pause(false); $('pre').onclick = $('ego').onclick = begin; $('pme').onclick = $('eme').onclick = menu; $('pmu').onclick = muteT; $('pmu').textContent = snd.mute ? '開啟聲音' : '關閉聲音'; $('go').onclick = begin;
@@ -123,9 +124,12 @@ $('enx').onclick = async () => { opt.stage = opt.stage === 'forest' ? 'mountain'
 function menuUI() { const b = $('pstage'); b.textContent = ''; for (const id in STAGES) { const e = document.createElement('button'), s = document.createElement('strong'), rec = store.get('best.' + id, null); e.id = 's-' + id; s.textContent = STAGES[id].name; e.append(s, STAGES[id].sub, document.createElement('br'), rec ? `最佳 ${fmt(rec.t)}` : `金牌 ${fmt(MEDAL[id][0])}`); e.setAttribute('aria-pressed', opt.stage === id); e.onclick = () => pickO('stage', id); b.append(e); } for (const [w, k] of [['ptime', 'time'], ['passist', 'assist'], ['pq', 'q']]) for (const e of $(w).children) { e.setAttribute('aria-pressed', opt[k] === e.dataset.v); e.onclick = () => pickO(k, e.dataset.v); } }
 let busy = Promise.resolve(); function pickO(k, v) { if (G.mode !== 'menu' || opt[k] === v) return; opt[k] = v; store.set('opt', opt); menuUI(); if (k === 'assist') return; G.mode = 'load'; busy = busy.then(open); }
 
+const padMenu = new PadMenu(() => $('tset').open ? $('tset') : ['menu', 'pause', 'end'].map($).find(e => !e.hidden) || null, { pause: () => pause(G.mode !== 'pause' || G.res > 0), camera: camNext, rescue, back(box, start) {
+  if (box.id === 'tset') box.close(); else if (box.id === 'pause') pause(false); else if (start) box.querySelector('.go:not(:disabled)')?.click(); else if (box.id === 'end') menu(); } });
+
 // ---------- pace notes ----------
 const NUM = ['', '一', '二', '三', '四', '五', '六'], label = n => n.jump ? '飛躍' : (n.dir > 0 ? '左 ' : '右 ') + (n.lvl ? n.lvl : '髮夾') + (n.long ? ' 長' : ''), say = n => n.jump ? '飛躍' : (n.dir > 0 ? '左' : '右') + (n.lvl ? NUM[n.lvl] : '髮夾') + (n.long ? '，長' : '');
-function icon(n) { if (n.jump) return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 19h5q5-13 13-9"/><path d="m15 5 5 5-6 3"/></svg>'; const a = [165, 110, 92, 72, 52, 34, 20][n.lvl] * Math.PI / 180, r = [4, 5, 6, 8, 11, 16, 26][n.lvl], x = 12 + (1 - Math.cos(a)) * r * -n.dir * 1, y = 15 - Math.sin(a) * r, dx = Math.sin(a) * -n.dir, dy = -Math.cos(a), q = 4.6, px = -dy, py = dx; return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V15A${r} ${r} 0 0 ${n.dir > 0 ? 0 : 1} ${x} ${y}"/><path d="M${x - dx * q + px * q} ${y - dy * q + py * q}L${x} ${y}L${x - dx * q - px * q} ${y - dy * q - py * q}"/></svg>`; }
+function icon(n) { if (!n.jump && !n.lvl) return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><g${n.dir > 0 ? '' : ' transform="matrix(-1 0 0 1 24 0)"'}><path d="M19 22V9.5a6 6 0 0 0-12 0V18"/><path d="m2.5 13.5 4.5 5 4.5-5"/></g></svg>`; if (n.jump) return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 19h5q5-13 13-9"/><path d="m15 5 5 5-6 3"/></svg>'; const a = [165, 110, 92, 72, 52, 34, 20][n.lvl] * Math.PI / 180, r = [4, 5, 6, 8, 11, 16, 26][n.lvl], x = 12 + (1 - Math.cos(a)) * r * -n.dir * 1, y = 15 - Math.sin(a) * r, dx = Math.sin(a) * -n.dir, dy = -Math.cos(a), q = 4.6, px = -dy, py = dx; return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V15A${r} ${r} 0 0 ${n.dir > 0 ? 0 : 1} ${x} ${y}"/><path d="M${x - dx * q + px * q} ${y - dy * q + py * q}L${x} ${y}L${x - dx * q - px * q} ${y - dy * q - py * q}"/></svg>`; }
 let nk = ''; function notesUI(c) { const L = st.notes, v = Math.max(12, c.w), up = L.filter(n => n.s + (n.jump ? 6 : n.len * .55) > c.s && n.s < st.finish - 5), a = up[0], b = up[1], on = a && a.s - c.s < 25 + v * 3.2; const k = on ? L.indexOf(a) + (a.s - c.s < 12 + v * .55 ? 'h' : '') + (b && b.s - c.s < 45 + v * 4.6 ? '+' : '') : ''; if (k !== nk) { nk = k; $('notes').innerHTML = on ? `<div class="note${k.includes('h') ? ' hot' : ''}">${icon(a)}<span>${label(a)}</span></div>` + (k.includes('+') ? `<div class="note next">${icon(b)}<span>${label(b)}</span></div>` : '') : ''; }
   const j = L.findIndex(n => n.s > c.s + 4 && L.indexOf(n) > G.spoke); if (j >= 0 && L[j].s - c.s < 18 + v * 2.7 && L[j].s < st.finish) { G.spoke = j; let t = say(L[j]); const nx = L[j + 1]; if (nx && nx.s - (L[j].s + (L[j].len || 14)) < 26 && nx.s < st.finish) { t += '，接' + say(nx); G.spoke = j + 1; } snd.speak(t); } }
 
@@ -135,10 +139,10 @@ function hud(force) { const c = G.c; $('time').textContent = fmt(G.clock + G.pen
 const camP = new T.Vector3(), camV = new T.Vector3(), camL = new T.Vector3(), v1 = new T.Vector3(), v2 = new T.Vector3(), qn = new T.Quaternion(), eu = new T.Euler(0, 0, 0, 'YXZ'); let camInit = true, shake = 0, camYaw = 0;
 function inside(on) { // in the driver's seat the car itself is hidden once its pictures are here
   const full = cock.show(on); for (const m of car.body.children) if (m.isMesh) m.visible = !full; for (const w of car.wheels) w.piv.visible = !full; if (!full) for (const m of car.outer) m.visible = !on;
-  if (full) cock.update(car.body, look, HA, G.c.steer * 4.2, { gear: G.c.w < -.5 ? 'R' : G.c.gear, kmh: Math.round(Math.hypot(G.c.w, G.c.u) * 3.6), rpm: clamp(G.c.rpm, 0, 1), time: fmt(G.clock + G.pen), left: Math.max(0, Math.round((st.finish - G.c.s) / 10) * 10) }, G.t);
+  if (full) cock.update(car.body, look, HA, G.v.steer * 4.2, { gear: G.c.w < -.5 ? 'R' : G.c.gear, kmh: Math.round(Math.hypot(G.c.w, G.c.u) * 3.6), rpm: clamp(G.c.rpm, 0, 1), time: fmt(G.clock + G.pen), left: Math.max(0, Math.round((st.finish - G.c.s) / 10) * 10) }, G.t);
 }
 function camera(dt) {
-  const c = G.c, v = Math.hypot(c.w, c.u);
+  const c = G.v, v = Math.hypot(c.w, c.u);
   if (G.mode === 'menu' || G.mode === 'load') { menuCam += dt * (calm ? 0 : .10); inside(false); const wide = innerWidth > 900, a = c.yaw + Math.PI + .62 + Math.sin(menuCam) * .42, d = wide ? 6.2 : innerWidth < innerHeight ? 9.6 : 6.8; camP.set(c.x + Math.sin(a) * d, c.y + 1.35, c.z + Math.cos(a) * d); const g = st ? st.ground(camP.x, camP.z, c.hint) + .5 : 0; camP.y = Math.max(camP.y, g); cam.position.copy(camP); cam.fov = 44; v1.set(c.x, c.y + .7, c.z); cam.lookAt(v1); if (wide) cam.setViewOffset(innerWidth, innerHeight, -210, 0, innerWidth, innerHeight); else if (innerWidth > innerHeight) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .32, 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .32, innerWidth, innerHeight); cam.updateProjectionMatrix(); camInit = true; return; }
   if (cam.view) cam.clearViewOffset(); inside(opt.cam === 2 && G.mode !== 'end');
   if (opt.cam === 0 || G.mode === 'end') { const slip = v > 5 && c.w > 0 ? Math.atan2(c.u, c.w) : 0, ty = c.yaw - slip * .62; if (camInit) camYaw = ty; camYaw += Math.atan2(Math.sin(ty - camYaw), Math.cos(ty - camYaw)) * Math.min(1, dt * 6.5); const d = 5.5 + v * .022 + (G.mode === 'end' ? 2.5 : 0), sy = Math.sin(camYaw), cy = Math.cos(camYaw); v1.set(c.x + sy * d, c.y + 1.95, c.z + cy * d); const g = st.ground(v1.x, v1.z, c.hint) + 1.0; if (camInit) camP.copy(v1); camP.x = v1.x; camP.z = v1.z; camP.y += (Math.max(v1.y, g) - camP.y) * Math.min(1, dt * 7); v2.set(c.x - sy * 4.5, c.y + .95 + c.gp * 2.2, c.z - cy * 4.5); if (camInit) camL.copy(v2); camL.x = v2.x; camL.z = v2.z; camL.y += (v2.y - camL.y) * Math.min(1, dt * 9); cam.position.copy(camP); if (!calm) { shake *= 1 - 5 * dt; const s = shake * .06 + v * .00022 * (1 + (1 - c.surf) * 5); cam.position.x += (Math.random() - .5) * s; cam.position.y += (Math.random() - .5) * s; } cam.lookAt(camL); cam.fov = (innerWidth < innerHeight ? 72 : 56) + (calm ? 0 : v * .28); }
@@ -147,19 +151,23 @@ function camera(dt) {
 }
 
 function pose(dt) { // place the model on the ground the simulation gives
-  const c = G.c; car.root.position.set(c.x, c.y - .024, c.z); car.root.rotation.set(c.gp, c.yaw, c.gr, 'YXZ'); car.body.position.y = c.sus - (c.air > 0 ? -.03 : 0); car.body.rotation.set(-c.pitch, 0, -c.roll * -1); const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), up = Math.cos(c.gp);
+  const c = G.v; car.root.position.set(c.x, c.y - .024, c.z); car.root.rotation.set(c.gp, c.yaw, c.gr, 'YXZ'); car.body.position.y = c.sus - (c.air > 0 ? -.03 : 0); car.body.rotation.set(-c.pitch, 0, -c.roll * -1); const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), up = Math.cos(c.gp);
   for (const w of car.wheels) { const X = c.x + cs * w.x + sn * w.z, Z = c.z - sn * w.x + cs * w.z, plane = c.y - Math.tan(c.gp) * w.z + Math.tan(c.gr) * w.x, g = c.air > 0 ? plane - .07 : st.ground(X, Z, c.hint); const dy = clamp(g - plane, -.07, .055); w.dy = w.dy === undefined ? dy : w.dy + (dy - w.dy) * Math.min(1, dt * 22); w.piv.position.y = .349 + w.dy * up; w.piv.rotation.y = w.z < 0 ? c.steer : 0; w.sp.rotation.x = -c.spin; w.wx = X; w.wz = Z; w.wy = g; }
   car.shade.visible = c.air <= 0; if (car.helm) { car.helm.rotation.set(0, 0, 0); car.helm.rotateOnAxis(HA, c.steer * 4.2); } MAT.tail.emissiveIntensity = G.brk ? 5 : opt.time === 'night' ? 2.4 : 1; MAT.lens.emissiveIntensity = G.brk ? .9 : opt.time === 'night' ? .3 : .04;
 }
 const HA = new T.Vector3(0, .407, .914).normalize();
 
-function effects(dt) { if (car.fm) { const c = G.c, lift = G.pg && !G.gas && c.rpm > .6; if ((c.shift > 0 && !G.ps) || lift) G.fl = 1; G.ps = c.shift > 0; G.pg = G.gas; G.fl = Math.max(0, (G.fl || 0) - dt * 7); car.fm.opacity = G.fl * (.7 + Math.random() * .3); } const c = G.c, v = Math.hypot(c.w, c.u), slide = Math.abs(c.slipR) * v, run = c.air <= 0 && v > 3; dirt.value = Math.min(1, dirt.value + dt * v * (.00035 + (1 - c.surf) * .0009)); const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+function effects(dt) { if (car.fm) { const c = G.c, lift = G.pg && !G.gas && c.rpm > .6; if ((c.shift > 0 && !G.ps) || lift) G.fl = 1; G.ps = c.shift > 0; G.pg = G.gas; G.fl = Math.max(0, (G.fl || 0) - dt * 7); car.fm.opacity = G.fl * (.7 + Math.random() * .3); } const c = G.v, v = Math.hypot(c.w, c.u), slide = Math.abs(c.slipR) * v, run = c.air <= 0 && v > 3; dirt.value = Math.min(1, dirt.value + dt * v * (.00035 + (1 - c.surf) * .0009)); const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
   if (run) for (const k of [0, 1, 2, 3]) { const w = car.wheels[k], rear = k > 1, rate = (rear ? 1 : .35) * (v * .55 + slide * 3.4 + (G.gas ? 7 : 0)) * (c.surf > .4 ? 1 : .35) * (touch ? .6 : 1); let n = rate * dt + Math.random(); for (n = Math.floor(n); n > 0; n--) { const vx = -sn * c.w + cs * c.u, vz = -cs * c.w - sn * c.u, q = .28 + Math.random() * .2; dust.put(w.wx + (Math.random() - .5) * .4 + sn * .2, w.wy + .38, w.wz + (Math.random() - .5) * .4 + cs * .2, vx * q + (Math.random() - .5) * 2.4, .5 + Math.random() * 1.2, vz * q + (Math.random() - .5) * 2.4, .9 + Math.random() * 1.1, clamp(.20 + v * .010 + slide * .055, 0, .72), 1.3 + Math.random() * 1.9); if (rear && Math.random() < .5) dust.put(w.wx, w.wy + .08, w.wz, vx * .45 + (Math.random() - .5) * 5, 1.4 + Math.random() * 3.4, vz * .45 + (Math.random() - .5) * 5, .035 + Math.random() * .055, 1, .9, 1); }
     if (rear && (Math.abs(c.slipR) > .13 || G.brk || G.hand) && c.surf > .3) tracks.add(k, w.wx, w.wy, w.wz, cs, -sn); else tracks.cut(k); } else for (const k of [2, 3]) tracks.cut(k);
   if (c.land > 1) { for (let i = 0; i < 16; i++) dust.put(c.x + (Math.random() - .5) * 2, c.y + .1, c.z + (Math.random() - .5) * 3, (Math.random() - .5) * 5 - sn * c.w * .3, .8, (Math.random() - .5) * 5 - cs * c.w * .3, 1, .3, 1.4); shake = Math.min(3, c.land * .7); snd.thud(c.land * .16); } if (c.hit > 1.5) { shake = Math.min(5, c.hit * .5); snd.thud(c.hit * .12, 1); } }
 
 // ---------- one simulation tick at 120 Hz ----------
 const DT = 1 / 120; let lost = 0;
+// Pictures rarely fall exactly on a tick, so the car is drawn between its last two ticks (G.v). Drawn at the last tick, it would move by fits and starts.
+const MOVES = ['x', 'y', 'z', 'yaw', 'w', 'u', 'steer', 'gp', 'gr', 'sus', 'pitch', 'roll', 'spin'], was = { c: null }, seen = {};
+function keep(c) { was.c = c; for (const k of MOVES) was[k] = c[k]; }
+function between(c, f) { Object.assign(seen, c); if (was.c === c && Math.hypot(c.x - was.x, c.z - was.z) < 2) for (const k of MOVES) seen[k] = was[k] + (c[k] - was[k]) * f; return seen; } // not after a jump to another place
 function tick() {
   const c = G.c, run = G.mode === 'run'; let u = G.mode === 'count' ? { steer: 0, gas: 0, brake: 0, hand: false } : G.mode === 'end' ? { steer: robot(c, st, plan).steer, gas: 0, brake: c.w > 1 ? .8 : 0, hand: false } : G.auto ? robot(c, st, plan) : control();
   G.gas = u.gas; G.brk = u.brake > 0 && c.w > .5; G.hand = u.hand; if (G.mode === 'count') { G.rev = control().gas; c.rpm += (.2 + .52 * G.rev - c.rpm) * .06; return; }
@@ -169,21 +177,22 @@ function tick() {
   if (Math.abs(c.off) > 34 || st.locate(c.x, c.z, c.hint).d > 45) { lost += DT; if (lost > .6) { lost = 0; rescue(); } } else lost = 0;
   if (c.s >= st.finish) finish();
 }
-let last = 0, acc = 0, fr = 0;
+let last = 0, acc = 0, padT = 0;
 function frame(now) {
-  requestAnimationFrame(frame); if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; const real = Math.min(dt, .5); if (dt > .1) dt = .1; draw(dt);
+  requestAnimationFrame(frame); padMenu.frame(Math.min(.1, padT ? (now - padT) / 1000 : 0)); padT = now; if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; const real = Math.min(dt, .5); if (dt > .1) dt = .1; draw(dt);
   if (G.mode === 'run') pace.frame(real); else pace.rest(); // keep it fluid on slower machines
 }
 function draw(dt, render = true) {
   const c = G.c; G.t += dt; G.land = G.hit = 0; if (G.res > 0) countIn(dt); $('thint').hidden = G.mode !== 'count' && !(G.res > 0);
   if (G.mode === 'count') { const b = Math.ceil(G.count - .001); G.count -= dt; const a = Math.ceil(G.count - .001); if (G.count > 3) { } else if (a !== b || b > 3) { if (a >= 1 && a <= 3) { flash(String(a), 1.1, true); snd.beep(440, .18); } } if (G.count <= 0) { G.mode = 'run'; flash('GO', .9, true); snd.beep(880, .5); } }
-  if (G.mode === 'run' || G.mode === 'count' || G.mode === 'end') { acc += dt; let n = 0; while (acc >= DT && n < 14) { tick(); acc -= DT; n++; } if (n >= 14) acc = 0; c.land = G.land; c.hit = G.hit; }
+  if (G.mode === 'run' || G.mode === 'count' || G.mode === 'end') { acc += dt; let n = 0; while (acc >= DT && n < 14) { keep(c); tick(); acc -= DT; n++; } if (n >= 14) acc = 0; c.land = G.land; c.hit = G.hit; }
+  const v = G.v = between(c, clamp(acc / DT, 0, 1));
   if (flashT > 0 && (flashT -= dt) <= 0) $('msg').textContent = '';
   if (G.mode !== 'pause') { pose(dt || .016); if (G.mode === 'run' || G.mode === 'end') effects(dt); dust.step(dt); }
-  const gh = car.ghost, g = G.best && G.best.g; if (gh) { const q = G.clock * 10, i = Math.floor(q), f = q - i; gh.visible = !!(g && G.mode === 'run' && g[i + 1]); if (gh.visible) { const a = g[i], b = g[i + 1]; gh.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - .02, a[2] + (b[2] - a[2]) * f); gh.rotation.y = a[3] + (b[3] - a[3]) * f; if (gh.position.distanceTo(car.root.position) < 4) gh.visible = false; } }
-  car.root.updateMatrixWorld(); camera(dt || .016); skyO.position.copy(cam.position); shade.follow(c.x, c.y, c.z, c.yaw, dt);
-  world.update(G.t, c, cam.position); if (G.mode === 'run' || G.mode === 'count') { hud(); snd.engine(c.rpm, G.gas || (G.mode === 'count' && G.rev || 0), Math.hypot(c.w, c.u), Math.abs(c.slipR) * Math.hypot(c.w, c.u), c.air > 0, c.surf, c.shift > 0); }
-  { const L = st.locate(c.x, c.z, c.hint); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
+  const gh = car.ghost, g = G.best && G.best.g; if (gh) { const q = Math.max(0, G.clock - DT + acc) * 10, i = Math.floor(q), f = q - i; gh.visible = !!(g && G.mode === 'run' && g[i + 1]); if (gh.visible) { const a = g[i], b = g[i + 1]; gh.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - .02, a[2] + (b[2] - a[2]) * f); gh.rotation.y = a[3] + (b[3] - a[3]) * f; if (gh.position.distanceTo(car.root.position) < 4) gh.visible = false; } }
+  car.root.updateMatrixWorld(); camera(dt || .016); skyO.position.copy(cam.position); shade.follow(v.x, v.y, v.z, v.yaw, dt);
+  world.update(G.t, v, cam.position); if (G.mode === 'run' || G.mode === 'count') { hud(); snd.engine(c.rpm, G.gas || (G.mode === 'count' && G.rev || 0), Math.hypot(c.w, c.u), Math.abs(c.slipR) * Math.hypot(c.w, c.u), c.air > 0, c.surf, c.shift > 0); }
+  { const L = st.locate(v.x, v.z, v.hint); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
   if (render) shoot(dt);
 }
 function shoot(dt) { if (opt.q !== '1') { R.render(scene, cam); return; } film.draw(scene, cam, { dt, car: car.root, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, t: G.t }); glow.draw(cam, look, cock.root.visible ? .4 : 1, film.out); }
