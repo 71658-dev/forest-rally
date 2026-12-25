@@ -5,6 +5,7 @@ import { W, smooth as ss, rng } from './stage.js';
 import { loadCrowd, buildCrowd } from './crowd.js';
 import { loadPlants, buildPlants, plantMaterial, TREE } from './plants.js';
 import { trackside, stakesAndTape } from './trackside.js';
+import { squeeze } from './squeeze.js';
 import { landmarks, rockMaterial, scenery } from './scenery.js';
 
 export const LOOK = {
@@ -24,12 +25,12 @@ const pic = u => got[u] ||= track(u, new Promise((ok, no) => { const i = new Ima
 export async function loadAssets(hq) {
   const s = hq ? '' : '_s', need = [...LAYER.flatMap(n => [n + '.webp', n + '_n.webp']), `trees${s}.webp`, `trees_n${s}.webp`, `cards${s}.webp`, `cards_n${s}.webp`, 'rock.webp', 'rock_n.webp', 'sky_dusk.webp', 'sky_night.webp', 'dust.webp', 'hills.webp'];
   const [im, rocks] = await Promise.all([Promise.all(need.map(async u => [u, await pic(u)])).then(Object.fromEntries), got.rocks ||= track('rocks.json', fetch('rocks.json').then(r => r.json())), loadCrowd(hq), loadPlants(hq)]); if (A && A.hq === hq) return A;
-  if (A) for (const k of ['alb', 'nrm', 'tr', 'trn', 'ca', 'can']) A[k].dispose();
+  if (A) for (const k in A) if (A[k].isTexture) A[k].dispose();
   const N = hq ? 1024 : 512, arr = (suf, srgb) => { const d = new Uint8Array(N * N * 4 * LAYER.length), [c, g] = cv(N, N); LAYER.forEach((l, i) => { g.drawImage(im[l + suf], 0, 0, N, N); d.set(g.getImageData(0, 0, N, N).data, i * N * N * 4); }); const t = new T.DataArrayTexture(d, N, N, LAYER.length); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? hq ? 6 : 2 : hq ? 2 : 1; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t; };
   const tx = (u, srgb, rep) => { const t = new T.Texture(im[u]); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = hq ? 4 : 1; if (rep) t.wrapS = t.wrapT = T.RepeatWrapping; t.premultiplyAlpha = false; t.needsUpdate = true; return t; };
   const sk = u => { const t = tx(u); t.generateMipmaps = false; t.minFilter = T.LinearFilter; t.wrapS = T.RepeatWrapping; return t; };
   const rk = (u, s) => { const t = tx(u, s, true); t.flipY = false; return t; };
-  return A = { hq, alb: arr('.webp', true), nrm: arr('_n.webp'), tr: tx(`trees${s}.webp`, true), trn: tx(`trees_n${s}.webp`), ca: tx(`cards${s}.webp`, true), can: tx(`cards_n${s}.webp`), rock: rk('rock.webp', true), rockn: rk('rock_n.webp'), dusk: sk('sky_dusk.webp'), night: sk('sky_night.webp'), hills: Object.assign(tx('hills.webp', true), { wrapS: T.MirroredRepeatWrapping }), rocks, puff: tx('dust.webp', true) };
+  return A = { hq, alb: arr('.webp', true), nrm: arr('_n.webp'), tr: squeeze(tx(`trees${s}.webp`, true), true), trn: squeeze(tx(`trees_n${s}.webp`)), ca: squeeze(tx(`cards${s}.webp`, true), true), can: squeeze(tx(`cards_n${s}.webp`)), rock: squeeze(rk('rock.webp', true)), rockn: squeeze(rk('rock_n.webp')), dusk: sk('sky_dusk.webp'), night: sk('sky_night.webp'), hills: Object.assign(tx('hills.webp', true), { wrapS: T.MirroredRepeatWrapping }), rocks, puff: tx('dust.webp', true) };
 }
 
 const TIME = { value: 0 }, SUN = { value: new T.Vector3() }, SUNC = { value: new T.Color() };
