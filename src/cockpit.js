@@ -55,6 +55,7 @@ export class Cockpit {
         #include <colorspace_fragment>
       }` });
     const mesh = (g, m, o) => { const q = new T.Mesh(g, m); q.position.copy(EYE); q.frustumCulled = false; q.renderOrder = o; this.root.add(q); return q; }; this.inner = mesh(ball, inner, -2); this.film = mesh(ball, film, 7); // drawn first, so that whatever is behind it costs nothing
+    this.inner.onBeforeRender = () => { u.mSun.value = this.shade.sun.shadow.map?.texture || null; }; // the shadows may have moved to their other map just before
     { // steering wheel
       const raw = atob(w.data), b = new Uint8Array(raw.length); for (let i = 0; i < b.length; i++) b[i] = raw.charCodeAt(i); let o = 0; const cut = (C, n) => { const r = new C(b.buffer, o, n); o += r.byteLength; return r; }, { nv, ni } = w, g = new T.BufferGeometry(), P = cut(Int16Array, nv * 3), I = cut(Uint16Array, ni), N = cut(Int8Array, nv * 3), C = cut(Uint8Array, nv * 3), M = cut(Uint8Array, nv * 3), col = new T.Color(), cf = new Float32Array(nv * 3), rm = new Float32Array(nv * 2), ao = new Float32Array(nv);
       for (let i = 0; i < nv; i++) { col.setRGB(C[i * 3] / 255, C[i * 3 + 1] / 255, C[i * 3 + 2] / 255, T.SRGBColorSpace).toArray(cf, i * 3); rm[i * 2] = M[i * 3] / 255; rm[i * 2 + 1] = M[i * 3 + 1] / 255; ao[i] = M[i * 3 + 2] / 255; }

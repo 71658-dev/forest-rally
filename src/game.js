@@ -10,6 +10,7 @@ import { TREE } from './plants.js';
 import { Cockpit } from './cockpit.js';
 import { Shadows } from './light.js';
 import { Pace } from './pace.js';
+import { setup, squeeze, sweep } from './squeeze.js';
 import { Film } from './film.js';
 import { Sound } from './sound.js';
 import { Pads } from './touch.js';
@@ -27,8 +28,9 @@ const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`
 
 // ---------- renderer ----------
 const cvs = $('view'), R = new T.WebGLRenderer({ canvas: cvs, antialias: true, context: cvs.getContext('webgl2', { alpha: false, antialias: true, stencil: false, powerPreference: 'high-performance' }) });
+setup(R, /SwiftShader|Basic Render|llvmpipe/i.test(gpu));
 let ratio = 1; const setQ = () => { ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); R.setPixelRatio(ratio); pace.limits(ratio, Math.min(ratio, touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.CustomToneMapping; // see film.js
-const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000);
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000); sweep(scene);
 const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; R.setPixelRatio(r); size(); });
 const size = () => { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dust && (dust.m.uniforms.h.value = h * ratio * .9); };
 let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size);
@@ -46,8 +48,8 @@ const paint = muddy(phys({ vertexColors: false, side: T.DoubleSide, roughness: 1
 const MAT = { paint, vinyl: muddy(byVertex(std({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -40 }))), wtext: byVertex(std({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })), proj: std({ roughness: .12, metalness: .75, emissive: 0xfff0cf, emissiveIntensity: .1 }), dark: muddy(byVertex(std({}))), cabin: byVertex(std({})), helm: byVertex(std({})), hub: byVertex(std({})), glass: new T.MeshStandardMaterial({ color: 0x10181c, defines: { STANDARD: '', MIRROR_BASE: '' }, roughness: .04, metalness: .1, transparent: true, opacity: .36, depthWrite: false }), lens: new T.MeshStandardMaterial({ color: 0x9a0a08, emissive: 0xff1a0c, emissiveIntensity: .04, roughness: .08, transparent: true, opacity: .5, depthWrite: false }), lamp: std({ roughness: .2, emissive: 0xfff0cf, emissiveIntensity: 1.6 }), tail: std({ roughness: .3, emissive: 0xff2010, emissiveIntensity: .5 }), tyre: byVertex(std({})), rim: byVertex(std({})) };
 const cock = new Cockpit(shade, byVertex(std({}))); car.body.add(cock.root);
 const skin = {}; function dress(hq) { // the painted shell has pictures: colours with baked mud, and how glossy each spot is
-  const pic = (u, srgb) => skin[u] ||= track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; ok(t); }; i.onerror = () => no(new Error(u)); i.src = u; }));
-  return Promise.all([pic(hq ? 'carpaint.webp' : 'carpaint_s.webp', true), pic('carpaint_r.webp'), pic('mud.webp')]).then(([a, b, m]) => { m.wrapS = T.MirroredRepeatWrapping; splash.value = cock.mud.value = m; MAT.paint.map = a; MAT.paint.roughnessMap = b; MAT.paint.needsUpdate = true; });
+  const pic = (u, srgb) => skin[u] ||= track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; if (u === 'mud.webp') t.wrapS = T.MirroredRepeatWrapping; t.needsUpdate = true; ok(squeeze(t)); }; i.onerror = () => no(new Error(u)); i.src = u; }));
+  return Promise.all([pic(hq ? 'carpaint.webp' : 'carpaint_s.webp', true), pic('carpaint_r.webp'), pic('mud.webp')]).then(([a, b, m]) => { splash.value = cock.mud.value = m; MAT.paint.map = a; MAT.paint.roughnessMap = b; MAT.paint.needsUpdate = true; });
 }
 MAT.glass.onBeforeCompile = inPaint; const glow = new Glow(R), film = new Film(R);
 const beam = new T.SpotLight(0xfff0d8, 0, 190, .8, 1, 1.12); beam.position.set(0, .74, -2.05); beam.target.position.set(0, -.30, -30); car.body.add(beam, beam.target); // both headlights and the lamps between them, in one

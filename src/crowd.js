@@ -2,11 +2,12 @@
 // Everyone in one group is one mesh, so a group costs a single draw call; bones are worked out here and sent as a small texture.
 import * as T from 'three';
 import { track } from './loading.js';
+import { squeeze } from './squeeze.js';
 
 const NB = 28, FPS = 15, got = {}; let A = null;
 const TURN = [0, .12, .28, .45, .72, 1, ...[0, 1].flatMap(() => [.45, .45, .45, .45, .45, .45, .45, 0, 0, 0, 0])]; // how much each bone follows the car
 const raw = (s, K) => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new K(a.buffer); };
-const pic = (u, srgb, an) => track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = an; t.needsUpdate = true; ok(t); }; i.onerror = () => no(new Error(u)); i.src = u; }));
+const pic = (u, srgb, an) => track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = an; t.needsUpdate = true; ok(squeeze(t, srgb)); }; i.onerror = () => no(new Error(u)); i.src = u; }));
 
 export async function loadCrowd(hq) {
   const k = hq ? 1 : 0; return A = await (got[k] ||= (async () => {
@@ -38,7 +39,7 @@ export function buildCrowd({ root, groups, hq }) {
     who.forEach((w, k) => { const a = D.av[w], c = 205 + Math.floor(rnd() * 50); P.set(a.p, v * 3); O.set(a.o, v * 3); U.set(a.u, v * 2); W.set(a.w, v * 3); C.fill(c, v, v + a.n); for (let i = 0; i < a.n; i++) { B[(v + i) * 4] = a.b[i * 3]; B[(v + i) * 4 + 1] = a.b[i * 3 + 1]; B[(v + i) * 4 + 2] = a.b[i * 3 + 2]; B[(v + i) * 4 + 3] = k; } for (let i = 0; i < a.i.length; i++) I[q++] = a.i[i] + v; v += a.n; });
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(P, 3)); geo.setAttribute('normal', new T.BufferAttribute(O, 3, true)); geo.setAttribute('uv', new T.BufferAttribute(U, 2, true)); geo.setAttribute('aB', new T.BufferAttribute(B, 4)); geo.setAttribute('aW', new T.BufferAttribute(W, 3, true)); geo.setAttribute('aC', new T.BufferAttribute(C, 1, true)); geo.setIndex(new T.BufferAttribute(I, 1));
     const R = Math.max(...g.map(p => Math.hypot(p[0] - cx, p[2] - cz))) + 3; geo.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), R);
-    const data = new Float32Array(NB * 3 * n * 4), tx = new T.DataTexture(data, NB * 3, n, T.RGBAFormat, T.FloatType), u = { value: tx }, m = new T.Mesh(geo, mat); m.position.set(cx, cy, cz); m.userData.people = g; m.castShadow = m.receiveShadow = true;
+    const data = new Float32Array(NB * 3 * n * 4), tx = new T.DataTexture(data, NB * 3, n, T.RGBAFormat, T.FloatType), u = { value: tx }, m = new T.Mesh(geo, mat); m.position.set(cx, cy, cz); m.userData.people = g; m.userData.bones = tx; m.castShadow = m.receiveShadow = true;
     G.push({ m, tx, u, data, cx, cy, cz, next: 0, P: g.map((p, k) => { const a = D.av[who[k]], pickOf = (l, ban) => { let c, t = 0; do c = l[a.f][Math.floor(rnd() * l[a.f].length)]; while (ban.includes(c) && t++ < 6); return c; }; const idle = pickOf(ID, [last[0]]), ch = pickOf(CH, last); last = [idle, ch, last[1]]; return { x: p[0] - cx, y: p[1] - cy - .015, z: p[2] - cz, yaw: p[3], s: p[4], a, idle, ch, ph: rnd() * 60, rate: .9 + rnd() * .2, lag: rnd() * 10, keen: rnd() < .8, w: 0, look: 0 }; }) });
     root.add(m); // a soft dark patch where the feet meet the ground
     const bp = [], bu = [], bi = []; g.forEach((p, k) => { for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { bp.push(p[0] - cx + a * .56, p[1] - cy + .012, p[2] - cz + b * .56); bu.push(a, b); } bi.push(k * 4, k * 4 + 2, k * 4 + 1, k * 4, k * 4 + 3, k * 4 + 2); });
