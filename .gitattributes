@@ -10,6 +10,7 @@
 
 # 模型資料很大，不顯示逐行差異
 src/car.json      -diff
+src/car_low.json  -diff
 src/near.json     -diff
 src/people.json   -diff
 src/people_s.json -diff

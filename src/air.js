@@ -19,7 +19,7 @@ for (const k of ['basic', 'lambert', 'standard', 'physical', 'phong', 'points'])
 export function haze(look) { const d = new T.Vector3(...look.dir).normalize(); sunW.set([d.x, d.y, d.z]); hazeC.set(look.haze); }
 
 // ---------- glow and sun shafts ----------
-// The finished picture is copied, its bright parts are blurred at a quarter of the size, and the result is laid over it.
+// The bright parts of the finished picture are blurred at a quarter of the size, and the result is laid over it.
 const QV = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
 export class Glow {
   constructor(R) {
@@ -31,20 +31,21 @@ export class Glow {
     this.up = mat({ t: tx(), p: px() }, `uniform sampler2D t;uniform vec2 p;void main(){vec2 q=vec2(p.x,-p.y);gl_FragColor=vec4((texture2D(t,v+p)+texture2D(t,v-p)+texture2D(t,v+q)+texture2D(t,v-q)).rgb/6.+(texture2D(t,v+vec2(2.*p.x,0.))+texture2D(t,v-vec2(2.*p.x,0.))+texture2D(t,v+vec2(0.,2.*p.y))+texture2D(t,v-vec2(0.,2.*p.y))).rgb/12.,.85);}`, { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.SrcAlphaFactor });
     this.rays = mat({ t: tx(), s: { value: this.s }, asp: { value: 1 } }, `uniform sampler2D t;uniform vec3 s;uniform float asp;void main(){vec2 d=(s.xy-v)/32.*.94,p=v;vec3 c=vec3(0.);float w=1.;
       for(int i=0;i<32;i++){vec2 o=(p-s.xy)*vec2(asp,1.);vec2 e=step(vec2(0.),p)*step(p,vec2(1.));c+=texture2D(t,p).rgb*w*exp(-dot(o,o)*5.)*e.x*e.y;w*=.97;p+=d;}gl_FragColor=vec4(c/21.*s.z,1.);}`);
+    this.lay = mat({ t: tx(), g: tx(), r: tx(), a: { value: .3 }, c: { value: new T.Color() } }, `uniform sampler2D t,g,r;uniform float a;uniform vec3 c;void main(){vec3 k=texture2D(g,v).rgb*a+texture2D(r,v).rgb*c;k=min(sqrt(k),vec3(1.))*smoothstep(0.,.02,max(k.r,max(k.g,k.b)));vec3 d=texture2D(t,v).rgb;gl_FragColor=vec4(k+d*(1.-k),1.);}`); // the same as mix, for a picture that is not on the canvas yet
     this.mix = mat({ g: tx(), r: tx(), a: { value: .3 }, c: { value: new T.Color() } }, `uniform sampler2D g,r;uniform float a;uniform vec3 c;void main(){vec3 k=texture2D(g,v).rgb*a+texture2D(r,v).rgb*c;gl_FragColor=vec4(min(sqrt(k),vec3(1.))*smoothstep(0.,.02,max(k.r,max(k.g,k.b))),1.);}`, { transparent: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcColorFactor });
   }
-  fit() { const { x, y } = this.R.getDrawingBufferSize(this.size); if (this.w === x && this.h === y) return; this.free(); this.w = x; this.h = y; this.copy = new T.FramebufferTexture(x, y); this.copy.format = T.RGBFormat; this.copy.internalFormat = 'RGB8'; this.copy.minFilter = this.copy.magFilter = T.LinearFilter;
+  fit() { const { x, y } = this.R.getDrawingBufferSize(this.size); if (this.w === x && this.h === y) return; this.free(); this.w = x; this.h = y;
     const rt = q => new T.WebGLRenderTarget(Math.max(1, Math.ceil(x / q)), Math.max(1, Math.ceil(y / q)), { type: T.HalfFloatType, depthBuffer: false }); this.lv = [4, 8, 16, 32].map(rt); this.ray = rt(4); }
-  free() { this.copy?.dispose(); this.lv?.forEach(r => r.dispose()); this.ray?.dispose(); this.w = 0; }
+  free() { this.copy?.dispose(); this.copy = null; this.lv?.forEach(r => r.dispose()); this.ray?.dispose(); this.w = 0; }
   pass(m, to, src) { if (src) { m.uniforms.t.value = src; const i = src.image; m.uniforms.p?.value.set(1 / i.width, 1 / i.height); } this.quad.material = m; this.R.setRenderTarget(to); this.R.render(this.scene, this.cam); }
-  draw(cam, look, amount = 1) { // call right after the scene has been drawn on the canvas
-    const R = this.R, { lv, s } = (this.fit(), this), auto = R.autoClear; R.copyFramebufferToTexture(this.copy); R.autoClear = false;
-    this.bright.uniforms.k.value = look.glow[0]; this.pass(this.bright, lv[0], this.copy); for (let i = 1; i < lv.length; i++) this.pass(this.down, lv[i], lv[i - 1].texture);
+  draw(cam, look, amount = 1, from = null) { // from: the finished picture; without it, the one on the canvas is taken
+    const R = this.R, { lv, s } = (this.fit(), this), auto = R.autoClear; if (!from) R.copyFramebufferToTexture(this.copy ||= Object.assign(new T.FramebufferTexture(this.w, this.h), { format: T.RGBFormat, internalFormat: 'RGB8', minFilter: T.LinearFilter, magFilter: T.LinearFilter })); const mix = from ? this.lay : this.mix; R.autoClear = false;
+    this.bright.uniforms.k.value = look.glow[0]; this.pass(this.bright, lv[0], from ? from.texture : this.copy); for (let i = 1; i < lv.length; i++) this.pass(this.down, lv[i], lv[i - 1].texture);
     // the sun's place on the screen; the shafts fade out as it leaves the picture
     s.set(...look.dir).normalize().transformDirection(cam.matrixWorldInverse); const front = -s.z; let k = 0; if (front > .05) { s.applyMatrix4(cam.projectionMatrix); const out = Math.max(Math.abs(s.x), Math.abs(s.y)); k = 1 - Math.min(1, Math.max(0, (out - .9) / .7)); s.set(s.x / 2 + .5, s.y / 2 + .5, 0); }
-    s.z = k * k * (3 - 2 * k); this.mix.uniforms.c.value.setRGB(...look.shaft).multiplyScalar(amount); if (s.z > 0) { this.rays.uniforms.asp.value = this.w / this.h; this.pass(this.rays, this.ray, lv[1].texture); } else this.mix.uniforms.c.value.set(0);
+    s.z = k * k * (3 - 2 * k); mix.uniforms.c.value.setRGB(...look.shaft).multiplyScalar(amount); if (s.z > 0) { this.rays.uniforms.asp.value = this.w / this.h; this.pass(this.rays, this.ray, lv[1].texture); } else mix.uniforms.c.value.set(0);
     for (let i = lv.length - 1; i > 0; i--) this.pass(this.up, lv[i - 1], lv[i].texture);
-    this.mix.uniforms.g.value = lv[0].texture; this.mix.uniforms.r.value = this.ray.texture; this.mix.uniforms.a.value = look.glow[1] * amount; this.pass(this.mix, null); R.autoClear = auto;
+    mix.uniforms.g.value = lv[0].texture; mix.uniforms.r.value = this.ray.texture; mix.uniforms.a.value = look.glow[1] * amount; if (from) mix.uniforms.t.value = from.texture; this.pass(mix, null); R.autoClear = auto;
   }
 }
 

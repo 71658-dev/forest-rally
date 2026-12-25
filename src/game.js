@@ -50,6 +50,12 @@ const skin = {}; function dress(hq) { // the painted shell has pictures: colours
 }
 MAT.glass.onBeforeCompile = inPaint; const glow = new Glow(R), film = new Film(R);
 const beam = new T.SpotLight(0xfff0d8, 0, 190, .8, 1, 1.12); beam.position.set(0, .74, -2.05); beam.target.position.set(0, -.30, -30); car.body.add(beam, beam.target); // both headlights and the lamps between them, in one
+// Smooth quality draws the car with about half of its triangles: the same points, joined by a shorter list from car_low.json.
+let lowCar = null; async function loadLow() { if (lowCar) return;
+  const [o] = await Promise.all([track('car_low.json', fetch('car_low.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })), MeshoptDecoder.ready]), l = {};
+  for (const k in o) { const [n, s] = o[k], b = atob(s), a = new Uint8Array(b.length), I = new Uint32Array(n); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); MeshoptDecoder.decodeGltfBuffer(new Uint8Array(I.buffer), n, 4, a, 'TRIANGLES'); l[k] = new T.BufferAttribute(I, 1); } lowCar = l;
+}
+function carDetail(hq) { for (const k in lowCar || {}) { const g = car.parts[k].geometry; g.userData.full ||= g.index; g.setIndex(hq ? g.userData.full : lowCar[k]); } }
 async function loadCar() { carPart(0);
   const res = await fetch('car.json'); if (!res.ok) throw new Error(res.status); const rd = res.body.getReader(), parts = []; let n = 0; for (; ;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; carPart(n / 2.53e6); } carPart(1);
   const raw = new Uint8Array(n); let o = 0; for (const p of parts) { raw.set(p, o); o += p.length; }
@@ -66,7 +72,7 @@ async function loadCar() { carPart(0);
     const e = document.createElement('canvas'), g = e.getContext('2d'), w = 64, h = 128, d = g.createImageData(w, h); e.width = w; e.height = h; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const q = (a, k) => Math.min(1, Math.max(0, (1 - Math.abs(a)) / k)), u = q((x + .5) / 32 - 1, .42), v = q((y + .5) / 64 - 1, .24); d.data[(y * w + x) * 4 + 3] = 215 * u * u * (3 - 2 * u) * v * v * (3 - 2 * v); } g.putImageData(d, 0, 0);
     car.shade = new T.Mesh(new T.PlaneGeometry(2.5, 4.9).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(e), transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 })); car.shade.position.set(0, .05, -.05); car.shade.renderOrder = 2; car.root.add(car.shade);
   }
-  // ghost of the best run
+  car.parts = by; // ghost of the best run
   const gm = new T.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: .20, depthWrite: false }), gh = new T.Group(); for (const k of ['paint', 'dark']) { const m = by[k].clone(); m.material = gm; m.receiveShadow = false; gh.add(m); } for (const w of car.wheels) { const m = by.tyre.clone(); if (w.x > 0) m.rotation.y = Math.PI; m.material = gm; m.position.copy(w.piv.position); gh.add(m); } gh.visible = false; scene.add(gh); car.ghost = gh;
 }
 
@@ -76,7 +82,7 @@ const snd = new Sound(); snd.mute = !!store.get('mute', false); const pads = new
 let built = '', carIn = null; const wait = ms => new Promise(r => setTimeout(r, ms));
 async function prepare() { // builds the chosen stage and light
   const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = true; go.textContent = '載入中'; await wait(40);
-  setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar()]); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; if (!st || st.id !== opt.stage) { st = buildStage(opt.stage); plan = speedPlan(st, 7.2); } if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
+  setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar(), opt.q === '1' || loadLow()]); carDetail(opt.q === '1'); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; if (!st || st.id !== opt.stage) { st = buildStage(opt.stage); plan = speedPlan(st, 7.2); } if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
   skyO = sky(look, scene); skyO.add(ridges(st, look, pictures().hills)); haze(look); strip?.dispose(); strip = treeStrip(R, stripMaterials(), look, TREE, rng(7)); mirror.uStrip.value = strip.texture; mirror.uLit.value.setScalar(1); if (opt.q !== '1') { glow.free(); film.free(); } scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
   { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); envT?.dispose(); envT = e; scene.environment = e.texture; scene.environmentIntensity = look.env; p.dispose(); }
   const night = opt.time === 'night'; cock.thin = opt.q === '1' && film.ok ? night ? .22 : .55 : 1; /* light laid over full-range light counts for more */ beam.intensity = night ? 1500 : 0; beam.visible = night; MAT.lamp.emissiveIntensity = night ? 5 : 1.8; MAT.proj.emissiveIntensity = night ? 6 : .1;
@@ -180,7 +186,7 @@ function draw(dt, render = true) {
   { const L = st.locate(c.x, c.z, c.hint); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
   if (render) shoot(dt);
 }
-function shoot(dt) { if (opt.q !== '1') { R.render(scene, cam); return; } film.draw(scene, cam, { dt, car: car.root, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, t: G.t }); glow.draw(cam, look, cock.root.visible ? .4 : 1); }
+function shoot(dt) { if (opt.q !== '1') { R.render(scene, cam); return; } film.draw(scene, cam, { dt, car: car.root, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, t: G.t }); glow.draw(cam, look, cock.root.visible ? .4 : 1, film.out); }
 Object.assign(G, { pads, pause, cock, shade, pace, draw, paint: shoot, film, begin, menu, opt, prepare, R, scene, cam, car });
 
 // ---------- start ----------
