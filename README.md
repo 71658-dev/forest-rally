@@ -99,6 +99,7 @@ npm run build   # 重新產生離線版
 | `src/world.js` | 天空、地面、路面、石頭、沙塵 |
 | `src/weather.js` | 雨絲、濕路面與積水倒影 |
 | `src/light.js` | 陽光陰影（近處陰影分批重畫）與車燈 |
+| `src/pictures.js` | 下載圖片，並請瀏覽器在背景解開 |
 | `src/squeeze.js` | 載入時由顯示卡壓縮貼圖，並清掉換下來的賽段 |
 | `src/scenery.js` | 林下植物、岩石、圍籬、石牆、草捆、旗幟、小木屋、落葉與遠山 |
 | `src/crowd.js` | 觀眾 |

@@ -2,12 +2,13 @@
 // Everyone in one group is one mesh, so a group costs a single draw call; bones are worked out here and sent as a small texture.
 import * as T from 'three';
 import { track } from './loading.js';
+import { picture } from './pictures.js';
 import { squeeze } from './squeeze.js';
 
 const NB = 28, FPS = 15, got = {}; let A = null;
 const TURN = [0, .12, .28, .45, .72, 1, ...[0, 1].flatMap(() => [.45, .45, .45, .45, .45, .45, .45, 0, 0, 0, 0])]; // how much each bone follows the car
 const raw = (s, K) => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new K(a.buffer); };
-const pic = (u, srgb, an) => track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = an; t.needsUpdate = true; ok(squeeze(t, srgb)); }; i.onerror = () => no(new Error(u)); i.src = u; }));
+const pic = (u, srgb, an) => picture(u).then(i => { const t = new T.Texture(i); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = an; t.needsUpdate = true; return squeeze(t, srgb); });
 
 export async function loadCrowd(hq) {
   const k = hq ? 1 : 0; return A = await (got[k] ||= (async () => {

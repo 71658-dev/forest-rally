@@ -52,6 +52,7 @@ export class Film {
   fit() { const { x, y } = this.R.getDrawingBufferSize(this.size); if (this.w === x && this.h === y) return; this.free(); this.w = x; this.h = y; const d = new T.DepthTexture(x, y, T.UnsignedIntType);
     this.full = new T.WebGLRenderTarget(x, y, { type: T.HalfFloatType, samples: 4, depthTexture: d }); const half = () => new T.WebGLRenderTarget(Math.ceil(x / 2), Math.ceil(y / 2), { depthBuffer: false }); this.a = half(); this.b = half(); this.out = new T.WebGLRenderTarget(x, y, { depthBuffer: false }); /* the finished picture, for glow in air.js */ this.u.uPx.value.set(1 / x, 1 / y); }
   free() { for (const k of ['full', 'a', 'b', 'out']) { this[k]?.depthTexture?.dispose(); this[k]?.dispose(); this[k] = null; } this.w = 0; }
+  compile() { return [this.shade, this.soft, this.lens].map(m => { this.quad.material = m; return this.R.compileAsync(this.scene, this.cam); }); } // ahead of the first picture
   pass(m, to) { this.quad.material = m; this.R.setRenderTarget(to); this.R.render(this.scene, this.cam); }
   // what: seconds since the last picture, the car, whether we sit in it, no motion blur, the lamps (at night), time
   draw(scene, cam, { dt, car, inside, still, beam, t }) {

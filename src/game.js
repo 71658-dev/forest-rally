@@ -11,11 +11,12 @@ import { Cockpit } from './cockpit.js';
 import { Shadows } from './light.js';
 import { Pace } from './pace.js';
 import { setup, squeeze, sweep } from './squeeze.js';
+import { picture } from './pictures.js';
 import { Film } from './film.js';
 import { Sound } from './sound.js';
 import { Pads } from './touch.js';
 import { PadMenu, firstPad } from './gamepad.js';
-import { track, carPart, tell, cover, uncover, fail } from './loading.js';
+import { track, get, carPart, tell, cover, uncover, fail } from './loading.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const MEDAL = { forest: [80, 90, 106], mountain: [88, 100, 118] }, WETTER = { forest: 3, mountain: 3 }, MN = ['金牌', '銀牌', '銅牌'], MC = ['#f2c14a', '#cfd6dc', '#d08b57'];
@@ -28,6 +29,7 @@ const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`
 
 // ---------- renderer ----------
 const cvs = $('view'), R = new T.WebGLRenderer({ canvas: cvs, antialias: true, context: cvs.getContext('webgl2', { alpha: false, antialias: true, stencil: false, powerPreference: 'high-performance' }) });
+R.debug.checkShaderErrors = /^(localhost|127\.)/.test(location.hostname); // asking for messages makes the page wait for each shader
 setup(R, /SwiftShader|Basic Render|llvmpipe/i.test(gpu));
 let ratio = 1; const setQ = () => { ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); R.setPixelRatio(ratio); pace.limits(ratio, Math.min(ratio, touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.CustomToneMapping; // see film.js
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000); sweep(scene);
@@ -48,7 +50,7 @@ const paint = muddy(phys({ vertexColors: false, side: T.DoubleSide, roughness: 1
 const MAT = { paint, vinyl: muddy(byVertex(std({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -40 }))), wtext: byVertex(std({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })), proj: std({ roughness: .12, metalness: .75, emissive: 0xfff0cf, emissiveIntensity: .1 }), dark: muddy(byVertex(std({}))), cabin: byVertex(std({})), helm: byVertex(std({})), hub: byVertex(std({})), glass: new T.MeshStandardMaterial({ color: 0x10181c, defines: { STANDARD: '', MIRROR_BASE: '' }, roughness: .04, metalness: .1, transparent: true, opacity: .36, depthWrite: false }), lens: new T.MeshStandardMaterial({ color: 0x9a0a08, emissive: 0xff1a0c, emissiveIntensity: .04, roughness: .08, transparent: true, opacity: .5, depthWrite: false }), lamp: std({ roughness: .2, emissive: 0xfff0cf, emissiveIntensity: 1.6 }), tail: std({ roughness: .3, emissive: 0xff2010, emissiveIntensity: .5 }), tyre: byVertex(std({})), rim: byVertex(std({})) };
 const cock = new Cockpit(shade, byVertex(std({}))); car.body.add(cock.root);
 const skin = {}; function dress(hq) { // the painted shell has pictures: colours with baked mud, and how glossy each spot is
-  const pic = (u, srgb) => skin[u] ||= track(u, new Promise((ok, no) => { const i = new Image(); i.onload = () => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; if (u === 'mud.webp') t.wrapS = T.MirroredRepeatWrapping; t.needsUpdate = true; ok(squeeze(t)); }; i.onerror = () => no(new Error(u)); i.src = u; }));
+  const pic = (u, srgb) => skin[u] ||= picture(u).then(i => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; if (u === 'mud.webp') t.wrapS = T.MirroredRepeatWrapping; t.needsUpdate = true; return squeeze(t); });
   return Promise.all([pic(hq ? 'carpaint.webp' : 'carpaint_s.webp', true), pic('carpaint_r.webp'), pic('mud.webp')]).then(([a, b, m]) => { splash.value = cock.mud.value = m; MAT.paint.map = a; MAT.paint.roughnessMap = b; MAT.paint.needsUpdate = true; });
 }
 MAT.glass.onBeforeCompile = inPaint; const glow = new Glow(R), film = new Film(R);
@@ -60,7 +62,7 @@ let lowCar = null; async function loadLow() { if (lowCar) return;
 }
 function carDetail(hq) { for (const k in lowCar || {}) { const g = car.parts[k].geometry; g.userData.full ||= g.index; g.setIndex(hq ? g.userData.full : lowCar[k]); } }
 async function loadCar() { carPart(0);
-  const res = await fetch('car.json'); if (!res.ok) throw new Error(res.status); const rd = res.body.getReader(), parts = []; let n = 0; for (; ;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; carPart(n / 2.53e6); } carPart(1);
+  const res = await get('car.json'); if (!res.ok) throw new Error(res.status); const rd = res.body.getReader(), parts = []; let n = 0; for (; ;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; carPart(n / 2.53e6); } carPart(1);
   const raw = new Uint8Array(n); let o = 0; for (const p of parts) { raw.set(p, o); o += p.length; }
   // car.json holds the binary glTF model as base64 pieces (each a multiple of 4 characters)
   const bin = atob(JSON.parse(new TextDecoder().decode(raw)).join('')), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
@@ -89,12 +91,19 @@ const snd = new Sound(); snd.mute = !!store.get('mute', false); snd.load(); cons
 let built = '', carIn = null; const wait = ms => new Promise(r => setTimeout(r, ms));
 async function prepare() { // builds the chosen stage and light
   const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = true; go.textContent = '載入中'; await wait(40);
-  setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar(), opt.q === '1' || loadLow()]); carDetail(opt.q === '1'); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; if (!st || st.id !== opt.stage) { st = buildStage(opt.stage); } plan = speedPlan(st, 7.2 * (look.grip || 1)); if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
+  setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); let next = st; await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar(), opt.q === '1' || loadLow(), wait(0).then(() => { if (st?.id !== opt.stage) next = buildStage(opt.stage); }) /* the way itself needs no pictures */]); carDetail(opt.q === '1'); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; st = next; plan = speedPlan(st, 7.2 * (look.grip || 1)); if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
   skyO = sky(look, scene); if (look.hills !== false) skyO.add(ridges(st, look, pictures().hills)); haze(look); strip?.dispose(); strip = treeStrip(R, stripMaterials(), look, TREE, rng(7)); mirror.uStrip.value = strip.texture; mirror.uLit.value.setScalar(1); if (opt.q !== '1') { glow.free(); film.free(); } scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
   { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : look.rain ? 0x24231f : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); envT?.dispose(); envT = e; scene.environment = e.texture; scene.environmentIntensity = look.env; p.dispose(); }
   const night = opt.time === 'night', lamps = opt.time !== 'dusk'; cock.thin = opt.q === '1' && film.ok ? night ? .22 : .55 : 1; /* light laid over full-range light counts for more */ beam.intensity = night ? 1500 : 0; beam.visible = night; MAT.lamp.emissiveIntensity = lamps ? 5 : 1.8; MAT.proj.emissiveIntensity = lamps ? 6 : .1;
   world = buildWorld(st, look, scene, opt.q === '1'); shade.stage(world.root, st, look.dir); dust ||= new Dust(scene, touch ? 260 : 520); tracks ||= new Tracks(scene); dust.m.uniforms.c.value.setRGB(...look.dust); dust.clear(); tracks.clear(); size();
+  await shaders();
   tell('打開車燈，準備出發', .95); await wait(60); built = key; G.st = st; G.c = fresh(); G.c.x0 = 0; loadBest(); go.disabled = false; go.textContent = '出發'; menuCam = 0;
+}
+// Has the graphics driver build all shaders of the stage side by side. Left to the first picture, they would be built one after another.
+async function shaders() {
+  if (!R.extensions.has('KHR_parallel_shader_compile')) return;
+  const fine = opt.q === '1' && film.ok, to = R.getRenderTarget(); if (fine) { film.fit(); R.setRenderTarget(film.full); } // the kind of picture drawn to is part of a shader
+  const all = [R.compileAsync(scene, cam)]; if (fine) all.push(...film.compile(), ...glow.compile(film.full)); R.setRenderTarget(to); await Promise.race([Promise.all(all), wait(20000)]);
 }
 const fresh = () => Object.assign(newCar(st), { grip: look.grip || 1 }), bkey = (id = opt.stage) => `best.${id}${dry() ? '' : '.rain'}`; // rain has its own records
  function loadBest() { G.best = store.get(bkey(), null); }

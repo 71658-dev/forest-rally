@@ -38,7 +38,7 @@ const helper = `<script>
 const OFF={u:{},s(n){const e=document.querySelector('script[data-f="'+n+'"]');if(!e)throw new Error('missing '+n);return e.textContent},
  b(n){const b=atob(OFF.s(n)),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a},
  url(n){return OFF.u[n]||=URL.createObjectURL(new Blob([OFF.b(n)],{type:'image/webp'}))},
- async fetch(n){return new Response(n.endsWith('.mp3')?OFF.b(n):OFF.s(n))}};
+ async fetch(n){return n.endsWith('.webp')?new Response(OFF.b(n),{headers:{'content-type':'image/webp'}}):new Response(n.endsWith('.mp3')?OFF.b(n):OFF.s(n))}};
 </script>
 `;
 
@@ -53,6 +53,7 @@ const dialog = `<dialog id="licd" style="max-width:min(720px,92vw);max-height:86
 // 5. 組合
 let html = (await text('src/index.html')).replaceAll('\r\n', '\n');
 html = html.replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${faces}</style>`).replace(/<meta name="claude:search"[^>]*>\n/, '').replace(/<script type="importmap">.*?<\/script>\n/s, '');
+html = html.replace(/<!-- Everything that is needed[^\n]*\n(<link rel="modulepreload"[^\n]*\n)+<script>window\.early[^\n]*\n/, () => ''); // 素材已內嵌，不必先抓
 html = swap(html, '（<a href="LICENSE-rocketbox.txt" style="color:inherit">MIT 授權</a>）', '（MIT）<br><a href="#" id="lic" style="color:inherit">授權聲明</a>');
 html = swap(html, 'src="load.webp"', `src="data:image/webp;base64,${await b64('src', 'load.webp')}"`);
 html = swap(html, '<script type="module" src="game.js"></script>\n', dialog + data + helper);

@@ -37,6 +37,7 @@ export class Glow {
   fit() { const { x, y } = this.R.getDrawingBufferSize(this.size); if (this.w === x && this.h === y) return; this.free(); this.w = x; this.h = y;
     const rt = q => new T.WebGLRenderTarget(Math.max(1, Math.ceil(x / q)), Math.max(1, Math.ceil(y / q)), { type: T.HalfFloatType, depthBuffer: false }); this.lv = [4, 8, 16, 32].map(rt); this.ray = rt(4); }
   free() { this.copy?.dispose(); this.copy = null; this.lv?.forEach(r => r.dispose()); this.ray?.dispose(); this.w = 0; }
+  compile(rt) { const R = this.R; return [this.bright, this.down, this.up, this.rays, this.lay].map(m => { this.quad.material = m; R.setRenderTarget(m === this.lay ? null : rt); return R.compileAsync(this.scene, this.cam); }); } // ahead of the first picture; the last one goes to the canvas
   pass(m, to, src) { if (src) { m.uniforms.t.value = src; const i = src.image; m.uniforms.p?.value.set(1 / i.width, 1 / i.height); } this.quad.material = m; this.R.setRenderTarget(to); this.R.render(this.scene, this.cam); }
   draw(cam, look, amount = 1, from = null) { // from: the finished picture; without it, the one on the canvas is taken
     const R = this.R, { lv, s } = (this.fit(), this), auto = R.autoClear; if (!from) R.copyFramebufferToTexture(this.copy ||= Object.assign(new T.FramebufferTexture(this.w, this.h), { format: T.RGBFormat, internalFormat: 'RGB8', minFilter: T.LinearFilter, magFilter: T.LinearFilter })); const mix = from ? this.lay : this.mix; R.autoClear = false;

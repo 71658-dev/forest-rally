@@ -1,5 +1,7 @@
 // The cover shown while files come in and the stage is built.
 const $ = id => document.getElementById(id), KB = { 'car.json': 2500, 'near.webp': 3000, 'trees.webp': 2200, 'trees_s.webp': 2000, 'trees_n.webp': 2000, 'trees_n_s.webp': 1000, 'people.json': 1300, 'people.webp': 1100, 'people_s.json': 900 }; // rough sizes of the big files, others count as 350
+// index.html has already asked for the files that are needed in any case
+export const get = u => { const e = window.early?.[u]; if (!e) return fetch(u); delete window.early[u]; return e; };
 let all = 0, done = 0, shown = 0, car = 0, busy = true;
 const go = v => { if (!busy || v <= shown) return; shown = Math.min(1, v); const k = Math.round(shown * 100); $('lbar').style.transform = `scaleX(${shown})`; $('lpct').textContent = k + '%'; $('ltrack').setAttribute('aria-valuenow', k); }; // never runs backwards
 const count = () => go(.04 + .80 * done / Math.max(all, 1));
