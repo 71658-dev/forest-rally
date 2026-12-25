@@ -20,6 +20,7 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
   #endif
 #endif`);
 swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma unroll_loop_end/, `
+  vec3 lampLight=reflectedLight.directDiffuse; // what the headlights gave, for plants that treat it apart from the sun
   DirectionalLight directionalLight=directionalLights[0]; getDirectionalLightInfo(directionalLight,directLight);
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3
   if(receiveShadow) directLight.color*=sunSeen();

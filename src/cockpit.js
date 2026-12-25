@@ -3,6 +3,8 @@
 // direction and distance. Here sunlight, tree shadows and lamps are added to every spot live. Only the wheel and the
 // display are real objects.
 import * as T from 'three';
+import { mirror } from './air.js';
+import { W } from './stage.js';
 
 const EYE = new T.Vector3(-.36, 1.13, -.13), HUB = new T.Vector3(-.36, .869, -.455), rad = Math.PI / 180;
 const YAW = 75, LOW = -56, HIGH = 48; // what the pictures cover, in degrees
@@ -18,20 +20,33 @@ const LIGHT = `
 const VERT = `varying vec3 vDir; varying float vLit; uniform sampler2D mSun; uniform mat4 xSun; uniform vec3 uEye;
   void main(){ vDir=position; vLit=0.; for(int i=0;i<9;i++){ vec3 o=vec3(float(i%3)-1.,.5,float(i/3)-1.),p=(xSun*vec4(uEye+o*.8,1.)).xyz; vLit+=step(p.z,unpackRGBAToDepth(texture2D(mSun,p.xy)))/9.; } gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
 
+// The glass of the door mirror is a plain grey plate in the pictures. It shows the way back instead: sky, the strip of trees that
+// the paint uses too, the road and its verge, all sliding away from the car.
+const GLASS = `
+  uniform sampler2D uStrip; uniform vec4 uWay; uniform vec3 uHaze,uSkyC,uDay; uniform float uThick;
+  float mh(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec4 h=fract(sin(vec4(dot(i,vec2(12.98,78.23)),dot(i+vec2(1.,0.),vec2(12.98,78.23)),dot(i+vec2(0.,1.),vec2(12.98,78.23)),dot(i+1.,vec2(12.98,78.23))))*43758.55); return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y); }
+  float isGlass(vec2 t,vec3 c){ vec2 e=abs((t-vec2(.172,.501))/vec2(.027,.036)); return max(e.x,e.y)<1.?smoothstep(.20,.32,min(c.r,c.b)):0.; }
+  vec3 back(vec2 t){ vec2 q=(t-vec2(.172,.501))/vec2(.027,.036); vec3 r=normalize(uRot*vec3(-.24+.26*q.x,.17*q.y+.035,1.)); float side=r.x*-uWay.y+r.z*uWay.x, along=r.x*uWay.x+r.z*uWay.y, far=(9.-sign(side)*uWay.w)/max(abs(side),.02);
+    vec3 c=mix(uHaze,uSkyC,smoothstep(0.,.25,r.y)); float g=r.y<0.?1.1/-r.y:1e4, h=1.1+far*r.y;
+    if(g<far){ float x=uWay.w+side*g, s=uWay.z+along*g, n=mh(vec2(x*2.6,s*.7)), v=smoothstep(${(W - .3).toFixed(1)},${(W + .9).toFixed(1)},abs(x)); c=mix(vec3(.30,.225,.15)*(.75+.4*n)*mix(1.,.7,exp(-pow((abs(x)-.86)/.36,2.))),vec3(.10,.105,.045)*(.6+.8*n),v)*uDay; c=mix(uHaze,c,exp(-g*uThick)); }
+    else { float wy=uWay.z+along*far; c=mix(mix(uHaze,vec3(.055,.062,.032)*uDay*(.7+.6*mh(vec2(wy*.5,h*.6))),exp(-far*uThick)*.85),c,smoothstep(3.,11.,h+4.*mh(vec2(wy*.35,3.)))); /* deeper in the forest */ vec4 k=textureLod(uStrip,vec2((uWay.z+along*far)/64.+step(0.,side)*.37,clamp(h/20.,.02,.98)),clamp(log2(far*.12),0.,5.)); k.a*=smoothstep(1.,.85,h/20.); c=mix(c,mix(uHaze,k.rgb/max(k.a,.25),exp(-far*uThick)),min(1.,k.a*1.15)); }
+    return c*.82; }
+`;
+
 export class Cockpit {
   constructor(shade, wheelMat) { this.shade = shade; this.wheelMat = wheelMat; this.ready = false; this.root = new T.Group(); this.root.visible = false; this.key = ''; this.at = 0; this.fill = { value: 3 }; this.mud = { value: null }; this.thin = 1; } // mud: picture of splashes, set by the game
   // Fetched after the game has started, so that it does not make anybody wait. Until then the simple cabin is shown.
   load(fine) { return this.job ||= (async () => {
     const s = fine ? '' : '_s', [a, c, n, d, w] = await Promise.all([pic(`cockpit${s}.webp`), pic('cockpit_c.webp'), pic('cockpit_n.webp'), pic('cockpit_d.webp'), fetch('cockpit.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })]);
     const tx = (i, o) => Object.assign(new T.Texture(i), { needsUpdate: true, anisotropy: 2, ...o }), { car, sun } = this.shade;
-    const u = this.u = { tA: { value: tx(a, { premultiplyAlpha: true }) }, tC: { value: tx(c, { colorSpace: T.SRGBColorSpace }) }, tN: { value: tx(n) }, tD: { value: tx(d, { generateMipmaps: false, minFilter: T.LinearFilter }) }, mCar: { value: null }, mSun: { value: null }, xCar: { value: car.shadow.matrix }, xSun: { value: sun.shadow.matrix }, sCar: { value: car.shadow.mapSize }, sSun: { value: sun.shadow.mapSize }, uRot: { value: new T.Matrix3() }, uEye: { value: new T.Vector3() }, uSun: { value: new T.Vector3() }, uSunC: { value: new T.Color() }, uAmb: { value: new T.Color() }, uGlow: { value: new T.Vector3() }, uDust: { value: new T.Color() }, uWet: { value: 0 }, tM: this.mud };
+    const u = this.u = { tA: { value: tx(a, { premultiplyAlpha: true }) }, tC: { value: tx(c, { colorSpace: T.SRGBColorSpace }) }, tN: { value: tx(n) }, tD: { value: tx(d, { generateMipmaps: false, minFilter: T.LinearFilter }) }, mCar: { value: null }, mSun: { value: null }, xCar: { value: car.shadow.matrix }, xSun: { value: sun.shadow.matrix }, sCar: { value: car.shadow.mapSize }, sSun: { value: sun.shadow.mapSize }, uRot: { value: new T.Matrix3() }, uEye: { value: new T.Vector3() }, uSun: { value: new T.Vector3() }, uSunC: { value: new T.Color() }, uAmb: { value: new T.Color() }, uGlow: { value: new T.Vector3() }, uDust: { value: new T.Color() }, uWet: { value: 0 }, tM: this.mud, uHaze: { value: new T.Color() }, uSkyC: { value: new T.Color() }, uDay: { value: new T.Color() }, uThick: { value: 0 }, uStrip: mirror.uStrip, uWay: mirror.uWay };
     const ball = new T.SphereGeometry(1, 40, 24, (-90 - YAW) * rad, 2 * YAW * rad, (90 - HIGH) * rad, (HIGH - LOW) * rad); // the part of a ball around the driver's head that has a picture
-    const inner = new T.ShaderMaterial({ uniforms: u, side: T.DoubleSide, vertexShader: '#include <packing>\n' + VERT, fragmentShader: `#include <packing>\n${LIGHT} uniform vec3 uGlow;
+    const inner = new T.ShaderMaterial({ uniforms: u, side: T.DoubleSide, vertexShader: '#include <packing>\n' + VERT, fragmentShader: `#include <packing>\n${LIGHT} ${GLASS} uniform vec3 uGlow;
       void main(){ vec3 d=normalize(vDir); vec2 t=place(d); vec4 a=texture2D(tA,t); if(a.a<.03) discard; vec4 c=texture2D(tC,t); vec3 n=uRot*normalize(texture2D(tN,t).rgb*2.-1.), w=uRot*d; float far=.2*exp(texture2D(tD,t).r*3.21888);
         vec3 l=a.rgb/a.a, P=uEye+w*far+n*.035; l*=l; float on=smoothstep(.75,.55,c.a), nl=dot(n,uSun); vec3 col=pow(l*.625,vec3(.9))*uAmb*(.72+.55*vLit);
         if(nl>0.){ float s=sunAt(P); vec3 h=normalize(uSun-w); col+=uSunC*s*(c.rgb*(1.-on)*nl*.3183+.05*nl*pow(max(dot(n,h),0.),36.)); }
         vec3 q=uGlow-(d*far); float r=dot(q,q); col+=c.rgb*(1.-on)*vec3(.55,.8,1.)*.0022*max(0.,dot(normalize(texture2D(tN,t).rgb*2.-1.),normalize(q)))/(r+.01);
-        col=mix(col,c.rgb*1.1,on); gl_FragColor=vec4(col,a.a);
+        col=mix(col,c.rgb*1.1,on); float gl=isGlass(t,a.rgb/a.a); if(gl>0.) col=mix(col,back(t),gl); gl_FragColor=vec4(col,a.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
@@ -68,7 +83,7 @@ export class Cockpit {
   show(on) { this.root.visible = on && this.ready; return this.root.visible; }
   // once per picture while visible; body: the moving part of the car, v: what the display shows
   update(body, look, axis, steer, v, now) {
-    const u = this.u, { car, sun } = this.shade; body.updateWorldMatrix(true, false); u.uRot.value.setFromMatrix4(body.matrixWorld); u.uEye.value.copy(EYE).applyMatrix4(body.matrixWorld); u.uSun.value.copy(this.shade.dir); u.uSunC.value.set(look.sun).multiplyScalar(look.sunI); u.uAmb.value.set(look.amb[0]).multiplyScalar(look.cabin); this.fill.value = 14 / look.cabin; u.uDust.value.setRGB(...look.dust).multiplyScalar(look.cabin).multiplyScalar(this.thin); u.uWet.value = look.rain ? now + 1 : 0; u.mCar.value = car.shadow.map?.texture || null; u.mSun.value = sun.shadow.map?.texture || null;
+    const u = this.u, { car, sun } = this.shade; body.updateWorldMatrix(true, false); u.uRot.value.setFromMatrix4(body.matrixWorld); u.uEye.value.copy(EYE).applyMatrix4(body.matrixWorld); u.uSun.value.copy(this.shade.dir); u.uSunC.value.set(look.sun).multiplyScalar(look.sunI); u.uAmb.value.set(look.amb[0]).multiplyScalar(look.cabin); this.fill.value = 14 / look.cabin; u.uDust.value.setRGB(...look.dust).multiplyScalar(look.cabin).multiplyScalar(this.thin); u.uWet.value = look.rain ? now + 1 : 0; { const dark = look.sky < .5 ? .15 : 1; u.uHaze.value.set(look.fog); u.uSkyC.value.set(look.amb[0]).multiplyScalar(dark); u.uDay.value.set(look.amb[0]).multiplyScalar(look.amb[2] * .5); u.uDay.value.r += u.uSunC.value.r * this.shade.dir.y * .3; u.uDay.value.g += u.uSunC.value.g * this.shade.dir.y * .3; u.uDay.value.b += u.uSunC.value.b * this.shade.dir.y * .3; u.uThick.value = look.fogD * 1.4; } u.mCar.value = car.shadow.map?.texture || null; u.mSun.value = sun.shadow.map?.texture || null;
     this.wheel.rotation.set(0, 0, 0); this.wheel.rotateOnAxis(axis, steer);
     const k = [v.gear, v.kmh, Math.round(v.rpm * 30), v.time].join(); if (k !== this.key && now - this.at > .06) { this.key = k; this.at = now; this.paint(v); }
   }
