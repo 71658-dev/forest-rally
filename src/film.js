@@ -21,7 +21,7 @@ const SPACE = `varying vec2 v; uniform sampler2D tD; uniform vec4 uP; uniform ve
 `;
 export class Film {
   constructor(R) {
-    this.R = R; this.ok = R.extensions.has('EXT_color_buffer_float'); this.cam = new T.Camera(); this.scene = new T.Scene(); this.quad = new T.Mesh(new T.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
+    this.R = R; this.ok = R.extensions.has('EXT_color_buffer_float'); const gl = R.getContext(); this.smooth = gl.getContextAttributes().antialias; /* the canvas softens edges by itself */ this.small = this.ok && Math.max(0, ...gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES)) >= 4; this.cam = new T.Camera(); this.scene = new T.Scene(); this.quad = new T.Mesh(new T.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
     this.size = new T.Vector2(); this.last = new T.Matrix4(); this.pos = new T.Vector3(1e9, 0, 0); this.p = new T.Vector3(); this.m = new T.Matrix4();
     const v = x => ({ value: x }), u = this.u = { tD: v(null), uP: v(new T.Vector4()), uNF: v(new T.Vector2()), tC: v(null), tS: v(null), uPx: v(new T.Vector2()), uPrev: v(new T.Matrix4()), uCar: v(new T.Matrix4()), uShut: v(0), uIn: v(0), uT: v(0), uLamp: v(new T.Vector3()), uAim: v(new T.Vector3()), uUp: v(new T.Vector3()), uBeam: v(0), toneMappingExposure: v(1) };
     const mat = (f, o) => new T.ShaderMaterial({ uniforms: u, vertexShader: QV, fragmentShader: SPACE + f, depthTest: false, depthWrite: false, toneMapped: false, ...o });
@@ -35,6 +35,7 @@ export class Film {
           open=mix(pow(max(0.,1.-s*.235),1.5),1.,smoothstep(35.,70.,z)); }
         if(uBeam>0.){ vec3 dir=p/z, sd=normalize(cross(uAim,uUp)), up=cross(sd,uAim); float end=min(z,70.); for(int i=0;i<10;i++){ float s=(float(i)+g)/10.; s*=s; vec3 k=dir*end*s-uLamp; float f=dot(k,uAim); if(f>.4){ vec2 b=vec2(dot(k,sd),dot(k,up))/f; b*=b; mist+=(exp(-b.x*16.-b.y*110.)+.12*exp(-b.x*2.6-b.y*30.))/(f*f+6.)*exp(-f*.02)*s; } } mist*=end*.2*uBeam; }
         gl_FragColor=vec4(open,min(1.,mist),0.,1.); }`);
+    this.copy = mat('uniform sampler2D tC; void main(){ gl_FragColor=vec4(texelFetch(tC,ivec2(gl_FragCoord.xy),0).rgb,1.); }');
     // blur over 4 x 4 spots, which is the size of the noise, without crossing edges
     this.soft = mat(`uniform sampler2D tS; uniform vec2 uPx; void main(){ float z=far(v),w=0.; vec2 s=vec2(0.); for(int i=0;i<4;i++) for(int j=0;j<4;j++){ vec2 o=v+(vec2(float(i),float(j))-1.5)*uPx*2.; float k=exp(-abs(far(o)-z)/(.02*z+.05)*1.5)+.001; s+=texture2D(tS,o).rg*k; w+=k; } gl_FragColor=vec4(s/w,0.,1.); }`);
     this.lens = mat(`#include <tonemapping_pars_fragment>
@@ -50,13 +51,19 @@ export class Film {
         gl_FragColor=vec4(o,1.); }`);
   }
   fit() { const { x, y } = this.R.getDrawingBufferSize(this.size); if (this.w === x && this.h === y) return; this.free(); this.w = x; this.h = y; const d = new T.DepthTexture(x, y, T.UnsignedIntType);
-    this.full = new T.WebGLRenderTarget(x, y, { type: T.HalfFloatType, samples: 4, depthTexture: d }); const half = () => new T.WebGLRenderTarget(Math.ceil(x / 2), Math.ceil(y / 2), { depthBuffer: false }); this.a = half(); this.b = half(); this.out = new T.WebGLRenderTarget(x, y, { depthBuffer: false }); /* the finished picture, for glow in air.js */ this.u.uPx.value.set(1 / x, 1 / y); }
+    this.full = new T.WebGLRenderTarget(x, y, { type: T.HalfFloatType, samples: 4, depthTexture: d }); if (this.small) Object.assign(this.full.texture, { format: T.RGBFormat, internalFormat: 'R11F_G11F_B10F' }); /* half the bytes, and nobody needs the alpha */ const half = () => new T.WebGLRenderTarget(Math.ceil(x / 2), Math.ceil(y / 2), { depthBuffer: false }); this.a = half(); this.b = half(); this.out = new T.WebGLRenderTarget(x, y, { depthBuffer: false }); /* the finished picture, for glow in air.js */ this.u.uPx.value.set(1 / x, 1 / y); }
   free() { for (const k of ['full', 'a', 'b', 'out']) { this[k]?.depthTexture?.dispose(); this[k]?.dispose(); this[k] = null; } this.w = 0; }
+  // Smooth quality: straight to the canvas. If that was made for fine quality, it does not soften edges, so a buffer that does comes between.
+  plain(scene, cam) {
+    const R = this.R; if (this.smooth) { R.render(scene, cam); return; } const { x, y } = R.getDrawingBufferSize(this.size);
+    if (this.flat?.width !== x || this.flat.height !== y) { this.flat?.dispose(); this.flat = new T.WebGLRenderTarget(x, y, { samples: 4, colorSpace: T.SRGBColorSpace, internalFormat: 'RGBA8' }); this.flat.isXRRenderTarget = true; /* three.js then treats it like the canvas: finished colours */ }
+    R.setRenderTarget(this.flat); R.render(scene, cam); this.u.tC.value = this.flat.texture; this.pass(this.copy, null);
+  }
   compile() { return [this.shade, this.soft, this.lens].map(m => { this.quad.material = m; return this.R.compileAsync(this.scene, this.cam); }); } // ahead of the first picture
   pass(m, to) { this.quad.material = m; this.R.setRenderTarget(to); this.R.render(this.scene, this.cam); }
   // what: seconds since the last picture, the car, whether we sit in it, no motion blur, the lamps (at night), time
   draw(scene, cam, { dt, car, inside, still, beam, t }) {
-    const R = this.R, u = this.u; if (!this.ok) { R.render(scene, cam); return; } this.fit(); R.setRenderTarget(this.full); R.render(scene, cam);
+    const R = this.R, u = this.u; if (!this.ok) { R.render(scene, cam); return; } this.flat?.dispose(); this.flat = null; this.fit(); R.setRenderTarget(this.full); R.render(scene, cam);
     const e = cam.projectionMatrix.elements, V = cam.matrixWorldInverse; u.tD.value = this.full.depthTexture; u.tC.value = this.full.texture; u.uP.value.set(e[0], e[5], e[8], e[9]); u.uNF.value.set(cam.near, cam.far); u.uIn.value = inside ? 1 : 0; u.uT.value = t;
     u.uCar.value.copy(car.matrixWorld).invert().multiply(cam.matrixWorld); u.uPrev.value.multiplyMatrices(this.last, cam.matrixWorld); this.last.multiplyMatrices(cam.projectionMatrix, V);
     const now = this.p.setFromMatrixPosition(cam.matrixWorld), jump = now.distanceTo(this.pos) > 6; this.pos.copy(now); u.uShut.value = still || jump || !(dt > 0) ? 0 : Math.min(.6, 1 / 85 / dt); // the shutter is open for 1/85 s

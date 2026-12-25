@@ -22,20 +22,22 @@ const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v 
 const MEDAL = { forest: [80, 90, 106], mountain: [88, 100, 118] }, WETTER = { forest: 3, mountain: 3 }, MN = ['金牌', '銀牌', '銅牌'], MC = ['#f2c14a', '#cfd6dc', '#d08b57'];
 const store = { get(k, d) { try { const v = localStorage.getItem('rally27.' + k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('rally27.' + k, JSON.stringify(v)); } catch { } } };
 const opt = Object.assign({ stage: 'forest', time: 'dusk', assist: '1', cam: 0 }, store.get('opt', {})); if (!STAGES[opt.stage]) opt.stage = 'forest'; if (!LOOK[opt.time]) opt.time = 'dusk';
-const gpu = (() => { try { const x = document.createElement('canvas').getContext('webgl2'), e = x.getExtension('WEBGL_debug_renderer_info'); return String(x.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : x.RENDERER)); } catch { return ''; } })();
+let wide = false; const gpu = (() => { try { const x = document.createElement('canvas').getContext('webgl2'), e = x.getExtension('WEBGL_debug_renderer_info'); wide = !!x.getExtension('EXT_color_buffer_float'); return String(x.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : x.RENDERER)); } catch { return ''; } })();
 if (opt.q === undefined) opt.q = matchMedia('(pointer:coarse)').matches || /UHD|HD Graphics|Iris|Mali|Adreno|SwiftShader|Basic Render/i.test(gpu) ? '0' : '1';
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, touch = matchMedia('(pointer:coarse)').matches;
 const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`, dry = () => !LOOK[opt.time].rain, medals = id => MEDAL[id].map(x => x + (dry() ? 0 : WETTER[id])), sgn = d => (d < 0 ? '−' : '+') + Math.abs(d).toFixed(2);
 
 // ---------- renderer ----------
-const cvs = $('view'), R = new T.WebGLRenderer({ canvas: cvs, antialias: true, context: cvs.getContext('webgl2', { alpha: false, antialias: true, stencil: false, powerPreference: 'high-performance' }) });
+const soft = opt.q !== '1' || !wide; // fine quality softens edges in a buffer of its own (film.js), so its canvas need not do it again
+const cvs = $('view'), R = new T.WebGLRenderer({ canvas: cvs, antialias: soft, context: cvs.getContext('webgl2', { alpha: false, antialias: soft, stencil: false, powerPreference: 'high-performance' }) });
+R.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.material.id - b.material.id || (a.object.near ?? a.z) - (b.object.near ?? b.z) || a.id - b.id); // near: see world.js; what is in front goes first and spares the work behind it
 R.debug.checkShaderErrors = /^(localhost|127\.)/.test(location.hostname); // asking for messages makes the page wait for each shader
 setup(R, /SwiftShader|Basic Render|llvmpipe/i.test(gpu));
 let ratio = 1; const setQ = () => { ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); R.setPixelRatio(ratio); pace.limits(ratio, Math.min(ratio, touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.CustomToneMapping; // see film.js
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000); sweep(scene);
 const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; R.setPixelRatio(r); size(); });
-const size = () => { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dust && (dust.m.uniforms.h.value = h * ratio * .9); };
-let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size);
+let stale = true; const size = () => { stale = true; const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dust && (dust.m.uniforms.h.value = h * ratio * .9); };
+let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size); cvs.addEventListener('webglcontextrestored', () => stale = true);
 
 // ---------- car ----------
 const dirt = { value: 0 }, splash = { value: null }, car = { root: new T.Group(), body: new T.Group(), wheels: [], ghost: null }; scene.add(car.root); car.root.add(car.body);
@@ -193,9 +195,9 @@ function tick() {
   if (Math.abs(c.off) > 34 || st.locate(c.x, c.z, c.hint).d > 45) { lost += DT; if (lost > .6) { lost = 0; rescue(); } } else lost = 0;
   if (c.s >= st.finish) finish();
 }
-let last = 0, acc = 0, padT = 0;
+let last = 0, acc = 0, padT = 0, shown = -1; // shown: the camera of the last picture
 function frame(now) {
-  requestAnimationFrame(frame); padMenu.frame(Math.min(.1, padT ? (now - padT) / 1000 : 0)); padT = now; if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; const real = Math.min(dt, .5); if (dt > .1) dt = .1; draw(dt);
+  requestAnimationFrame(frame); padMenu.frame(Math.min(.1, padT ? (now - padT) / 1000 : 0)); padT = now; if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; const real = Math.min(dt, .5); if (dt > .1) dt = .1; if (G.mode === 'pause' && !G.res && !stale && shown === opt.cam) return; /* the picture stands still: rest */ draw(dt); stale = false; shown = opt.cam;
   if (G.mode === 'run') pace.frame(real); else pace.rest(); // keep it fluid on slower machines
 }
 function draw(dt, render = true) {
@@ -211,7 +213,7 @@ function draw(dt, render = true) {
   { const L = st.locate(v.x, v.z, v.hint); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
   if (render) shoot(dt);
 }
-function shoot(dt) { if (opt.q !== '1') { R.render(scene, cam); return; } film.draw(scene, cam, { dt, car: car.root, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, t: G.t }); glow.draw(cam, look, cock.root.visible ? .4 : 1, film.out); }
+function shoot(dt) { if (opt.q !== '1') { film.plain(scene, cam); return; } film.draw(scene, cam, { dt, car: car.root, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, t: G.t }); glow.draw(cam, look, cock.root.visible ? .4 : 1, film.out); }
 Object.assign(G, { pads, pause, cock, shade, pace, draw, paint: shoot, film, begin, menu, opt, prepare, R, scene, cam, car });
 
 // ---------- start ----------
