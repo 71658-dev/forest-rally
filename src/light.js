@@ -13,12 +13,12 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
     return mix(mix(texture2DCompare(m,b,p.z),texture2DCompare(m,b+vec2(t.x,0.),p.z),f.x),mix(texture2DCompare(m,b+vec2(0.,t.y),p.z),texture2DCompare(m,b+t,p.z),f.x),f.y); }
   float sunSeen(){
     vec3 a=vDirectionalShadowCoord[0].xyz,b=vDirectionalShadowCoord[1].xyz,c=vDirectionalShadowCoord[2].xyz; vec2 e=abs(a.xy*2.-1.),g=abs(b.xy*2.-1.),h=abs(c.xy*2.-1.);
-    float k=smoothstep(.86,.98,max(e.x,e.y)),s=1.;
+    float k=smoothstep(.86,.98,max(e.x,e.y)),s=1.; vec3 cx=dFdx(c),cy=dFdy(c);
     if(k<1.) s=getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,1.,directionalLightShadows[0].shadowBias,directionalLightShadows[0].shadowRadius,vDirectionalShadowCoord[0]);
     if(k>0.) s=mix(s,max(g.x,g.y)<.99?softCompare(directionalShadowMap[1],directionalLightShadows[1].shadowMapSize,b):1.,k);
     if(max(h.x,h.y)<.99&&s>0.){ vec3 q=vec3(c.xy,min(c.z+directionalLightShadows[2].shadowBias,.9999)); vec2 z=directionalLightShadows[2].shadowMapSize; float w=directionalLightShadows[2].shadowRadius;
       if(w<.01) s=min(s,softCompare(directionalShadowMap[2],z,q));
-      else { float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),t=0.; for(int i=0;i<4;i++){ float r=w*sqrt((float(i)+.5)/4.); t+=softCompare(directionalShadowMap[2],z,q+vec3(cos(a),sin(a),0.)*r); a+=2.399963; } s=min(s,t*.25); } } // the moon behind thin cloud throws no sharp edge
+      else { float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),t=0.,d=cx.x*cy.y-cx.y*cy.x; vec2 sl=abs(d)<1e-12?vec2(0.):clamp(vec2(cx.z*cy.y-cx.y*cy.z,cx.x*cy.z-cx.z*cy.x)/d,-2.,2.); /* the surface goes on under the spots read beside this one, or it would shade itself in dots */ for(int i=0;i<4;i++){ float r=w*sqrt((float(i)+.5)/4.); vec2 o=vec2(cos(a),sin(a))*r; t+=softCompare(directionalShadowMap[2],z,q+vec3(o,dot(sl,o)-.004)); a+=2.399963; } s=min(s,t*.25); } } // the moon behind thin cloud throws no sharp edge
     return s; }
   #endif
 #endif`);
