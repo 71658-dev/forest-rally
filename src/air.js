@@ -7,16 +7,19 @@ const swap = (name, from, to) => { const s = T.ShaderChunk[name], r = s.replace(
 
 // ---------- haze ----------
 // Thicker low over the ground, and tinted by the sun when looking towards it. The arrays are shared by all materials.
-const sunW = new Float32Array(3), hazeC = new Float32Array(4); // direction of the sun; colour towards the sun, density
+const sunW = new Float32Array(3), hazeC = new Float32Array(4), fogC = new T.Color(); // direction of the sun; colour towards the sun, density; colour elsewhere
 swap('fog_pars_vertex', 'varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogW;');
 swap('fog_vertex', 'vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z; vFogW = ( vec4( mvPosition.xyz, 0. ) * viewMatrix ).xyz;');
-swap('fog_pars_fragment', 'varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogW; uniform vec3 uSunW; uniform vec4 uHaze;');
+swap('fog_pars_fragment', 'varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogW; uniform vec3 uSunW; uniform vec4 uHaze; uniform vec3 uFogC;');
 swap('fog_fragment', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `
   float hzD=length(vFogW), hzS=pow(max(dot(vFogW/max(hzD,.01),uSunW),0.),4.);
   fogFactor=1.-(1.-fogFactor)*exp(-uHaze.w*(1.+1.4*hzS)*max(0.,hzD-12.)*exp(-max(0.,vFogW.y)*.09));
-  gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fogColor,uHaze.rgb,hzS*.75),fogFactor);`);
-for (const k of ['basic', 'lambert', 'standard', 'physical', 'phong', 'points']) Object.assign(T.ShaderLib[k].uniforms, { uSunW: { value: sunW }, uHaze: { value: hazeC } });
-export function haze(look) { const d = new T.Vector3(...look.dir).normalize(); sunW.set([d.x, d.y, d.z]); hazeC.set(look.haze); }
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(uFogC,uHaze.rgb,hzS*.75),fogFactor);`);
+// three.js lays the haze over the finished colours when it draws straight to the canvas (smooth quality), so it comes out
+// in another colour than the sky behind it. Here it goes in before the tone mapping, as it does for a picture that is finished later.
+T.ShaderChunk.tonemapping_fragment = T.ShaderChunk.fog_fragment + '\n' + T.ShaderChunk.tonemapping_fragment; T.ShaderChunk.fog_fragment = '';
+for (const k of ['basic', 'lambert', 'standard', 'physical', 'phong', 'points']) Object.assign(T.ShaderLib[k].uniforms, { uSunW: { value: sunW }, uHaze: { value: hazeC }, uFogC: { value: fogC } });
+export function haze(look) { const d = new T.Vector3(...look.dir).normalize(); sunW.set([d.x, d.y, d.z]); hazeC.set(look.haze); fogC.set(look.fog); }
 
 // ---------- glow and sun shafts ----------
 // The bright parts of the finished picture are blurred at a quarter of the size, and the result is laid over it.
