@@ -93,7 +93,7 @@ function nearTrees(env, list, root) {
 
 // ---- short grass: patches of real blades around the camera ----
 function grass(env, st, root, hq, skip) {
-  const N = hq ? 480 : 130, FAR = hq ? 230 : 75, RN = hq ? 10 : 5, RF = hq ? 34 : 17, q = rng(91), P = [], B = [], C = [], I = [], S = 1.15;
+  const N = hq ? 480 : 130, FAR = hq ? 230 : 75, RN = hq ? 10 : 5, RF = hq ? 34 : 22, q = rng(91), P = [], B = [], C = [], I = [], S = 1.15;
   let tuft = null; for (let b = 0; b < N; b++) { if (b % 9 === 0) tuft = [(q() - .5) * S, (q() - .5) * S, .6 + q() * .8, q()]; const lone = q() < .45, x = lone ? (q() - .5) * S : tuft[0] + (q() + q() - 1) * .13, z = lone ? (q() - .5) * S : tuft[1] + (q() + q() - 1) * .13, a = q() * 6.283, h = (lone ? .45 : tuft[2]) * (.55 + q() * .75), bend = .35 + q() * .95, w = .0020 + q() * .0024, dx = Math.sin(a), dz = Math.cos(a), id = b / N, hue = Math.min(1, Math.max(0, tuft[3] * .7 + q() * .4 - .05));
     const at = P.length / 3; for (const [t, sd] of [[0, -1], [0, 1], [.5, -1], [.5, 1], [1, 0]]) { P.push(x, t, z); B.push(dx, dz, sd * w * (t === .5 ? .85 : 1), h); C.push(id, hue, bend, q()); } I.push(at, at + 1, at + 3, at, at + 3, at + 2, at + 2, at + 3, at + 4); }
   const base = {}; base.position = new T.Float32BufferAttribute(P, 3); base.normal = new T.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3); base.aB = new T.Float32BufferAttribute(B, 4); base.aC = new T.Float32BufferAttribute(C, 4);
@@ -111,7 +111,7 @@ function grass(env, st, root, hq, skip) {
       .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=.85+.65*vT_; float bk=pow(max(dot(normalize(vW-uCam),uSun),0.),2.); reflectedLight.directDiffuse*=(.45+.55*vT_)*(1.+1.1*bk*vT_);`); };
   m.customProgramCacheKey = () => 'grass';
   const mk = (count, cap, tri) => { const g = new T.InstancedBufferGeometry(); Object.entries(base).forEach(([k, v]) => g.setAttribute(k, v)); g.setIndex(tri ? Array.from({ length: count * 3 }, (_, i) => (i / 3 | 0) * 5 + [0, 1, 4][i % 3]) : I.slice(0, count * 9)); for (const [k, n] of [['iP', 4], ['iS', 4], ['iN', 2]]) { const a = new T.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(T.DynamicDrawUsage); g.setAttribute(k, a); } g.instanceCount = 0; const o = new T.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = true; o.cap = cap; root.add(o); return o; };
-  const near = mk(N, hq ? 420 : 170), far = mk(FAR, hq ? 1300 : 420, true);
+  const near = mk(N, hq ? 420 : 170), far = mk(FAR, hq ? 1300 : 640, true);
   // patches on a 1 m lattice along the verges, cut in cells
   const cell = new Map(), used = new Set(), D = 1, w = rng(17);
   for (let i = 0; i < st.N; i++) for (let o = -13; o <= 13; o++) { const off = Math.sign(o || 1) * (W + .30 + (Math.abs(o) - 1) * 1.0); if (!o || Math.abs(o) > 13) continue; const cx = st.X[i] + Math.cos(st.T[i]) * off, cz = st.Z[i] - Math.sin(st.T[i]) * off; for (const e of [0, 1]) { const px = cx + Math.sin(st.T[i]) * e, pz = cz + Math.cos(st.T[i]) * e, a = Math.round(px / D), b = Math.round(pz / D), k = a * 100003 + b; if (used.has(k)) continue; used.add(k);
@@ -158,6 +158,11 @@ export function buildPlants({ env, st, root, lods, hq, r, addHit, cz, hk, glades
     // They have their own random numbers: those of r decide where rocks and trees stand.
     const w = rng(st.def.seed * 11 + 3); for (let i = 0; i < st.N; i++) for (let k = 0; k < (hq ? 18 : 8); k++) { const o = (w() < .5 ? -1 : 1) * (W + 3 + w() * 27), a = st.T[i], j = w() * 2, big = w(), t = w(), x = st.X[i] + Math.cos(a) * o - Math.sin(a) * j, z = st.Z[i] - Math.sin(a) * o - Math.cos(a) * j, u = st.fbm(x * .075 + 60, z * .075, 2), yaw = w() * 6.283, tint = .74 + w() * .4;
       const open = st.fbm(x * .017, z * .017, 2) < -.24 ? .30 : 0; if (w() > .24 + open + u * 3 || st.locate(x, z, i).d < W + (open ? 2.5 : 10) || glades.some(([p, q, R]) => (p - x) ** 2 + (q - z) ** 2 < R * R)) continue; const kd = t < .34 ? 0 : t < .54 ? 5 : t < .78 ? 1 : t < .92 ? 4 : 2, sc = .75 + big * .7; l.push([x, st.ground(x, z, i) - .07, z, yaw, CARD[kd][0] * sc, CARD[kd][1] * sc, kd, tint]); }
+    // Sunny ground away from the trees is meadow: many small tufts, thick in some places and thin in others, lower than the clumps above.
+    const wood = new Map(); for (const p of L_) { const k = hk(Math.floor(p[0] / 6), Math.floor(p[2] / 6)); (wood.get(k) || wood.set(k, []).get(k)).push(p); }
+    const shaded = (x, z) => { const a = Math.floor(x / 6), b = Math.floor(z / 6); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of wood.get(hk(a + i, b + j)) || []) if (p[4] > 6 && (p[0] - x) ** 2 + (p[2] - z) ** 2 < 6) return true; return false; };
+    for (let i = 0; i < st.N; i++) for (let k = 0; k < (hq ? 30 : 26); k++) { const o = (w() < .5 ? -1 : 1) * (W + 1.6 + w() ** 1.3 * 20), a = st.T[i], j = w() * 2, big = w(), t = w(), yaw = w() * 6.283, tint = .60 + w() * .45, x = st.X[i] + Math.cos(a) * o - Math.sin(a) * j, z = st.Z[i] - Math.sin(a) * o - Math.cos(a) * j;
+      if (w() > .78 + st.fbm(x * .31 + 20, z * .31, 2) * 1.5 || shaded(x, z) || st.locate(x, z, i).d < W + 1.2 || glades.some(([p, q, R]) => (p - x) ** 2 + (q - z) ** 2 < R * R)) continue; const kd = t < .24 ? 0 : t < .44 ? 2 : t < .86 ? 1 : 5, sc = .60 + big * big * .55; l.push([x, st.ground(x, z, i) - .05, z, yaw, CARD[kd][0] * sc * (kd === 2 ? 1.5 : .85), CARD[kd][1] * sc * 1.4, kd, tint]); }
     const mats = plantMaterial(env, A.ca, A.can, 8, 5, 4, 2, true, false); group(l, 40, mats, false, hq ? 120 : 80).forEach(m => m.receiveShadow = true); }
   ups.push(grass(env, st, root, hq, skip), floor(env, st, root, hq, addHit, skip));
   root.userData.ms = performance.now() - t0; const dir = new T.Vector3(); return root.userData.veg = (car, c) => { cam.value.copy(c); dir.set(car.x - c.x, 0, car.z - c.z); if (dir.length() < 2.2) dir.set(Math.sin(car.yaw), 0, Math.cos(car.yaw)); dir.normalize(); for (const f of ups) f(c, dir); };

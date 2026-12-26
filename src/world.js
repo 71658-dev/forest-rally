@@ -71,7 +71,9 @@ function groundMaterial(hq, wet) { const N = hq ? 1024 : 512;
       c*=mix(.40,1.18,smoothstep(.02,.66,gH)); c*=mix(1.,.72,rut*road); c*=.66+.36*lo;                                       // hollows, wheel tracks, patches
       gW=road*smoothstep(.93,1.10,lo)*(.30+.70*rut)*smoothstep(.70,.34,gH+(1.-rut)*.10); gN.xy*=1.-.8*gW; c*=1.-.46*gW-.16*road*smoothstep(.9,1.15,lo);          // damp hollows
       ${wet ? WET.pools : ''}
-      float gy=dot(c,vec3(.3,.6,.1)); c=mix(c*vec3(.90,.84,.78),mix(vec3(gy),c,.80)*mix(vec3(.55,.54,.29),vec3(.68,.50,.30),smoothstep(.80,1.12,lo+(n3-.3)*.8)),rest*(1.-fs))*mix(1.,.95,fs); diffuseColor.rgb=c;`)
+      float gy=dot(c,vec3(.3,.6,.1)); c=mix(c*vec3(.90,.84,.78),mix(vec3(gy),c,.80)*mix(vec3(.55,.54,.29),vec3(.68,.50,.30),smoothstep(.80,1.12,lo+(n3-.3)*.8)),rest*(1.-fs))*mix(1.,.95,fs);
+      // From some metres away the pictures of the ground blur into one tone. Tufts and hollows half a metre to two metres wide take over there.
+      float fd=rest*smoothstep(4.,14.,length(vViewPosition)); if(fd>0.){ float tu=textureLod(tN,vec3(r1*P*.17+.4,2.),max(0.,px-2.56)).b, tw=textureLod(tN,vec3(P*.049+.7,5.),max(0.,px-4.35)).b, k=(tu-.53)*2.+(tw-.5)*1.3; c*=mix(vec3(1.),clamp(vec3(1.+k*1.05,1.+k,1.+k*.8),.45,1.6),fd); } diffuseColor.rgb=c;`)
      .replace('#include <normal_fragment_maps>', `vec3 gT=(viewMatrix*vec4(1.,0.,0.,0.)).xyz, gB=(viewMatrix*vec4(0.,0.,1.,0.)).xyz; float nz=sqrt(max(.08,1.-dot(gN.xy,gN.xy))); normal=normalize(gT*gN.x+gB*gN.y+normal*nz);${wet ? WET.ripples(hq) : ''}`)
      .replace('#include <roughnessmap_fragment>', wet ? WET.rough : 'float roughnessFactor=mix(mix(.98,.82,rut*road),.16,gW);'); if (wet) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', WET.reflect); };
   m.customProgramCacheKey = () => 'ground' + hq + wet; // the text of the function above is the same for all of them
