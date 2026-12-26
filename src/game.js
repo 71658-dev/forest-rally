@@ -14,7 +14,7 @@ import { setup, squeeze, sweep } from './squeeze.js';
 import { picture } from './pictures.js';
 import { Film } from './film.js';
 import { Sound } from './sound.js';
-import { Pads } from './touch.js';
+import { Pads } from './touch.js'; import { Screen } from './screen.js';
 import { PadMenu, firstPad, Rumble } from './gamepad.js';
 import { track, get, carPart, tell, cover, uncover, fail } from './loading.js';
 
@@ -90,6 +90,7 @@ async function loadCar() { carPart(0);
 // ---------- state ----------
 const G = window.__rally = { mode: 'load', t: 0, clock: 0, pen: 0, count: 0, splits: [], rec: [], best: null, noteI: 0, auto: false, c: null };
 const snd = new Sound(); snd.mute = !!store.get('mute', false); snd.load(); const pads = new Pads(touch, store.get('touch', {}), v => store.set('touch', v));
+const full = new Screen({ get: () => pads.set.full, set: v => { pads.set.full = v; pads.save(pads.set); pads.mark(); } }, () => pause(true)); pads.onfull = on => on ? full.enter() : full.exit(); // leaving full screen pauses: the picture just changed shape under the player's hands
 let built = '', carIn = null; const wait = ms => new Promise(r => setTimeout(r, ms));
 async function prepare() { // builds the chosen stage and light
   const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = true; go.textContent = '載入中'; await wait(40);
@@ -113,7 +114,7 @@ let menuCam = 0;
 async function open() { cover(!built); try { await prepare(); menu(); draw(.016); await wait(30); uncover(); } catch (e) { built = ''; fail(e); } } // the first picture is drawn behind the cover
 function show(id) { for (const k of ['menu', 'pause', 'end']) $(k).hidden = k !== id; $('hud').hidden = id === 'menu' || id === 'end'; pads.clear(); padsUI(); size(); }
 function padsUI() { $('touch').hidden = !pads.on; document.body.classList.toggle('touch', pads.on); } pads.onswitch = padsUI;
-function begin() { if (!st || !world) return; snd.start(); pads.full(); store.set('opt', opt); G.c = fresh(); G.mode = 'count'; G.count = 3.6; G.clock = G.pen = 0; G.splits = []; G.rec = []; G.noteI = 0; G.spoke = -1; dirt.value = 0; dust.clear(); tracks.clear(); camV.set(0, 0, 0); camInit = true; $('split').textContent = ''; show(''); cvs.focus(); hud(true); }
+function begin() { if (!st || !world) return; snd.start(); full.start(); store.set('opt', opt); G.c = fresh(); G.mode = 'count'; G.count = 3.6; G.clock = G.pen = 0; G.splits = []; G.rec = []; G.noteI = 0; G.spoke = -1; dirt.value = 0; dust.clear(); tracks.clear(); camV.set(0, 0, 0); camInit = true; $('split').textContent = ''; show(''); cvs.focus(); hud(true); }
 function menu() { G.mode = 'menu'; G.c = fresh(); place(G.c, st, st.start + 15); dirt.value = .1; snd.idle(); show('menu'); }
 function pause(on) { // works at any moment of a run, also while counting back in
   if (on && (G.mode === 'run' || G.mode === 'count' || G.res > 0)) { if (G.mode !== 'pause') G.back = G.mode; G.mode = 'pause'; G.res = 0; $('msg').textContent = ''; $('ptxt').textContent = `${st.def.name}　已跑 ${fmt(G.clock + G.pen)}`; show('pause'); snd.idle(); $('pgo').focus(); }
@@ -131,14 +132,14 @@ function finish() {
 
 // ---------- input ----------
 const K = {}, map = { ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', Space: 'h' };
-addEventListener('keydown', e => { const k = map[e.code]; if (k && (G.mode === 'run' || G.mode === 'count')) { K[k] = 1; pads.use(false); e.preventDefault(); return; } if (e.repeat) return; if (e.code === 'KeyC') camNext(); else if (e.code === 'KeyR') rescue(); else if (e.code === 'KeyM') muteT(); else if (e.code === 'KeyP' || e.code === 'Escape') pause(G.mode !== 'pause' || G.res > 0); });
+addEventListener('keydown', e => { const k = map[e.code]; if (k && (G.mode === 'run' || G.mode === 'count')) { K[k] = 1; pads.use(false); e.preventDefault(); return; } if (e.repeat) return; if (e.code === 'KeyC') camNext(); else if (e.code === 'KeyR') rescue(); else if (e.code === 'KeyM') muteT(); else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey) full.toggle(); else if (e.code === 'KeyP' || e.code === 'Escape') pause(G.mode !== 'pause' || G.res > 0); });
 addEventListener('keyup', e => { const k = map[e.code]; if (k) K[k] = 0; }); addEventListener('blur', () => { for (const k in K) K[k] = 0; pads.clear(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
-matchMedia('(orientation:portrait)').addEventListener('change', () => { if (pads.on) pause(true); }); document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) pause(true); }); // the picture just changed shape under the player's hands
+matchMedia('(orientation:portrait)').addEventListener('change', () => { if (pads.on && !full.ours()) pause(true); }); // the picture just changed shape under the player's hands
 function control() { const t = pads.v; let s = (K.l ? 1 : 0) - (K.r ? 1 : 0) || t.steer, gas = K.g ? 1 : t.gas, brake = K.b ? 1 : t.brake, hand = !!K.h || t.hand; const p = firstPad(); if (p) { const a = p.axes[0] || 0; if (Math.abs(a) > .2 || p.buttons[7]?.value > .2 || p.buttons[6]?.value > .2) rumble.used = 1; if (s || gas || brake) rumble.used = 0; if (Math.abs(a) > .1) s = -Math.sign(a) * ((Math.abs(a) - .1) / .9) ** 1.3; gas = Math.max(gas, p.buttons[7]?.value || 0); brake = Math.max(brake, p.buttons[6]?.value || 0); hand ||= padMenu.hand(p); if ((p.buttons[7]?.value || 0) > .3) pads.use(false); } return { steer: s, gas, brake, hand }; }
 const rumble = new Rumble();
 const camNext = () => { opt.cam = (opt.cam + 1) % 3; store.set('opt', opt); camInit = true; };
 const muteT = () => { snd.setMute(!snd.mute); store.set('mute', snd.mute); $('pmu').textContent = snd.mute ? '開啟聲音' : '關閉聲音'; };
-$('bcam').onclick = camNext; $('bres').onclick = rescue; $('bpau').onclick = () => pause(true); $('pgo').onclick = () => pause(false); $('pre').onclick = $('ego').onclick = begin; $('pme').onclick = $('eme').onclick = menu; $('pmu').onclick = muteT; $('pmu').textContent = snd.mute ? '開啟聲音' : '關閉聲音'; $('go').onclick = begin;
+$('bcam').onclick = camNext; $('bres').onclick = rescue; $('bpau').onclick = () => pause(true); $('pgo').onclick = () => { full.start(); pause(false); }; $('pre').onclick = $('ego').onclick = begin; $('pme').onclick = $('eme').onclick = menu; $('pmu').onclick = muteT; $('pmu').textContent = snd.mute ? '開啟聲音' : '關閉聲音'; $('go').onclick = begin;
 $('enx').onclick = async () => { opt.stage = opt.stage === 'forest' ? 'mountain' : 'forest'; menuUI(); show('menu'); G.mode = 'load'; await open(); };
 function menuUI() { const b = $('pstage'); b.textContent = ''; for (const id in STAGES) { const e = document.createElement('button'), s = document.createElement('strong'), rec = store.get(bkey(id), null); e.id = 's-' + id; s.textContent = STAGES[id].name; e.append(s, STAGES[id].sub, document.createElement('br'), rec ? `最佳 ${fmt(rec.t)}` : `金牌 ${fmt(medals(id)[0])}`); e.setAttribute('aria-pressed', opt.stage === id); e.onclick = () => pickO('stage', id); b.append(e); } for (const [w, k] of [['ptime', 'time'], ['passist', 'assist'], ['pq', 'q']]) for (const e of $(w).children) { e.setAttribute('aria-pressed', opt[k] === e.dataset.v); e.onclick = () => pickO(k, e.dataset.v); } }
 let busy = Promise.resolve(); function pickO(k, v) { if (G.mode !== 'menu' || opt[k] === v) return; opt[k] = v; store.set('opt', opt); menuUI(); if (k === 'assist') return; G.mode = 'load'; busy = busy.then(open); }
