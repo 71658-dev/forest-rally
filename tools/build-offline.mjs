@@ -53,6 +53,7 @@ const dialog = `<dialog id="licd" style="max-width:min(720px,92vw);max-height:86
 // 5. 組合
 let html = (await text('src/index.html')).replaceAll('\r\n', '\n');
 html = html.replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${faces}</style>`).replace(/<meta name="claude:search"[^>]*>\n/, '').replace(/<script type="importmap">.*?<\/script>\n/s, '');
+html = html.replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n/g, ''); // 只有網站能安裝到主畫面
 html = html.replace(/<!-- Everything that is needed[^\n]*\n(<link rel="modulepreload"[^\n]*\n)+<script>window\.early[^\n]*\n/, () => ''); // 素材已內嵌，不必先抓
 html = swap(html, '（<a href="LICENSE-rocketbox.txt" style="color:inherit">MIT 授權</a>）', '（MIT）<br><a href="#" id="lic" style="color:inherit">授權聲明</a>');
 html = swap(html, 'src="load.webp"', `src="data:image/webp;base64,${await b64('src', 'load.webp')}"`);
