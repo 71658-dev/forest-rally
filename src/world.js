@@ -58,8 +58,8 @@ function groundMaterial(hq, wet) { const N = hq ? 1024 : 512;
       vec2 P=vW, dx=dFdx(P), dy=dFdy(P); float ao=abs(vG.y), g=vG.x;
       float px=log2(max(1e-5,min(length(dx),length(dy)))*${N}.)+1.; vec3 b1=textureLod(tA,vec3(P*.013,2.),px-6.27).rgb, b2=textureLod(tA,vec3(P*.0041+.3,1.),px-7.93).rgb; float lo=b1.g*1.9+b2.r*.8;       // broad patches
       float rut=exp(-pow((ao-.86)/.36,2.)), mid=exp(-pow(vG.y/.40,2.)), rim=smoothstep(1.7,3.5,ao)*step(ao,30.);
-      float road=1.-smoothstep(.12,.75,g+(lo-1.05)*.35*smoothstep(0.,.1,g));
       float n3=textureLod(tA,vec3(P*.047+.17,3.),px-4.41).r, n4=textureLod(tN,vec3(P*.021+.6,0.),px-5.57).b;                                       // finer patches
+      float road=1.-smoothstep(.16,.66,g+((lo-1.05)*.40+(n3-.3)*1.5+(n4-.5)*.5)*smoothstep(0.,.12,g)*(1.-smoothstep(.75,1.,g))); // moss and grass grow into the edge of the gravel in tongues, not along a line
       float st=road*clamp(.34+mid*.34+rim*.95-rut*.42+(lo-1.)*.7,0.,1.), gv=road*(1.-st*.85), rest=1.-road, lv=rest*smoothstep(.66,1.02,lo+.16*(1.-smoothstep(4.,9.,ao))), ms=rest-lv, fl=ms*smoothstep(3.7,7.5,ao+(n3-.3)*4.)*smoothstep(.30,.52,n4+.30*smoothstep(6.,14.,ao)); ms-=fl;
       vec3 c=vec3(0.),n=vec3(0.); float t=1e-5; mat2 r1=mat2(.8,.6,-.6,.8);
       float mixA=${hq ? 'smoothstep(.36,.64,n4)' : '1.'}; float rt=road*(1.-smoothstep(1.75,2.08,ao))*step(.5,dot(vR.yz,vR.yz))*.85; gv*=1.-rt; st*=1.-rt*.8; vec2 u=vec2(.494+vG.y/4.16,vR.x/4.16), ux=dFdx(u), uy=dFdy(u); float h0=0.; if(rt>.004){ vec3 q=textureGrad(tN,vec3(u,4.),ux,uy).rgb; h0=rt*(.12+q.b*q.b*1.6); h0*=h0; vec2 m=q.rg*2.-1.; m=vec2(vR.y*m.x-vR.z*m.y,-vR.z*m.x-vR.y*m.y); n+=vec3(m,q.b)*h0; t+=h0; }
