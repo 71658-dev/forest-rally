@@ -41,7 +41,8 @@ const TWO = t => `(vF<=0.?texture2D(${t},vT.xy):vF>=1.?texture2D(${t},vT.zw):mix
 const PICK = `vec4 pc=${TWO('tC')}; vec2 ts=vec2(textureSize(tC,0)); vec2 ddx=dFdx(vT.xy)*ts, ddy=dFdy(vT.xy)*ts; float lod=max(0.,.5*log2(max(dot(ddx,ddx),dot(ddy,ddy)))); pc.a=min(1.,pc.a*(1.+lod*.20));`;
 // one upright card each, which turns to the viewer and shows the baked picture for that direction
 export function plantMaterial(env, tC, tQ, cols, rows, views, per, sway, near) {
-  const u = { tC: { value: tC }, tQ: { value: tQ }, uT: env.TIME, uSun: env.SUN, uSunC: env.SUNC, uCam: cam }, V = VERT(cols, rows, views, per), mv = `vec3 pp; plant(pp); vec3 transformed=pp;${sway ? 'transformed.xz+=vec2(sin(uT*1.9+iP.x*.7+iP.z*.4),cos(uT*1.5+iP.x*.5))*.045*uv.y*uv.y*iS.x*1.6;' : ''}`;
+  const u = { tC: { value: tC }, tQ: { value: tQ }, uT: env.TIME, uSun: env.SUN, uSunC: env.SUNC, uCam: cam }, V = VERT(cols, rows, views, per), spot = `vec3 pp; plant(pp); vec3 transformed=pp;${sway ? 'transformed.xz+=vec2(sin(uT*1.9+iP.x*.7+iP.z*.4),cos(uT*1.5+iP.x*.5))*.045*uv.y*uv.y*iS.x*1.6;' : ''}`;
+  const mv = spot + (near ? `if(vFar<${(R_NEAR - 8).toFixed(1)}) transformed=vec3(0.);` : ''); // a near tree stands there instead: no need to find that out spot by spot
   const fade = near ? `float kf=vFar<${(R_NEAR - 1).toFixed(1)}?smoothstep(${(R_NEAR - 8).toFixed(1)},${(R_NEAR - 5).toFixed(1)},vFar):1.; if(kf<=0.) discard;` : '';
   const m = solid(new T.MeshLambertMaterial({ alphaTest: .42, side: T.DoubleSide }));
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + V).replace('#include <begin_vertex>', mv);
@@ -51,13 +52,20 @@ export function plantMaterial(env, tC, tQ, cols, rows, views, per, sway, near) {
       .replace('#include <normal_fragment_begin>', `vec3 nq=${TWO('tQ')}.rgb; op=nq.b; vec2 nn=nq.rg*2.-1.; vec3 nw=vR*nn.x+vec3(0.,nn.y,0.)+vD*sqrt(max(.05,1.-dot(nn,nn))); nw=normalize(nw+vec3(0.,${sway ? '.9' : '.22'},0.)+uSun*.25); vec3 normal=normalize((viewMatrix*vec4(nw,0.)).xyz); vec3 nonPerturbedNormal=normal;${sway ? '' : ' cn=normalize(vR*vQ.x*1.1+vD*sqrt(max(.04,1.-vQ.x*vQ.x))*.8+vec3(0.,(vY-.62)*2.2,0.));'}`)
       .replace('#include <aomap_fragment>', `float o2=smoothstep(.02,.85,op)${sway ? '*mix(.55,1.,vY)' : ''}; reflectedLight.indirectDiffuse*=${sway ? '1.25+.75*o2' : '(.36+1.15*o2)*crownSky(cn,vY)'}; vec3 lamp=lampLight, sunl=reflectedLight.directDiffuse-lamp; reflectedLight.directDiffuse=${sway ? 'sunl*(.22+1.05*o2)+lamp*(.22+1.05*o2)/(1.+max(0.,dot(lamp,vec3(.3,.6,.1))-.2)*3.)' : 'sunl*(.08+1.15*o2*o2)*mix(.30,1.,smoothstep(.12,.85,vY*vH/15.))*crownSun(cn,uSun,vY)+lamp*(.10+.60*o2)'}; /* the crowns catch the low sun, the trunks stand in each other's shade; in the headlights grass is bright, not white */
         float back=pow(max(dot(-vD,uSun),0.),2.5); reflectedLight.directDiffuse+=diffuseColor.rgb*uSunC*back*o2*${sway ? '.34' : '.20'};`); };
-  const d = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide }); d.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + V).replace('#include <begin_vertex>', mv); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG).replace('#include <map_fragment>', 'vec2 q=vF<.5?vT.xy:vT.zw, e=fwidth(q)*vec2(textureSize(tC,0)); float lod=max(0.,log2(max(e.x,e.y))); if(textureLod(tC,q,lod).a*(1.+lod*.20)<.42) discard;'); };
+  const d = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide }); d.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + V).replace('#include <begin_vertex>', spot); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG).replace('#include <map_fragment>', 'vec2 q=vF<.5?vT.xy:vT.zw, e=fwidth(q)*vec2(textureSize(tC,0)); float lod=max(0.,log2(max(e.x,e.y))); if(textureLod(tC,q,lod).a*(1.+lod*.20)<.42) discard;'); };
   m.customProgramCacheKey = () => 'plant' + cols + sway + near; d.customProgramCacheKey = () => 'plantd' + cols; return [m, d];
 }
 const QUAD = () => { const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3)); g.setAttribute('normal', new T.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3)); g.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
 export function plants(list, mats, shadow) { // list of [x,y,z,yaw,h,w,kind,tint]
   const g = QUAD(), n = list.length, P = new Float32Array(n * 4), S = new Float32Array(n * 4), bx = new T.Box3(), v = new T.Vector3(); list.forEach((l, i) => { P.set(l.slice(0, 4), i * 4); S.set(l.slice(4, 8), i * 4); bx.expandByPoint(v.set(l[0], l[1], l[2])); bx.expandByPoint(v.set(l[0], l[1] + l[4], l[2])); });
   g.setAttribute('iP', new T.InstancedBufferAttribute(P, 4)); g.setAttribute('iS', new T.InstancedBufferAttribute(S, 4)); g.instanceCount = n; g.boundingSphere = bx.getBoundingSphere(new T.Sphere()); g.boundingSphere.radius += 5; const m = new T.Mesh(g, mats[0]); m.customDepthMaterial = mats[1]; m.castShadow = shadow; m.boundingSphere = g.boundingSphere; return m;
+}
+
+// Keeps the trees within each mesh in order, the nearest first, so that hidden ones cost little: one mesh per picture.
+function tidy(ms) {
+  let k = 0; const P = [], S = []; return c => { for (let q = 0; q < ms.length; q++) { const m = ms[k = (k + 1) % ms.length], w = m.userData.sorted ||= { x: 1e9, z: 0 }; if (!m.visible || m.near > 120 || Math.hypot(c.x - w.x, c.z - w.z) < 6) continue; w.x = c.x; w.z = c.z;
+    const { iP, iS } = m.geometry.attributes, p = iP.array, s = iS.array, o = []; for (let i = 0; i < p.length; i += 4) o.push([(p[i] - c.x) ** 2 + (p[i + 2] - c.z) ** 2, i]); o.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < p.length; i++) { P[i] = p[i]; S[i] = s[i]; } o.forEach(([, j], i) => { for (let e = 0; e < 4; e++) { p[i * 4 + e] = P[j + e]; s[i * 4 + e] = S[j + e]; } }); iP.needsUpdate = iS.needsUpdate = true; return; } };
 }
 
 // ---- close-up trees ----
@@ -141,7 +149,7 @@ export function buildPlants({ env, st, root, lods, hq, r, addHit, cz, hk, glades
       const small = k === 3 || k === 6 || k === 7, sc = k === 7 ? 1.15 + r() * .7 : small ? .38 + r() ** 1.4 * .72 : .72 + r() * .42; if (!free(x, z, small ? 1.4 : 2.5)) continue;
       const yaw = r() * 6.283, tint = .74 + r() * .46; if (glades.some(([a, b, R]) => (a - x) ** 2 + (b - z) ** 2 < R * R)) continue; // room for a building
       L_.push([x, st.ground(x, z) - .12, z, yaw, TREE[k][0] * sc, TREE[k][1] * sc, k, tint, d]); if (d < 40) addHit(x, z, small ? .12 : .20); }
-    group(L_, 80, plantMaterial(env, A.tr, A.trn, 16, 4, 8, 2, false, hq), true, hq ? 460 : 380); if (hq) ups.push(nearTrees(env, L_.filter(l => l[8] < 48), root)); }
+    group(L_, 80, plantMaterial(env, A.tr, A.trn, 16, 4, 8, 2, false, hq), true, hq ? 460 : 380).forEach((m, _, l) => { m.renderOrder = .5; /* after all that is near, before the ground */ if (!_) ups.push(tidy(l)); }); if (hq) ups.push(nearTrees(env, L_.filter(l => l[8] < 48), root)); }
   const skip = (x, z) => cz.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 0);
   { // taller clumps standing in the short grass
     const l = []; for (let i = 0; i < st.N; i++) for (let k = 0; k < (hq ? 24 : 15); k++) { const sd = r() < .5 ? -1 : 1, q = r(), o = sd * (W + .75 + q ** 1.35 * 12), a = st.T[i], j = r() * 2, x = st.X[i] + Math.cos(a) * o - Math.sin(a) * j, z = st.Z[i] - Math.sin(a) * o - Math.cos(a) * j, L = st.locate(x, z, i); if (L.d < W + .7) continue; const u = st.fbm(x * .09, z * .09, 2), v = st.fbm(x * .035 + 30, z * .035, 2), near = L.d - W; if (r() > (near < 4.5 ? .55 + u * 1.6 : .34 + u * 1.5)) continue;

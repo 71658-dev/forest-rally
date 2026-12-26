@@ -29,6 +29,13 @@ swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma
   if(receiveShadow) directLight.color*=sunSeen();
   #endif
   RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);`);
+// The surroundings mirrored in a rough surface look the same as their light from all around, which has just been read: no second reading for them.
+swap('lights_fragment_maps', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', `
+  #if defined( RE_IndirectDiffuse ) && defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV )
+  if(material.roughness>.8) radiance+=iblIrradiance*RECIPROCAL_PI; else
+  #endif
+  radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness);`);
+swap('cube_uv_reflection_fragment', 'texture2D( envMap, uv ).rgb', 'textureLod( envMap, uv, 0. ).rgb'); // has one level only; read like this, the choice above stays a real one on Windows
 // Headlights: a bright band low over the road that fades out sideways and upwards, instead of a round spot.
 swap('lights_pars_begin', /float angleCos = dot\( light\.direction, spotLight\.direction \);\s*float spotAttenuation = getSpotAttenuation\([^;]*;/, `
   vec3 bAx=-spotLight.direction,bSd=normalize(cross(bAx,viewMatrix[1].xyz)),bUp=cross(bSd,bAx); float bF=dot(-light.direction,bAx),bX=dot(-light.direction,bSd)/max(bF,.05),bY=dot(-light.direction,bUp)/max(bF,.05); bX*=bX; float bD=bY*bY; bY=bD*(bY>0.?1.:.3);

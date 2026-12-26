@@ -139,7 +139,7 @@ export function buildWorld(st, look, scene, hq) {
   const cut = look.far || Infinity;
   root.updateMatrixWorld(true); root.updateMatrixWorld = () => { }; // nothing in here changes its place, so the hundreds of matrices are worked out once
   return { root, near,
-    update(t, c, cam) { TIME.value = t; for (const [m, d] of lods) { const s = m.boundingSphere || m.geometry.boundingSphere; m.visible = s.center.distanceTo(cam) - s.radius < Math.min(d, cut); } for (const f of up) f(t, c, cam); veg(c, cam); },
+    update(t, c, cam) { TIME.value = t; for (const [m, d] of lods) { const s = m.boundingSphere || m.geometry.boundingSphere; m.near = s.center.distanceTo(cam) - s.radius; m.visible = m.near < Math.min(d, cut); } for (const f of up) f(t, c, cam); veg(c, cam); },
     dispose() { scene.remove(root); root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); gm.dispose(); } };
 }
 
