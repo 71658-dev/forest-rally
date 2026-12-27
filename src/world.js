@@ -58,19 +58,25 @@ function groundMaterial(hq, wet) { const N = hq ? 1024 : 512;
       float lay(float w,float i,vec2 uv,vec2 dx,vec2 dy,inout vec3 n,inout float t){ w*=smoothstep(.05,.15,w); if(w<=.02) return 0.; vec3 q=${hq ? 'textureGrad(tN,vec3(uv,i),dx,dy)' : 'textureLod(tN,vec3(uv,i),mipAt(dx,dy,1.))'}.rgb; float h=w*(.12+q.b*q.b*1.6); h=h*h; n+=vec3(q.rg*2.-1.,q.b)*h; t+=h; return h; }
       void tone(float h,float i,vec2 uv,vec2 dx,vec2 dy,float t,inout vec3 c,inout float a){ h*=smoothstep(.015,.04,h/t); if(h>0.){ vec3 k=h<.25*t?textureLod(tA,vec3(uv,i),mipAt(dx,dy,2.)).rgb:textureGrad(tA,vec3(uv,i),dx,dy).rgb; c+=k*h; a+=h; } }${wet ? WET.pars(hq) : ''}`)
      .replace('#include <map_fragment>', `
-      vec2 P=vW, dx=dFdx(P), dy=dFdy(P); float ao=abs(vG.y), g=vG.x;
+      // The road is flat in the model, and so for the wheels. Its shape is drawn: two worn hollows, a low bank of loose stones beside each, and a surface
+      // that falls away to both sides. sl: slope across the road, gx: place across and along it. In a hollow the eye meets the ground a little further on.
+      vec2 P=vW, dx=dFdx(P), dy=dFdy(P), gx=vec2(vG.y,vR.x); float ao=abs(gx.x), g=vG.x, cs=dot(vR.yz,vR.yz), sl=0., bank=0., deep=0.;
+      if(cs>.5&&ao<6.){ deep=.55+.45*sin(vR.x*.11+1.3*sin(vR.x*.037))*sin(vR.x*.053+sign(gx.x)); vec3 e=vViewPosition*mat3(viewMatrix); vec2 o=e.xz/max(e.y,.5*length(e.xz));
+        vec2 q=vec2((ao-.86)/.34,(ao-1.50)/.24); o*=.09*deep*exp(-q.x*q.x)-.03*exp(-q.y*q.y); P-=o; gx-=vec2(o.x*vR.y-o.y*vR.z,o.x*vR.z+o.y*vR.y); ao=abs(gx.x);
+        q=vec2((ao-.86)/.34,(ao-1.50)/.24); bank=exp(-q.y*q.y); sl=.13*deep*exp(-q.x*q.x)*5.88*q.x-.055*bank*8.33*q.y-.018*min(ao,3.2)*smoothstep(.2,1.4,ao); }
       float px=log2(max(1e-5,min(length(dx),length(dy)))*${N}.)+1.; vec3 b1=textureLod(tA,vec3(P*.013,2.),px-6.27).rgb, b2=textureLod(tA,vec3(P*.0041+.3,1.),px-7.93).rgb; float lo=b1.g*1.9+b2.r*.8;       // broad patches
-      float rut=exp(-pow((ao-.86)/.36,2.)), mid=exp(-pow(vG.y/.40,2.)), rim=smoothstep(1.7,3.5,ao)*step(ao,30.);
+      float rut=exp(-pow((ao-.86)/.36,2.)), mid=exp(-pow(gx.x/.40,2.)), rim=smoothstep(1.7,3.5,ao)*step(ao,30.);
       float n3=textureLod(tA,vec3(P*.047+.17,3.),px-4.41).r, n4=textureLod(tN,vec3(P*.021+.6,0.),px-5.57).b;                                       // finer patches
       float road=1.-smoothstep(.16,.66,g+((lo-1.05)*.40+(n3-.3)*1.5+(n4-.5)*.5)*smoothstep(0.,.12,g)*(1.-smoothstep(.75,1.,g))); // moss and grass grow into the edge of the gravel in tongues, not along a line
       float st=road*clamp(.12+mid*.42+rim*(.08+1.5*smoothstep(.30,.46,n3))-rut*.42+(lo-1.)*.55,0.,1.), gv=road*(1.-st*.85), rest=1.-road, lv=rest*smoothstep(.66,1.02,lo+.16*(1.-smoothstep(4.,9.,ao))), ms=rest-lv, fl=ms*smoothstep(3.7,7.5,ao+(n3-.3)*4.)*smoothstep(.30,.52,n4+.30*smoothstep(6.,14.,ao)); ms-=fl;
       vec3 c=vec3(0.),n=vec3(0.); float t=1e-5; mat2 r1=mat2(.8,.6,-.6,.8);
-      float mixA=${hq ? 'smoothstep(.36,.64,n4)' : '1.'}; float rt=road*(1.-smoothstep(1.75,2.08,ao))*step(.5,dot(vR.yz,vR.yz))*.85; gv*=1.-rt; st*=1.-rt*.8; vec2 u=vec2(.494+vG.y/4.16,vR.x/4.16), ux=dFdx(u), uy=dFdy(u); float h0=0.; if(rt>.004){ vec3 q=textureGrad(tN,vec3(u,4.),ux,uy).rgb; h0=rt*(.12+q.b*q.b*1.6); h0*=h0; vec2 m=q.rg*2.-1.; m=vec2(vR.y*m.x-vR.z*m.y,-vR.z*m.x-vR.y*m.y); n+=vec3(m,q.b)*h0; t+=h0; }
+      float mixA=${hq ? 'smoothstep(.36,.64,n4)' : '1.'}; float rt=road*(1.-smoothstep(1.75,2.08,ao))*step(.5,dot(vR.yz,vR.yz))*.85; gv*=1.-rt; st*=1.-rt*.8; vec2 u=vec2(.494+gx.x/4.16,gx.y/4.16), ux=vec2(dFdx(vG.y),dFdx(vR.x))/4.16, uy=vec2(dFdy(vG.y),dFdy(vR.x))/4.16; float h0=0.; if(rt>.004){ vec3 q=textureGrad(tN,vec3(u,4.),ux,uy).rgb; h0=rt*(.12+q.b*q.b*1.6); h0*=h0; vec2 m=q.rg*2.-1.; m=vec2(vR.y*m.x-vR.z*m.y,-vR.z*m.x-vR.y*m.y); n+=vec3(m,q.b)*h0; t+=h0; }
       float fall=road*smoothstep(1.2,3.6,ao)*step(ao,30.)*smoothstep(.20,.44,n3)*.55;                    // leaves blown on to the verge of the road
       float bl=.56*(1.+7.*smoothstep(14.,55.,length(vViewPosition)));
       float h1=lay(gv*mixA,0.,P*.62,dx*.62,dy*.62,n,t), ${hq ? 'h2=lay(gv*(1.-mixA),0.,(r1*P).yx*.43+.37,(r1*dx).yx*.43,(r1*dy).yx*.43,n,t), ' : ''}h3=lay(fall,3.,P*.55+.2,dx*.55,dy*.55,n,t), h4=lay(st,1.,r1*P*.36,r1*dx*.36,r1*dy*.36,n,t), h5=lay(ms,2.,P*.56,dx*bl,dy*bl,n,t), h6=lay(lv,3.,r1*P*.50,r1*dx*.50,r1*dy*.50,n,t), h7=lay(fl,5.,r1*P*.47+.13,r1*dx*.47,r1*dy*.47,n,t); float fs=h7/t, a=1e-9;
       tone(h0,4.,u,ux,uy,t,c,a); tone(h1,0.,P*.62,dx*.62,dy*.62,t,c,a); ${hq ? 'tone(h2,0.,(r1*P).yx*.43+.37,(r1*dx).yx*.43,(r1*dy).yx*.43,t,c,a);' : ''} tone(h3,3.,P*.55+.2,dx*.55,dy*.55,t,c,a); tone(h4,1.,r1*P*.36,r1*dx*.36,r1*dy*.36,t,c,a); tone(h5,2.,P*.56,dx*bl,dy*bl,t,c,a); tone(h6,3.,r1*P*.50,r1*dx*.50,r1*dy*.50,t,c,a); tone(h7,5.,r1*P*.47+.13,r1*dx*.47,r1*dy*.47,t,c,a);
       c/=a; n/=t; gN=vec3(n.xy*(1.5-.7*rut*road),0.); gH=n.z;
+      if(cs>.5&&road>.01){ gN.xy-=road*sl*sign(gx.x)*vec2(vR.y,-vR.z); c*=1.+road*(.30*bank*smoothstep(.2,.6,gH+.15)-.42*rut*deep); }
       c*=mix(.40,1.18,smoothstep(.02,.66,gH)); c*=mix(1.,.72,rut*road); c*=.66+.36*lo;                                       // hollows, wheel tracks, patches
       gW=road*smoothstep(.93,1.10,lo)*(.30+.70*rut)*smoothstep(.70,.34,gH+(1.-rut)*.10); gN.xy*=1.-.8*gW; c*=1.-.46*gW-.16*road*smoothstep(.9,1.15,lo);          // damp hollows
       ${wet ? WET.pools : ''}
