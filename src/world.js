@@ -63,7 +63,7 @@ function groundMaterial(hq, wet) { const N = hq ? 1024 : 512;
       float rut=exp(-pow((ao-.86)/.36,2.)), mid=exp(-pow(vG.y/.40,2.)), rim=smoothstep(1.7,3.5,ao)*step(ao,30.);
       float n3=textureLod(tA,vec3(P*.047+.17,3.),px-4.41).r, n4=textureLod(tN,vec3(P*.021+.6,0.),px-5.57).b;                                       // finer patches
       float road=1.-smoothstep(.16,.66,g+((lo-1.05)*.40+(n3-.3)*1.5+(n4-.5)*.5)*smoothstep(0.,.12,g)*(1.-smoothstep(.75,1.,g))); // moss and grass grow into the edge of the gravel in tongues, not along a line
-      float st=road*clamp(.34+mid*.34+rim*.95-rut*.42+(lo-1.)*.7,0.,1.), gv=road*(1.-st*.85), rest=1.-road, lv=rest*smoothstep(.66,1.02,lo+.16*(1.-smoothstep(4.,9.,ao))), ms=rest-lv, fl=ms*smoothstep(3.7,7.5,ao+(n3-.3)*4.)*smoothstep(.30,.52,n4+.30*smoothstep(6.,14.,ao)); ms-=fl;
+      float st=road*clamp(.12+mid*.42+rim*(.08+1.5*smoothstep(.30,.46,n3))-rut*.42+(lo-1.)*.55,0.,1.), gv=road*(1.-st*.85), rest=1.-road, lv=rest*smoothstep(.66,1.02,lo+.16*(1.-smoothstep(4.,9.,ao))), ms=rest-lv, fl=ms*smoothstep(3.7,7.5,ao+(n3-.3)*4.)*smoothstep(.30,.52,n4+.30*smoothstep(6.,14.,ao)); ms-=fl;
       vec3 c=vec3(0.),n=vec3(0.); float t=1e-5; mat2 r1=mat2(.8,.6,-.6,.8);
       float mixA=${hq ? 'smoothstep(.36,.64,n4)' : '1.'}; float rt=road*(1.-smoothstep(1.75,2.08,ao))*step(.5,dot(vR.yz,vR.yz))*.85; gv*=1.-rt; st*=1.-rt*.8; vec2 u=vec2(.494+vG.y/4.16,vR.x/4.16), ux=dFdx(u), uy=dFdy(u); float h0=0.; if(rt>.004){ vec3 q=textureGrad(tN,vec3(u,4.),ux,uy).rgb; h0=rt*(.12+q.b*q.b*1.6); h0*=h0; vec2 m=q.rg*2.-1.; m=vec2(vR.y*m.x-vR.z*m.y,-vR.z*m.x-vR.y*m.y); n+=vec3(m,q.b)*h0; t+=h0; }
       float fall=road*smoothstep(1.2,3.6,ao)*step(ao,30.)*smoothstep(.20,.44,n3)*.55;                    // leaves blown on to the verge of the road
@@ -78,7 +78,12 @@ function groundMaterial(hq, wet) { const N = hq ? 1024 : 512;
       // From some metres away the pictures of the ground blur into one tone. Tufts and hollows half a metre to two metres wide take over there.
       float fd=rest*smoothstep(4.,14.,length(vViewPosition)); if(fd>0.){ float tu=textureLod(tN,vec3(r1*P*.17+.4,2.),max(0.,px-2.56)).b, tw=textureLod(tN,vec3(P*.049+.7,5.),max(0.,px-4.35)).b, k=(tu-.53)*2.+(tw-.5)*1.3; c*=mix(vec3(1.),clamp(vec3(1.+k*1.05,1.+k,1.+k*.8),.45,1.6),fd); } diffuseColor.rgb=c;`)
      .replace('#include <normal_fragment_maps>', `vec3 gT=(viewMatrix*vec4(1.,0.,0.,0.)).xyz, gB=(viewMatrix*vec4(0.,0.,1.,0.)).xyz; float nz=sqrt(max(.08,1.-dot(gN.xy,gN.xy))); normal=normalize(gT*gN.x+gB*gN.y+normal*nz);${wet ? WET.ripples(hq) : ''}`)
-     .replace('#include <roughnessmap_fragment>', wet ? WET.rough : 'float roughnessFactor=mix(mix(.98,.82,rut*road),.16,gW);'); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', (wet ? WET.reflect : '#include <lights_fragment_maps>') + '\nif(uTailI>0.){ vec2 q=vW-uTail.xy, e=vec2(dot(q,uTail.zw),dot(q,vec2(uTail.w,-uTail.z))); if(e.x>-.4&&dot(e,e)<64.){ vec2 k=e.xx*e.xx+vec2(e.y-.62,e.y+.62)*vec2(e.y-.62,e.y+.62)+.62; vec2 l=1./(k*sqrt(k)); reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.,.045,.02)*(l.x+l.y)*uTailI*smoothstep(-.4,.8,e.x)*(1.-dot(e,e)/64.); } }'); };
+     .replace('#include <roughnessmap_fragment>', wet ? WET.rough : 'float roughnessFactor=mix(mix(.98,.82,rut*road),.16,gW);'); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', (wet ? WET.reflect : '#include <lights_fragment_maps>') + `
+      #if NUM_SPOT_LIGHTS > 0
+      { // Loose stones have sides that face the car, which a flat road does not: they throw the low light of the lamps back where the plain rule leaves the road black.
+        IncidentLight lamp; getSpotLightInfo(spotLights[0],geometryPosition,lamp); vec3 lv=spotLights[0].position-geometryPosition; float l2=dot(lv,lv); reflectedLight.directDiffuse+=l2/(l2+320.)*lamp.color*BRDF_Lambert(material.diffuseColor)*(.055+.05*gH)*smoothstep(-.14,.04,dot(normal,lamp.direction)); }
+      #endif
+      ` + 'if(uTailI>0.){ vec2 q=vW-uTail.xy, e=vec2(dot(q,uTail.zw),dot(q,vec2(uTail.w,-uTail.z))); if(e.x>-.4&&dot(e,e)<64.){ vec2 k=e.xx*e.xx+vec2(e.y-.62,e.y+.62)*vec2(e.y-.62,e.y+.62)+.62; vec2 l=1./(k*sqrt(k)); reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.,.045,.02)*(l.x+l.y)*uTailI*smoothstep(-.4,.8,e.x)*(1.-dot(e,e)/64.); } }'); };
   m.customProgramCacheKey = () => 'ground' + hq + wet; // the text of the function above is the same for all of them
   return m;
 }
