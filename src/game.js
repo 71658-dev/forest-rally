@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { STAGES, W, buildStage, rng } from './stage.js';
 import { newCar, place, step, speedPlan, robot } from './sim.js';
-import { LOOK, sky, buildWorld, loadAssets, pictures, stripMaterials, Dust, Tracks } from './world.js';
+import { LOOK, sky, buildWorld, loadAssets, pictures, stripMaterials, Dust, Tracks, TAIL, TAILS } from './world.js';
 import { ridges } from './scenery.js';
 import { haze, Glow, treeStrip, mirror, inPaint } from './air.js';
 import { TREE } from './plants.js';
@@ -12,7 +12,7 @@ import { Shadows } from './light.js';
 import { Pace } from './pace.js';
 import { setup, squeeze, sweep } from './squeeze.js';
 import { picture } from './pictures.js';
-import { Film } from './film.js';
+import { Film, FINE } from './film.js';
 import { Sound } from './sound.js';
 import { Pads } from './touch.js'; import { Screen } from './screen.js';
 import { PadMenu, firstPad, Rumble } from './gamepad.js';
@@ -50,7 +50,7 @@ const std = o => new T.MeshStandardMaterial({ vertexColors: true, ...o }), phys 
 const byVertex = m => { const f = m.onBeforeCompile; m.side = T.DoubleSide; m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 _rm;varying vec2 vRM;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRM=_rm;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRM;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vRM.x;\n#include <roughnessmap_fragment>').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vRM.y;'); s.fragmentShader = s.fragmentShader.replace('float roughnessFactor=vRM.x;\n#include <roughnessmap_fragment>', 'float roughnessFactor=vRM.x;'); f && f(s); }; return m; };
 const paint = muddy(phys({ vertexColors: false, side: T.DoubleSide, roughness: 1, metalness: 0, clearcoat: .8, clearcoatRoughness: .08 })); { const f = paint.onBeforeCompile; paint.onBeforeCompile = s => { f(s); inPaint(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat*=1.-smoothstep(.42,.75,roughnessFactor);material.clearcoatF0=vec3(.13);\n#endif'); }; } // no varnish shine on mud
 const MAT = { paint, vinyl: muddy(byVertex(std({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -40 }))), wtext: byVertex(std({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })), proj: std({ roughness: .12, metalness: .75, emissive: 0xfff0cf, emissiveIntensity: .1 }), dark: muddy(byVertex(std({}))), cabin: byVertex(std({})), helm: byVertex(std({})), hub: byVertex(std({})), glass: new T.MeshStandardMaterial({ color: 0x10181c, defines: { STANDARD: '', MIRROR_BASE: '' }, roughness: .04, metalness: .1, transparent: true, opacity: .36, depthWrite: false }), lens: new T.MeshStandardMaterial({ color: 0x9a0a08, emissive: 0xff1a0c, emissiveIntensity: .04, roughness: .08, transparent: true, opacity: .5, depthWrite: false }), lamp: std({ roughness: .2, emissive: 0xfff0cf, emissiveIntensity: 1.6 }), tail: std({ roughness: .3, emissive: 0xff2010, emissiveIntensity: .5 }), tyre: byVertex(std({})), rim: byVertex(std({})) };
-const cock = new Cockpit(shade, byVertex(std({}))); car.body.add(cock.root);
+const cock = new Cockpit(shade, () => byVertex(std({}))); car.body.add(cock.root);
 const skin = {}; function dress(hq) { // the painted shell has pictures: colours with baked mud, and how glossy each spot is
   const pic = (u, srgb) => skin[u] ||= picture(u).then(i => { const t = new T.Texture(i); t.flipY = false; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; if (u === 'mud.webp') t.wrapS = T.MirroredRepeatWrapping; t.needsUpdate = true; return squeeze(t); });
   return Promise.all([pic(hq ? 'carpaint.webp' : 'carpaint_s.webp', true), pic('carpaint_r.webp'), pic('mud.webp')]).then(([a, b, m]) => { splash.value = cock.mud.value = m; MAT.paint.map = a; MAT.paint.roughnessMap = b; MAT.paint.needsUpdate = true; });
@@ -76,9 +76,9 @@ async function loadCar() { carPart(0);
   car.root.updateMatrixWorld(true); shade.carShape([[by.paint, [by.paint, by.dark]], ...car.wheels.map(w => [w.sp.children[0], w.sp.children])]);
   { // exhaust flame, seen for a moment on gear changes and when the driver lifts off: three balls of fire behind each other that face the viewer, each time turned another way
     const ld = new T.TextureLoader(), u = 'flame.webp', ft = ld.load(u); ft.colorSpace = T.SRGBColorSpace; const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('aB', new T.InstancedBufferAttribute(new Float32Array([.04, .10, 0, .13, .13, 1, .24, .15, 2]), 3)); g.instanceCount = 3;
-    const un = { t: { value: ft }, uA: { value: 0 }, uR: { value: 0 } }, m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: un, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    const un = { uF: FINE, t: { value: ft }, uA: { value: 0 }, uR: { value: 0 } }, m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: un, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
       vertexShader: 'attribute vec3 aB;uniform float uA,uR;varying vec2 v,w;varying float k;void main(){float a=uR*(1.+aB.z)*2.3+aB.z*2.1,s=aB.y*(1.6-.5*uA);w=position.xy*2.;v=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy;k=aB.z;vec4 p=modelViewMatrix*vec4(0.,0.,aB.x*(1.4-.4*uA),1.);p.xy+=position.xy*s*1.5;gl_Position=projectionMatrix*p;}',
-      fragmentShader: 'uniform sampler2D t;uniform float uA;varying vec2 v,w;varying float k;void main(){float r=length(w);vec3 c=texture2D(t,vec2(.56+.09*k,.5)+v*vec2(.26,.62)).rgb;c*=c*2.2;float f=smoothstep(1.,.25,r+.55*(1.-c.r));c=c*f+vec3(1.,.62,.26)*exp(-r*r*11.)*(.9-.38*k);gl_FragColor=vec4(c*uA*1.5,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+      fragmentShader: 'uniform sampler2D t;uniform float uA,uF;varying vec2 v,w;varying float k;void main(){float r=length(w);vec3 c=texture2D(t,vec2(.56+.09*k,.5)+v*vec2(.26,.62)).rgb;c*=c*2.2;float f=smoothstep(1.,.25,r+.55*(1.-c.r));c=c*f+vec3(1.,.62,.26)*exp(-r*r*11.)*(.9-.38*k);gl_FragColor=vec4(c*uA*1.5,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\ngl_FragColor.rgb*=1.-.68*uF;}' }));
     m.position.set(0, .384, 1.98); m.frustumCulled = false; m.renderOrder = 6; m.visible = false; car.body.add(m); car.fm = { set opacity(a) { m.visible = a > .01; un.uA.value = a; }, turn: a => un.uR.value = a }; }
   { // soft shade on the ground under the car, there also where the sun does not reach
     const e = document.createElement('canvas'), g = e.getContext('2d'), w = 64, h = 128, d = g.createImageData(w, h); e.width = w; e.height = h; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const q = (a, k) => Math.min(1, Math.max(0, (1 - Math.abs(a)) / k)), u = q((x + .5) / 32 - 1, .42), v = q((y + .5) / 64 - 1, .24); d.data[(y * w + x) * 4 + 3] = 215 * u * u * (3 - 2 * u) * v * v * (3 - 2 * v); } g.putImageData(d, 0, 0);
@@ -98,8 +98,8 @@ async function prepare() { // builds the chosen stage and light
   setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); let next = st; await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar(), opt.q === '1' || loadLow(), wait(0).then(() => { if (st?.id !== opt.stage) next = buildStage(opt.stage); }) /* the way itself needs no pictures */]); carDetail(opt.q === '1'); if (opt.q === '1') loadLow().catch(() => { }); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; st = next; plan = speedPlan(st, 7.2 * (look.grip || 1)); if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
   dry_.value = look.rain ? 0 : 1; skyO = sky(look, scene); if (look.hills !== false) skyO.add(ridges(st, look, pictures().hills)); haze(look); strip?.dispose(); strip = treeStrip(R, stripMaterials(), look, TREE, rng(7)); mirror.uStrip.value = strip.texture; mirror.uLit.value.setScalar(1); if (opt.q !== '1') { glow.free(); film.free(); } scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
   { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : look.rain ? 0x24231f : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); envT?.dispose(); envT = e; scene.environment = e.texture; scene.environmentIntensity = look.env; p.dispose(); }
-  const night = opt.time === 'night', lamps = opt.time !== 'dusk'; cock.thin = opt.q === '1' && film.ok ? night ? .22 : .55 : 1; /* light laid over full-range light counts for more */ beam.intensity = night ? 1500 : 0; beam.visible = night; MAT.lamp.emissiveIntensity = lamps ? 5 : 1.8; MAT.proj.emissiveIntensity = lamps ? 6 : .1;
-  world = buildWorld(st, look, scene, opt.q === '1'); shade.stage(world.root, st, look.dir, opt.time === 'night' ? .022 : 0); dust ||= new Dust(scene, touch ? 260 : 520); tracks ||= new Tracks(scene); dust.m.uniforms.c.value.setRGB(...look.dust); dust.clear(); tracks.clear(); size();
+  const night = opt.time === 'night', lamps = opt.time !== 'dusk'; FINE.value = opt.q === '1' && film.ok ? 1 : 0; if (car.shade) car.shade.material.opacity = FINE.value ? .72 : 1; /* fine quality has contact shade of its own */ beam.intensity = night ? 1500 : 0; beam.visible = night; MAT.lamp.emissiveIntensity = lamps ? 5 : 1.8; MAT.proj.emissiveIntensity = lamps ? 6 : .1;
+  world = buildWorld(st, look, scene, opt.q === '1'); shade.stage(world.root, st, look.dir, opt.time === 'night' ? .022 : 0); dust ||= new Dust(scene, touch ? 260 : 520); tracks ||= new Tracks(scene); dust.m.uniforms.c.value.setRGB(...look.dust); dust.m.uniforms.uW.value = look.rain ? .95 : .66; /* thin mist before a grey day needs no more weight */ dust.clear(); tracks.clear(); size();
   await shaders();
   tell('打開車燈，準備出發', .95); await wait(60); built = key; G.st = st; G.c = fresh(); G.c.x0 = 0; loadBest(); go.disabled = false; go.textContent = '出發'; menuCam = 0;
 }
@@ -107,7 +107,7 @@ async function prepare() { // builds the chosen stage and light
 async function shaders() {
   if (!R.extensions.has('KHR_parallel_shader_compile')) return;
   const fine = opt.q === '1' && film.ok, to = R.getRenderTarget(); if (fine) { film.fit(); R.setRenderTarget(film.full); } // the kind of picture drawn to is part of a shader
-  const all = [R.compileAsync(scene, cam)]; if (fine) all.push(...film.compile(), ...glow.compile(film.full)); R.setRenderTarget(to); await Promise.race([Promise.all(all), wait(20000)]);
+  const all = [fine ? film.squeezed(() => R.compileAsync(scene, cam)) : R.compileAsync(scene, cam)]; if (fine) { R.setRenderTarget(film.a); all.push(...film.compile(), ...glow.compile(film.a)); } R.setRenderTarget(to); await Promise.race([Promise.all(all), wait(20000)]);
 }
 const fresh = () => Object.assign(newCar(st), { grip: look.grip || 1 }), bkey = (id = opt.stage) => `best.${id}${dry() ? '' : '.rain'}`; // rain has its own records
  function loadBest() { G.best = store.get(bkey(), null); }
@@ -174,7 +174,7 @@ function camera(dt) {
 function pose() { // place the model on the ground the simulation gives
   const c = G.v; car.root.position.set(c.x, c.y - .024, c.z); car.root.rotation.set(c.gp, c.yaw, c.gr, 'YXZ'); car.body.position.y = c.sus; car.body.rotation.set(-c.pitch, 0, -c.roll * -1); const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), up = Math.cos(c.gp);
   for (let i = 0; i < 4; i++) { const w = car.wheels[i], X = c.x + cs * w.x + sn * w.z, Z = c.z - sn * w.x + cs * w.z, plane = c.y - Math.tan(c.gp) * w.z + Math.tan(c.gr) * w.x; w.piv.position.y = .349 + clamp(c['b' + i] - plane, -.12, .12) * up; w.piv.rotation.y = i < 2 ? c.steer : 0; w.sp.rotation.x = -c['s' + i]; w.wx = X; w.wz = Z; w.wy = c.air > 0 ? plane : st.ground(X, Z, c.hint); } // every wheel has its own height and speed
-  car.shade.visible = c.air <= 0; if (car.helm) { car.helm.rotation.set(0, 0, 0); car.helm.rotateOnAxis(HA, c.steer * 4.2); } MAT.tail.emissiveIntensity = G.brk ? 5 : opt.time !== 'dusk' ? 2.4 : 1; MAT.lens.emissiveIntensity = G.brk ? .9 : opt.time !== 'dusk' ? .3 : .04;
+  car.shade.visible = c.air <= 0; if (car.helm) { car.helm.rotation.set(0, 0, 0); car.helm.rotateOnAxis(HA, c.steer * 4.2); } MAT.tail.emissiveIntensity = G.brk ? 5 : opt.time !== 'dusk' ? 2.4 : 1; MAT.lens.emissiveIntensity = G.brk ? .9 : opt.time !== 'dusk' ? .3 : .04; TAIL.value.set(c.x + sn * 2.1, c.z + cs * 2.1, sn, cs); TAILS.value = G.brk ? .24 : opt.time !== 'dusk' ? .075 : 0;
 }
 const scrape = (c, v) => c.air > 0 ? 0 : Math.max(Math.abs(c.slipR) * v, c.scrub - 2.5); // how fast the rear tyres rub over the ground, sideways or spinning
 const HA = new T.Vector3(0, .407, .914).normalize();

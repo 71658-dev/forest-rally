@@ -135,7 +135,7 @@ npm run build   # 重新產生離線版
 | `src/engine.mp3`、`src/engine.json` | 引擎聲循環，以及每段的位置與轉速 |
 | `src/air.js` | 薄霧、光暈、陽光光束與車漆倒影 |
 | `src/film.js` | 色調，以及精細畫質的接觸陰影、動態模糊、夜間光束與顆粒 |
-| `src/cockpit.js` | 車內視角：烘焙內裝、方向盤與即時儀表 |
+| `src/cockpit.js` | 車內視角：烘焙內裝、方向盤、駕駛的手臂與即時儀表 |
 | `src/touch.js` | 手機平板的觸控操作與設定 |
 | `src/screen.js` | 全螢幕與手機轉橫向 |
 | `src/app.webmanifest` | 安裝到主畫面時的名稱、圖示與全螢幕設定 |
@@ -153,7 +153,7 @@ npm run build   # 重新產生離線版
 
 - 地面、植物與岩石：[Poly Haven](https://polyhaven.com)，CC0
 - 天空、遠山、林地地面、泥濺、路面胎痕、沙塵、排氣管火焰與彎道牌（`sky_*`、`hills`、`floor*`、`mud`、`ruts*`、`dust`、`flame`、`board`），以及 `cards*` 下方兩排的越橘、石楠、蕨與草：以 Gemini 生成
-- 賽車（`car.json`、`carpaint*`、`cockpit*`）：由 Claude 操作 Blender 製作，車上的品牌與人名皆為虛構
+- 賽車（`car.json`、`carpaint*`、`cockpit*`、`hands.json`）：由 Claude 操作 Blender 製作，車上的品牌與人名皆為虛構
 - 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT
 - 引擎聲（`engine.mp3`）：TheLittleCrow 錄製的 [Mini Cooper S 2019](https://freesound.org/people/TheLittleCrow/packs/37350/)，CC0，取自 Freesound，再剪成不同轉速的循環
 - 3D 程式庫：[three.js](https://threejs.org)，MIT
