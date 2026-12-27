@@ -10,7 +10,7 @@ export const TREE = [[19.13, 7.19], [14.18, 6.56], [14.64, 7.24], [8.87, 6.01], 
 export const CARD = [[.79, 1.65], [.72, 1.65], [.34, 1.2], [.87, .96], [.61, 1.06], [.92, 1.62], [.40, .70], [.46, .60], [.72, .92], [.95, .80]]; // dry, mixed, low, shrub, nettle, tall, bilberry, heather, bracken, seeding grass
 // The same scans in other autumn dress, as [colour of the leaves, height, width, part of the trunk below the ground]: so the wood has more kinds of trees than pictures.
 // 0 as scanned, 1 yellow birch, 2 low red rowan, 3 broadleaf still half green, 4 golden larch, 5 fir that has dried up
-const SORT = [null, [[1.02, 1.16, .50], 1.30, .92, .04], [[.66, .40, .50], .92, 1.02, .27], [[.60, 1.02, .52], 1.08, 1.10, .10], [[2.05, 1.12, .42], 1, 1, 0], [[1.12, .52, .46], .96, .84, 0]];
+const SORT = [null, [[1.02, 1.16, .50], 1.30, .92, .04], [[.60, .41, .50], .92, 1.02, .27], [[.60, 1.02, .52], 1.08, 1.10, .10], [[2.05, 1.12, .42], 1, 1, 0], [[.86, .56, .54], .96, .84, 0]];
 const cam = { value: new T.Vector3() }, R_NEAR = 30;
 let X = null; const got = {};
 
