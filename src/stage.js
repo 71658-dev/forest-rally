@@ -93,5 +93,7 @@ export function buildStage(id) {
     return a + b <= 1 ? HH[q] + (HH[q + 1] - HH[q]) * a + (HH[q + nx] - HH[q]) * b : HH[q + nx + 1] + (HH[q + nx] - HH[q + nx + 1]) * (1 - a) + (HH[q + 1] - HH[q + nx + 1]) * (1 - b); };
   const EDGE = W + 5.5;
   const ground = (px, pz, hint = -1) => { const L = locate(px, pz, hint); if (L.d > EDGE) return gridY(px, pz); if (L.d < W + 3.5) return surface(px, pz, L); const f = ss(W + 3.5, EDGE, L.d); return surface(px, pz, L) * (1 - f) + gridY(px, pz) * f; };
-  return { id, def, N, X, Y, Z, T, K: k, len, start, finish, notes, crest, locate, ground, surface, gridY, bank, fbm, EDGE, grid: { x0, z0, nx, nz, D, H: HH, dist: DD } };
+  // half width of the gravel to look at: the road does not stop at a line, it runs out into the forest floor over the last metres at both ends
+  const wide = s => W * Math.sqrt(Math.max(0, Math.min(1, Math.min(s - 3, len - 5 - s) / 20)));
+  return { id, def, N, wide, X, Y, Z, T, K: k, len, start, finish, notes, crest, locate, ground, surface, gridY, bank, fbm, EDGE, grid: { x0, z0, nx, nz, D, H: HH, dist: DD } };
 }

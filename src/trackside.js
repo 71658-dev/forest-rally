@@ -40,12 +40,16 @@ export function stakesAndTape(root, posts, tape, up, r) {
   root.add(new T.Mesh(g, m)); up.push(t => { time.value = t; });
 }
 
+// Upright things a few metres off stand square in the headlights and would burn out to plain white: the brighter the lamps make them, the less is added.
+export const TAME = s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nreflectedLight.directDiffuse-=lampLight*(1.-1./(1.+max(0.,dot(lampLight,vec3(.3,.6,.1))-.15)*3.4));'); };
+const tame = m => { m.onBeforeCompile = TAME; return m; };
+
 export function trackside({ root, st, addHit, near, up, r, free }) {
   const side = (i, o) => [st.X[i] + Math.cos(st.T[i]) * o, st.Z[i] - Math.sin(st.T[i]) * o];
   for (const [s, txt, bg, bg2, fg] of [[st.start, 'START   NOODLE RALLY', '#e24a14', '#1a2440', '#fdf8ee'], [st.finish, 'FINISH   NOODLE RALLY', '#142a58', '#e24a14', '#fdf8ee']]) { const i = Math.round(s / 2), [o, w] = arch(txt, bg, bg2, fg); o.position.set(st.X[i], st.ground(st.X[i], st.Z[i], i), st.Z[i]); o.rotation.y = st.T[i]; root.add(o); for (const sd of [-1, 1]) { const [x, z] = side(i, sd * w); addHit(x, z, .5); } }
   { // corner boards: weathered metal faces on two stakes
     const box = new T.BoxGeometry(1.5, .75, .018), at = { 1: [], [-1]: [] }, legs = []; for (const n of st.notes) if (!n.jump && n.lvl <= 4) for (const f of n.lvl < 3 ? [.35, .6, .85] : [.5]) { const i = Math.min(st.N - 1, Math.round((n.s + n.len * f) / 2)), [x, z] = side(i, n.dir * (W + 2.6)), b = Math.max(0, i - 14), y = st.ground(x, z, i), yaw = Math.atan2(st.X[b] - x, st.Z[b] - z), tl = (r() - .5) * .09; at[n.dir].push(new T.Matrix4().compose(V.set(x, y + .92, z), Q.setFromEuler(E.set((r() - .5) * .10, yaw, tl, 'YXZ')), S.set(1, 1, 1))); for (const k of [-.40, .40]) legs.push([x + Math.cos(yaw) * k - Math.sin(yaw) * .035, y - .06, z - Math.sin(yaw) * k - Math.cos(yaw) * .035, yaw, tl]); }
-    const edge = wood(0xc9b083); for (const d of [1, -1]) if (at[d].length) { const bt = file('board.webp', true).clone(); bt.anisotropy = 8; if (d > 0) bt.repeat.x = -1; const fc = new T.MeshStandardMaterial({ map: bt, roughness: .55 }), m = new T.InstancedMesh(box, [edge, edge, edge, edge, fc, edge], at[d].length); at[d].forEach((q, i) => m.setMatrixAt(i, q)); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); root.add(m); }
+    const edge = wood(0xc9b083); for (const d of [1, -1]) if (at[d].length) { const bt = file('board.webp', true).clone(); bt.anisotropy = 8; if (d > 0) bt.repeat.x = -1; const fc = tame(new T.MeshStandardMaterial({ map: bt, roughness: .55 })), m = new T.InstancedMesh(box, [edge, edge, edge, edge, fc, edge], at[d].length); at[d].forEach((q, i) => m.setMatrixAt(i, q)); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); root.add(m); }
     const m = new T.InstancedMesh(stake(), wood(0xd8c3a0), legs.length); legs.forEach(([x, y, z, a, tl], i) => { M.compose(V.set(x, y, z), Q.setFromEuler(E.set(0, a, tl, 'YXZ')), S.set(1.2, 1.12, 1.2)); m.setMatrixAt(i, M); }); m.castShadow = true; m.computeBoundingSphere(); root.add(m);
   }
   { // felled timber, stacked beside the road

@@ -135,9 +135,10 @@ export function buildWorld(st, look, scene, hq) {
   }
   { // road ribbon with verges, cut in lengths so that hidden ones are skipped
     const E = st.EDGE, C = [-E - 2.6, -E, -W - 3.4, -W - 1.7, -W - .5, -W + .4, -1.9, -.86, 0, .86, 1.9, W - .4, W + .5, W + 1.7, W + 3.4, E, E + 2.6], n = C.length, L = 60;
-    for (let s0 = 0; s0 < st.N - 1; s0 += L) { const s1 = Math.min(st.N - 1, s0 + L), P = [], U = [], A = [], I = [], RR = [];
-      for (let i = s0; i <= s1; i++) for (let k = 0; k < n; k++) { const o = C[k], x = st.X[i] + Math.cos(st.T[i]) * o, z = st.Z[i] - Math.sin(st.T[i]) * o, ao = Math.abs(o), e = k == 0 || k == n - 1; const y = ao <= W + .5 ? st.surface(x, z, { i, a: Math.min(i, st.N - 2), t: i > st.N - 2 ? 1 : 0, off: o, d: ao }) : st.ground(x, z, i) - (e ? 1.1 : 0);
-        RR.push(i * 2 % 4096, Math.cos(st.T[i]), Math.sin(st.T[i])); P.push(x, y, z); U.push(x * .27, z * .27); A.push(ao < W - .2 ? 0 : ss(W - .5, W + 1.3, ao), o); if (i < s1 && k < n - 1) { const b = (i - s0) * n + k; I.push(b, b + 1, b + n, b + 1, b + n + 1, b + n); } }
+    const PAST = 6, at = i => { const e = Math.max(0, Math.min(st.N - 1, i)), b = (i - e) * 2; return [st.X[e] - Math.sin(st.T[e]) * b, st.Z[e] - Math.cos(st.T[e]) * b, st.T[e], e]; }; // PAST: rows beyond each end, forest floor over the place where the coarse ground lies lower
+    for (let s0 = -PAST; s0 < st.N - 1 + PAST; s0 += L) { const s1 = Math.min(st.N - 1 + PAST, s0 + L), P = [], U = [], A = [], I = [], RR = [];
+      for (let i = s0; i <= s1; i++) { const [cx, cz, ct, c] = at(i), wd = st.wide(i * 2); for (let k = 0; k < n; k++) { const o = C[k], x = cx + Math.cos(ct) * o, z = cz - Math.sin(ct) * o, ao = Math.abs(o), e = k == 0 || k == n - 1 || i === -PAST || i === st.N - 1 + PAST; const y = i === c && ao <= W + .5 ? st.surface(x, z, { i, a: Math.min(i, st.N - 2), t: i > st.N - 2 ? 1 : 0, off: o, d: ao }) : st.ground(x, z, c) - (e ? 1.1 : 0);
+        RR.push(i * 2 % 4096, Math.cos(ct), Math.sin(ct)); P.push(x, y, z); U.push(x * .27, z * .27); A.push(wd === W ? ao < W - .2 ? 0 : ss(W - .5, W + 1.3, ao) : wd ? ss(wd - 1.1, wd + 1.3, ao) : 1, o); if (i < s1 && k < n - 1) { const b = (i - s0) * n + k; I.push(b, b + 1, b + n, b + 1, b + n + 1, b + n); } } }
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setAttribute('aG', new T.Float32BufferAttribute(A, 2)); g.setAttribute('aR', new T.Float32BufferAttribute(RR, 3)); g.setIndex(I); g.computeVertexNormals(); g.computeBoundingSphere(); const m = new T.Mesh(g, gm); lods.push([m, Infinity]); m.receiveShadow = true; m.renderOrder = 1; root.add(m); }
   }
   // ---- forest ----
