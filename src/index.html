@@ -6,6 +6,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#10234a">
 <title>林道拉力賽</title>
 <meta name="claude:search" content="A playable 3D rally racing game in Traditional Chinese. The player drives a white, navy and orange number 27 hatchback against the clock on two gravel stages, a fast forest road and a mountain climb with hairpins, at dusk, at night, in morning fog or in rain. It has slides, jumps, dust, co-driver pace notes, a ghost of the best run and medals, and works with keyboard, touch or gamepad.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Noto+Sans+TC:wght@400;700;900&display=swap">
@@ -75,7 +79,7 @@ window.loadFailed = t => { const l = document.getElementById('load'); l.hidden =
 #msg.s{font-size:clamp(24px,5vw,40px)}
 #top{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;gap:6px;pointer-events:auto}
 #top button{background:#10234acc;padding:0 13px;font-size:15px}
-#top svg{width:18px;height:18px;flex:none}#bpau{display:flex;align-items:center;gap:7px}
+#top svg{width:18px;height:18px;flex:none}#bpau,.full{display:flex;align-items:center;justify-content:center;gap:7px}
 #touch{--h:min(calc(178px*var(--k)),48vh);--w:min(calc(92px*var(--k)),20vw);position:absolute;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;touch-action:none}
 #touch.swap,#touch.swap #tped{flex-direction:row-reverse}
 #touch [data-p]{position:relative;pointer-events:auto;touch-action:none;background:#10234aa8;box-shadow:inset 0 0 0 2px #f6f4ee59}
@@ -101,7 +105,8 @@ body:not(.touch) #thint{display:none}
 .touch #speed{bottom:auto;right:max(16px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 54px)}.touch #kmh{font-size:48px}.touch #rpm{width:90px}
 @media(orientation:landscape){.touch #speed{left:calc(max(18px,env(safe-area-inset-left)) + 24px);right:auto;top:max(14px,env(safe-area-inset-top));text-align:left}.touch #rpm{margin-left:0}#thint{top:calc(max(10px,env(safe-area-inset-top)) + 52px)}}
 @media(orientation:landscape) and (max-width:620px){.touch #time{font-size:29px}}
-@media(max-width:560px){.touch #notes{top:150px}#top button{padding:0 10px;font-size:14px}#clock{left:max(30px,env(safe-area-inset-left));transform:none;text-align:left}#split{margin-left:0}}
+@media(max-width:560px){.touch #notes{top:150px}#top button{padding:0 10px;font-size:14px}#top #bpau,#top .full{padding:0 13px}#bpau span{display:none}#clock{left:max(30px,env(safe-area-inset-left));transform:none;text-align:left}#split{margin-left:0}}
+@media(max-width:380px){#top{gap:4px}#top button{padding:0 7px}#top #bpau,#top .full{padding:0 12px}.touch #time{font-size:28px;padding:3px 8px 5px}}
 </style>
 <div id="hud" hidden>
   <div id="clock"><div id="time">0:00.00</div><div id="split" aria-live="polite"></div></div>
@@ -109,7 +114,7 @@ body:not(.touch) #thint{display:none}
   <div id="prog" aria-hidden="true"><i></i></div>
   <div id="msg" aria-live="assertive"></div>
   <div id="speed"><div id="kmh">0</div><div id="unit"><span id="gear">1</span> 檔　km/h</div><div id="rpm"><i></i></div></div>
-  <div id="top"><button id="bcam">視角</button><button id="bres">回賽道</button><button id="bpau"><svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg>暫停</button></div>
+  <div id="top"><button id="bcam">視角</button><button id="bres">回賽道</button><button id="bpau" aria-label="暫停"><svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg><span>暫停</span></button><button class="full" aria-label="全螢幕"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M2 7V2h5M16 7V2h-5M2 11v5h5M16 11v5h-5"/></svg></button></div>
   <div id="touch" hidden>
     <div id="tsteer" data-p="steer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M15 4 7 12l8 8"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m9 4 8 8-8 8"/></svg></div>
     <div id="tped"><div id="tcol"><div id="thand" data-p="hand">手煞車</div><div id="tbrake" data-p="brake"><i></i><span class="tick"></span><b>煞車</b><output></output></div></div><div id="tgas" data-p="gas"><i></i><span class="tick"></span><b>油門</b><output></output></div></div>
@@ -139,6 +144,8 @@ kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin
 .sheet td{padding:6px 0;border-top:1px solid #ffffff2b}.sheet td+td{text-align:right;font-family:var(--num);font-weight:700;font-size:18px}
 #medal{display:inline-block;padding:5px 14px;font-weight:900;color:#1c1405}
 @media(min-width:900px){#menu{align-items:stretch}#menu .sheet{display:flex;flex-direction:column;justify-content:flex-end;width:440px;min-height:100%}}
+#mfull{position:fixed;z-index:1;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));background:#10234acc;padding:0 14px}#mfull svg{width:18px;height:18px;flex:none}
+#fhelp{max-width:min(420px,100vw - 24px);padding:20px 22px;border:0;background:var(--navy);color:inherit}#fhelp::backdrop{background:#0a1730b8}#fhelp h2{margin:0 0 8px;font-weight:900;font-size:26px;line-height:1.1}
 #ebtn{position:sticky;bottom:0;background:var(--navy);box-shadow:0 0 0 6px var(--navy)}
 .touch .keys,body:not(.touch) .topen{display:none}
 #gorow{display:flex;gap:8px;margin-top:6px}#gorow .go{margin:0;flex:1}.touch #gorow{position:sticky;bottom:0;flex:none;background:var(--navy);box-shadow:0 0 0 6px var(--navy)}
@@ -152,6 +159,7 @@ kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin
 @media(orientation:landscape) and (max-width:899px){.sheet{width:min(400px,56%)}}
 </style>
 <div id="menu">
+  <button class="full" id="mfull"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M2 7V2h5M16 7V2h-5M2 11v5h5M16 11v5h-5"/></svg><span>全螢幕</span></button>
   <div class="sheet">
     <h1>林道拉力賽</h1>
     <p>駕駛你的 27 號賽車跑完計時賽段。聽副駕報路，用甩尾過彎，別撞樹。</p>
@@ -160,10 +168,11 @@ kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin
     <div class="pick sm" id="passist"><button data-v="1">輔助駕駛</button><button data-v="0">純手動甩尾</button></div>
     <div class="pick sm" id="pq"><button data-v="0">流暢畫質</button><button data-v="1">精細畫質</button></div>
     <div id="gorow"><button class="go" id="go" disabled>載入賽車中</button><button class="alt topen">觸控設定</button></div>
-    <p class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>或<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>駕駛　<kbd>空白鍵</kbd>手煞車　<kbd>C</kbd>視角　<kbd>R</kbd>回賽道　<kbd>P</kbd>暫停　<kbd>M</kbd>靜音<br>手把：<kbd>A</kbd>選擇、手煞車　<kbd>Y</kbd>視角　<kbd>Back</kbd>回賽道　<kbd>Start</kbd>暫停<br>實景掃描素材：Poly Haven（CC0）<br>賽車聲音：TheLittleCrow 實錄（CC0）<br>觀眾：Microsoft Rocketbox（<a href="LICENSE-rocketbox.txt" style="color:inherit">MIT 授權</a>）</p>
+    <p class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>或<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>駕駛　<kbd>空白鍵</kbd>手煞車　<kbd>C</kbd>視角　<kbd>R</kbd>回賽道　<kbd>P</kbd>暫停　<kbd>M</kbd>靜音　<kbd>F</kbd>全螢幕<br>手把：<kbd>A</kbd>選擇、手煞車　<kbd>Y</kbd>視角　<kbd>Back</kbd>回賽道　<kbd>Start</kbd>暫停<br>實景掃描素材：Poly Haven（CC0）<br>賽車聲音：TheLittleCrow 實錄（CC0）<br>觀眾：Microsoft Rocketbox（<a href="LICENSE-rocketbox.txt" style="color:inherit">MIT 授權</a>）</p>
   </div>
 </div>
 <div id="pause" hidden><div class="sheet"><h2>暫停</h2><p id="ptxt"></p><button class="go" id="pgo">繼續</button><div class="row"><button class="alt" id="pre">重新開始</button><button class="alt topen">觸控設定</button><button class="alt" id="pmu">關閉聲音</button><button class="alt" id="pme">回主選單</button></div></div></div>
+<dialog id="fhelp" aria-labelledby="fhh"><h2 id="fhh">全螢幕</h2><p>這個瀏覽器不能直接全螢幕。請點瀏覽器的「分享」，選「加入主畫面」，再從主畫面開啟遊戲。</p><button class="go" onclick="this.parentNode.close()">完成</button></dialog>
 <dialog id="tset" aria-labelledby="tsh"><h2 id="tsh">觸控設定</h2><div class="set">
   <div><h3>方向</h3><div class="pick sm"><button data-k="steer" data-v="slide">滑動</button><button data-k="steer" data-v="keys">左右按鍵</button></div></div>
   <div><h3>踏板反應</h3><div class="pick sm"><button data-k="resp" data-v="soft">柔和</button><button data-k="resp" data-v="mid">標準</button><button data-k="resp" data-v="sharp">靈敏</button></div></div>
@@ -191,6 +200,7 @@ kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin
 <link rel="modulepreload" href="pictures.js">
 <link rel="modulepreload" href="plants.js">
 <link rel="modulepreload" href="scenery.js">
+<link rel="modulepreload" href="screen.js">
 <link rel="modulepreload" href="sim.js">
 <link rel="modulepreload" href="sound.js">
 <link rel="modulepreload" href="squeeze.js">

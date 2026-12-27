@@ -1,11 +1,12 @@
 // Touch controls for phones and tablets: a steering pad, and pedals that push harder the higher the finger is.
+import { AUTO } from './screen.js';
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const CURVE = { soft: 1.8, mid: 1.25, sharp: .8 }, SIZE = { s: .84, m: 1, l: 1.2 };
-const DEF = { steer: 'slide', resp: 'mid', size: 'm', side: 'r', full: /Android/i.test(navigator.userAgent) ? '1' : '0' }; // on an iPad a downward swipe leaves full screen, so there it starts off
+const DEF = { steer: 'slide', resp: 'mid', size: 'm', side: 'r', full: AUTO };
 
 export class Pads {
   constructor(coarse, saved, save) {
-    this.set = Object.assign({}, DEF, saved); this.save = save; this.on = coarse; this.held = new Map(); this.v = { steer: 0, gas: 0, brake: 0, hand: false }; this.onswitch = () => { };
+    this.set = Object.assign({}, DEF, saved); this.save = save; this.on = coarse; this.held = new Map(); this.v = { steer: 0, gas: 0, brake: 0, hand: false }; this.onswitch = this.onfull = () => { };
     this.el = { steer: $('tsteer'), gas: $('tgas'), brake: $('tbrake'), hand: $('thand') }; const box = $('touch');
     box.addEventListener('pointerdown', e => { const t = e.target.closest('[data-p]'); if (!t) return; e.preventDefault(); const k = t.dataset.p; for (const [id, h] of this.held) if (h.k === k) this.held.delete(id); // the newest finger wins
       this.box = {}; for (const n in this.el) this.box[n] = this.el[n].getBoundingClientRect(); this.held.set(e.pointerId, { k, x: e.clientX, y: e.clientY }); try { t.setPointerCapture(e.pointerId); } catch { } this.update(); });
@@ -36,7 +37,6 @@ export class Pads {
     const d = $('tset'); for (const b of document.querySelectorAll('.topen')) b.onclick = () => d.showModal(); $('tok').onclick = () => d.close(); d.addEventListener('keydown', e => e.stopPropagation());
     $('tfull').hidden = !document.fullscreenEnabled;
     const mark = () => { for (const b of d.querySelectorAll('[data-k]')) b.setAttribute('aria-pressed', this.set[b.dataset.k] === b.dataset.v); }; mark();
-    for (const b of d.querySelectorAll('[data-k]')) b.onclick = () => { this.set[b.dataset.k] = b.dataset.v; this.save(this.set); mark(); this.clear(); this.look(); if (b.dataset.k === 'full') b.dataset.v === '1' ? this.full() : document.fullscreenElement && document.exitFullscreen(); };
+    for (const b of d.querySelectorAll('[data-k]')) b.onclick = () => { this.set[b.dataset.k] = b.dataset.v; this.save(this.set); mark(); this.clear(); this.look(); if (b.dataset.k === 'full') this.onfull(b.dataset.v === '1'); }; this.mark = mark;
   }
-  full() { if (this.on && this.set.full === '1' && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { }); }
 }
