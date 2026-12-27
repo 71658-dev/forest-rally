@@ -20,6 +20,12 @@ const LIGHT = `
 const VERT = `varying vec3 vDir; varying float vLit; uniform sampler2D mSun; uniform mat4 xSun; uniform vec3 uEye;
   void main(){ vDir=position; vLit=0.; for(int i=0;i<9;i++){ vec3 o=vec3(float(i%3)-1.,.5,float(i/3)-1.),p=(xSun*vec4(uEye+o*.8,1.)).xyz; vLit+=step(p.z,unpackRGBAToDepth(texture2D(mSun,p.xy)))/9.; } gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
 
+// The dust on the windows does not change, so it is worked out once, into a picture laid out like the others: how thick, and where no wiper goes.
+const DUST = `varying vec2 v; float h2(vec2 p){ return fract(sin(dot(p,vec2(12.98,78.23)))*43758.55); } float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+1.),f.x),f.y); }
+  void main(){ float y=${(LOW * rad).toFixed(6)}+v.y*${((HIGH - LOW) * rad).toFixed(6)}, x=(v.x-.5)*${(2 * YAW * rad).toFixed(6)}; vec2 p=vec2(sin(x)*cos(y),sin(y))/max(cos(x)*cos(y),.25), q=vec2(p.x-.55,p.y+.62);
+    float wipe=smoothstep(.98,1.02,length(q)+.012*n2(p*30.)); q=vec2(p.x+.55,p.y+.62); wipe=min(wipe,smoothstep(.98,1.02,length(q)+.012*n2(p*30.))); if(abs(p.x)>1.5) wipe=1.;
+    float spots=smoothstep(.70,.95,n2(p*46.)*.6+n2(p*120.)*.45); gl_FragColor=vec4(((.35+.65*n2(p*5.))*(.4+.6*n2(p*60.))*mix(.35,1.,wipe)+spots*.5)/1.5,wipe,0.,1.); }`;
+
 // The glass of the door mirror is a plain grey plate in the pictures. It shows the way back instead: sky, the strip of trees that
 // the paint uses too, the road and its verge, all sliding away from the car.
 const GLASS = `
@@ -32,6 +38,16 @@ const GLASS = `
     else { float wy=uWay.z+along*far; c=mix(mix(uHaze,vec3(.055,.062,.032)*uDay*(.7+.6*mh(vec2(wy*.5,h*.6))),exp(-far*uThick)*.85),c,smoothstep(3.,11.,h+4.*mh(vec2(wy*.35,3.)))); /* deeper in the forest */ vec4 k=textureLod(uStrip,vec2((uWay.z+along*far)/64.+step(0.,side)*.37,clamp(h/20.,.02,.98)),clamp(log2(far*.12),0.,5.)); k.a*=smoothstep(1.,.85,h/20.); c=mix(c,mix(uHaze,k.rgb/max(k.a,.25),exp(-far*uThick)),min(1.,k.a*1.15)); }
     return c*.82; }
 `;
+
+// The same ball twice, each without the patches where it shows nothing: the cabin where there is only window, the glass where there is only cabin.
+const ACROSS = 40, DOWN = 24;
+function patches(ball, picture) {
+  const n = 16, w = ACROSS * n, h = DOWN * n, c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(picture, 0, 0, w, h); const px = g.getImageData(0, 0, w, h).data, all = ball.index.array, cabin = [], glass = [];
+  for (let y = 0; y < DOWN; y++) for (let x = 0; x < ACROSS; x++) { // the ball runs from right to left
+    let lo = 255, hi = 0; for (let j = Math.max(0, y * n - 1); j <= Math.min(h - 1, y * n + n); j++) for (let i = Math.max(0, w - (x + 1) * n - 1); i <= Math.min(w - 1, w - x * n); i++) { const a = px[(j * w + i) * 4 + 3]; lo = Math.min(lo, a); hi = Math.max(hi, a); }
+    const k = (y * ACROSS + x) * 6, q = all.subarray(k, k + 6); if (hi > 0) cabin.push(...q); if (lo < 252) glass.push(...q); }
+  return [cabin, glass].map(i => { const b = new T.BufferGeometry(); for (const k in ball.attributes) b.setAttribute(k, ball.attributes[k]); b.setIndex(i); return b; });
+}
 
 // Models packed by the bake scripts: places in tenths of a millimetre, triangles, directions, colours, and roughness, metalness and openness.
 function unpack(w) {
@@ -67,13 +83,13 @@ class Driver {
 }
 
 export class Cockpit {
-  constructor(shade, wheelMat) { this.shade = shade; this.wheelMat = wheelMat; this.ready = false; this.root = new T.Group(); this.root.visible = false; this.key = ''; this.at = 0; this.fill = { value: 3 }; this.mud = { value: null }; } // mud: picture of splashes, set by the game
+  constructor(R, shade, wheelMat) { this.R = R; R.domElement.addEventListener('webglcontextrestored', () => { this.dusty = false; }); this.shade = shade; this.wheelMat = wheelMat; this.ready = false; this.root = new T.Group(); this.root.visible = false; this.key = ''; this.at = 0; this.fill = { value: 3 }; this.mud = { value: null }; } // mud: picture of splashes, set by the game
   // Fetched after the game has started, so that it does not make anybody wait. Until then the simple cabin is shown.
   load(fine) { return this.job ||= (async () => {
     const s = fine ? '' : '_s', [a, c, n, d, w, hw] = await Promise.all([pic(`cockpit${s}.webp`), pic('cockpit_c.webp'), pic('cockpit_n.webp'), pic('cockpit_d.webp'), fetch('cockpit.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), fetch('hands.json').then(r => r.ok ? r.json() : null).catch(() => null)]);
     const tx = (i, o) => Object.assign(new T.Texture(i), { needsUpdate: true, anisotropy: 2, ...o }), { car, sun } = this.shade;
-    const u = this.u = { tA: { value: tx(a, { premultiplyAlpha: true }) }, tC: { value: tx(c, { colorSpace: T.SRGBColorSpace }) }, tN: { value: tx(n) }, tD: { value: tx(d, { generateMipmaps: false, minFilter: T.LinearFilter }) }, mCar: { value: null }, mSun: { value: null }, xCar: { value: car.shadow.matrix }, xSun: { value: sun.shadow.matrix }, sCar: { value: car.shadow.mapSize }, sSun: { value: sun.shadow.mapSize }, uRot: { value: new T.Matrix3() }, uEye: { value: new T.Vector3() }, uSun: { value: new T.Vector3() }, uSunC: { value: new T.Color() }, uAmb: { value: new T.Color() }, uGlow: { value: new T.Vector3() }, uDust: { value: new T.Color() }, uWet: { value: 0 }, tM: this.mud, uHaze: { value: new T.Color() }, uSkyC: { value: new T.Color() }, uDay: { value: new T.Color() }, uThick: { value: 0 }, uStrip: mirror.uStrip, uWay: mirror.uWay };
-    const ball = new T.SphereGeometry(1, 40, 24, (-90 - YAW) * rad, 2 * YAW * rad, (90 - HIGH) * rad, (HIGH - LOW) * rad); // the part of a ball around the driver's head that has a picture
+    const u = this.u = { tA: { value: tx(a, { premultiplyAlpha: true }) }, tC: { value: tx(c, { colorSpace: T.SRGBColorSpace }) }, tN: { value: tx(n) }, tD: { value: tx(d, { generateMipmaps: false, minFilter: T.LinearFilter }) }, mCar: { value: null }, mSun: { value: null }, xCar: { value: car.shadow.matrix }, xSun: { value: sun.shadow.matrix }, sCar: { value: car.shadow.mapSize }, sSun: { value: sun.shadow.mapSize }, uRot: { value: new T.Matrix3() }, uEye: { value: new T.Vector3() }, uSun: { value: new T.Vector3() }, uSunC: { value: new T.Color() }, uAmb: { value: new T.Color() }, uGlow: { value: new T.Vector3() }, uDust: { value: new T.Color() }, tDust: { value: null }, uWet: { value: 0 }, tM: this.mud, uHaze: { value: new T.Color() }, uSkyC: { value: new T.Color() }, uDay: { value: new T.Color() }, uThick: { value: 0 }, uStrip: mirror.uStrip, uWay: mirror.uWay };
+    const ball = new T.SphereGeometry(1, ACROSS, DOWN, (-90 - YAW) * rad, 2 * YAW * rad, (90 - HIGH) * rad, (HIGH - LOW) * rad); // the part of a ball around the driver's head that has a picture
     const inner = new T.ShaderMaterial({ uniforms: u, side: T.DoubleSide, vertexShader: '#include <packing>\n' + VERT, fragmentShader: `#include <packing>\n${LIGHT} ${GLASS} uniform vec3 uGlow;
       void main(){ vec3 d=normalize(vDir); vec2 t=place(d); vec4 a=texture2D(tA,t); if(a.a<.03) discard; vec4 c=texture2D(tC,t); vec3 n=uRot*normalize(texture2D(tN,t).rgb*2.-1.), w=uRot*d; float far=.2*exp(texture2D(tD,t).r*3.21888);
         vec3 l=a.rgb/a.a, P=uEye+w*far+n*.035; l*=l; float on=smoothstep(.75,.55,c.a), nl=dot(n,uSun); vec3 col=pow(l*.625,vec3(.9))*uAmb*(.72+.55*vLit);
@@ -85,8 +101,8 @@ export class Cockpit {
       }` });
     Object.assign(inner, { alphaToCoverage: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.ZeroFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor });
     // dust on the glass: hardly there in the shade, bright when looking towards the sun; cleaner where the wipers go
-    const film = new T.ShaderMaterial({ uniforms: u, side: T.DoubleSide, transparent: true, depthWrite: false, depthTest: false, vertexShader: '#include <packing>\n' + VERT, fragmentShader: `#include <packing>\n${LIGHT} uniform vec3 uDust; uniform float uWet; uniform sampler2D tM;
-      float h2(vec2 p){ return fract(sin(dot(p,vec2(12.98,78.23)))*43758.55); } float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+1.),f.x),f.y); }
+    const film = new T.ShaderMaterial({ uniforms: u, side: T.DoubleSide, transparent: true, depthWrite: false, depthTest: false, vertexShader: '#include <packing>\n' + VERT, fragmentShader: `#include <packing>\n${LIGHT} uniform vec3 uDust; uniform float uWet; uniform sampler2D tM,tDust;
+      float h2(vec2 p){ return fract(sin(dot(p,vec2(12.98,78.23)))*43758.55); }
       // rain: uWet is the time, 0 when dry. Drops gather until a blade comes by; each spot knows how long ago that was.
       const float LAP=1.05; float since(vec2 q){ float x=clamp((atan(q.y,q.x)-.10)/2.5,0.,1.), f=acos(1.-2.*x)/6.2831853, t=uWet/LAP; return min(fract(t-f),fract(t+f)); }
       float blade(vec2 q){ float t=.10+2.5*(.5-.5*cos(uWet/LAP*6.2831853)), r=length(q); vec2 e=vec2(cos(t),sin(t)); return smoothstep(.016,.008,abs(q.x*e.y-q.y*e.x))*step(0.,dot(q,e))*smoothstep(1.,.99,r)*step(.12,r); }
@@ -96,25 +112,29 @@ export class Cockpit {
           vec2 k=drops(p,38.,full), k2=drops(p+3.7,64.,full); if(k2.x>k.x) k=k2; float al=k.x*.42+.04*full; gl_FragColor=vec4(mix(uDust*mix(.25,1.25,k.y*k.y),vec3(.004),bl),max(al,bl*.92)*(1.-a));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
-          return; } vec2 q=vec2(p.x-.55,p.y+.62); float r=length(q), wipe=smoothstep(.98,1.02,r+.012*n2(p*30.)); q=vec2(p.x+.55,p.y+.62); wipe=min(wipe,smoothstep(.98,1.02,length(q)+.012*n2(p*30.))); if(abs(p.x)>1.5) wipe=1.;
-        float spots=smoothstep(.70,.95,n2(p*46.)*.6+n2(p*120.)*.45), m=(.35+.65*n2(p*5.))*(.4+.6*n2(p*60.))*mix(.35,1.,wipe)+spots*.5; float sp=smoothstep(.35,.8,texture2D(tM,vec2(p.x*.42+.31,.40-.30*(p.y+.4))).r)*mix(.0,1.,wipe)*.75; vec3 w=uRot*d; float g=pow(max(dot(w,uSun),0.),6.)*vLit;
+          return; }
+        vec2 k=texture2D(tDust,place(d)).rg; float m=k.r*1.5, wipe=k.g; float sp=smoothstep(.35,.8,texture2D(tM,vec2(p.x*.42+.31,.40-.30*(p.y+.4))).r)*mix(.0,1.,wipe)*.75; vec3 w=uRot*d; float g=pow(max(dot(w,uSun),0.),6.)*vLit;
         gl_FragColor=vec4(uDust*(.55+2.2*g)*mix(1.,.16,sp),max(clamp(m*(.05+.34*g),0.,.6),sp*.8)*(1.-a));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
-    const mesh = (g, m, o) => { const q = new T.Mesh(g, m); q.position.copy(EYE); q.frustumCulled = false; q.renderOrder = o; this.root.add(q); return q; }; this.inner = mesh(ball, inner, -2); this.film = mesh(ball, film, 7); // drawn first, so that whatever is behind it costs nothing
+    const mesh = (g, m, o) => { const q = new T.Mesh(g, m); q.position.copy(EYE); q.frustumCulled = false; q.renderOrder = o; this.root.add(q); return q; }, [inside, glass] = patches(ball, a); this.inner = mesh(inside, inner, -2); this.film = mesh(glass, film, 7); // drawn first, so that whatever is behind it costs nothing
     this.inner.onBeforeRender = () => { u.mSun.value = this.shade.sun.shadow.map?.texture || null; }; // the shadows may have moved to their other map just before
     { // steering wheel, and the driver's gloves and arms (hands.json: the right glove, already closed around the rim)
-      const m = this.wheelMat(), f = m.onBeforeCompile; m.onBeforeCompile = s => { f(s); s.uniforms.uFill = this.fill; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aO; varying float vO_;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO_=aO;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vO_; uniform float uFill;').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=min(vO_*1.5,1.)*uFill; reflectedLight.indirectSpecular*=min(vO_*1.5,1.)*1.6;'); };
+      const m = this.wheelMat(), f = m.onBeforeCompile; m.side = T.FrontSide; m.onBeforeCompile = s => { f(s); s.uniforms.uFill = this.fill; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aO; varying float vO_;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO_=aO;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vO_; uniform float uFill;').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=min(vO_*1.5,1.)*uFill; reflectedLight.indirectSpecular*=min(vO_*1.5,1.)*1.6;'); };
       const add = (g, mat, to) => { const q = new T.Mesh(g, mat); q.receiveShadow = true; q.frustumCulled = false; q.renderOrder = -3; /* before the cabin, which then need not be worked out behind them */ to.add(q); return q; }; this.wheel = add(unpack(w), m, this.root); this.wheel.position.copy(HUB); if (hw) this.driver = new Driver(hw, this.wheel, this.root, cloth(m), add); }
     { // display behind the wheel
       const e = document.createElement('canvas'); e.width = 512; e.height = 300; this.g2 = e.getContext('2d'); this.tex = new T.CanvasTexture(e); this.tex.colorSpace = T.SRGBColorSpace; this.tex.anisotropy = 4; const g = new T.BufferGeometry(), z = .0015; g.setAttribute('position', new T.Float32BufferAttribute([-.442, .9632, -.6072 + z, -.278, .9632, -.6072 + z, -.278, 1.0574, -.626 + z, -.442, 1.0574, -.626 + z], 3)); g.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
       u.uGlow.value.set(-.36, 1.01, -.61).sub(EYE); this.screen = new T.Mesh(g, new T.MeshBasicMaterial({ map: this.tex, color: new T.Color(1.15, 1.15, 1.15), fog: false })); this.root.add(this.screen); }
     this.ready = true; })(); }
   show(on) { this.root.visible = on && this.ready; return this.root.visible; }
+  dust() {
+    const R = this.R, to = this.tDust ||= new T.WebGLRenderTarget(1536, 1064, { format: T.RGFormat, depthBuffer: false }), was = R.getRenderTarget(), m = new T.ShaderMaterial({ vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: DUST, depthTest: false, depthWrite: false }), q = new T.Mesh(new T.PlaneGeometry(2, 2), m); q.frustumCulled = false;
+    R.setRenderTarget(to); R.render(q, new T.Camera()); R.setRenderTarget(was); q.geometry.dispose(); m.dispose(); this.u.tDust.value = to.texture; this.dusty = true;
+  }
   // once per picture while visible; body: the moving part of the car, v: what the display shows
   update(body, look, axis, steer, v, now) {
-    const u = this.u, { car, sun } = this.shade; body.updateWorldMatrix(true, false); u.uRot.value.setFromMatrix4(body.matrixWorld); u.uEye.value.copy(EYE).applyMatrix4(body.matrixWorld); u.uSun.value.copy(this.shade.dir); u.uSunC.value.set(look.sun).multiplyScalar(look.sunI); u.uAmb.value.set(look.amb[0]).multiplyScalar(look.cabin); this.fill.value = 14 / look.cabin; u.uDust.value.setRGB(...look.dust).multiplyScalar(look.cabin); u.uWet.value = look.rain ? now + 1 : 0; { const dark = look.sky < .5 ? .15 : 1; u.uHaze.value.set(look.fog); u.uSkyC.value.set(look.amb[0]).multiplyScalar(dark); u.uDay.value.set(look.amb[0]).multiplyScalar(look.amb[2] * .5); u.uDay.value.r += u.uSunC.value.r * this.shade.dir.y * .3; u.uDay.value.g += u.uSunC.value.g * this.shade.dir.y * .3; u.uDay.value.b += u.uSunC.value.b * this.shade.dir.y * .3; u.uThick.value = look.fogD * 1.4; } u.mCar.value = car.shadow.map?.texture || null; u.mSun.value = sun.shadow.map?.texture || null;
+    const u = this.u, { car, sun } = this.shade; if (!this.dusty && !look.rain) this.dust(); body.updateWorldMatrix(true, false); u.uRot.value.setFromMatrix4(body.matrixWorld); u.uEye.value.copy(EYE).applyMatrix4(body.matrixWorld); u.uSun.value.copy(this.shade.dir); u.uSunC.value.set(look.sun).multiplyScalar(look.sunI); u.uAmb.value.set(look.amb[0]).multiplyScalar(look.cabin); this.fill.value = 14 / look.cabin; u.uDust.value.setRGB(...look.dust).multiplyScalar(look.cabin); u.uWet.value = look.rain ? now + 1 : 0; { const dark = look.sky < .5 ? .15 : 1; u.uHaze.value.set(look.fog); u.uSkyC.value.set(look.amb[0]).multiplyScalar(dark); u.uDay.value.set(look.amb[0]).multiplyScalar(look.amb[2] * .5); u.uDay.value.r += u.uSunC.value.r * this.shade.dir.y * .3; u.uDay.value.g += u.uSunC.value.g * this.shade.dir.y * .3; u.uDay.value.b += u.uSunC.value.b * this.shade.dir.y * .3; u.uThick.value = look.fogD * 1.4; } u.mCar.value = car.shadow.map?.texture || null; u.mSun.value = sun.shadow.map?.texture || null;
     this.wheel.rotation.set(0, 0, 0); this.wheel.rotateOnAxis(axis, steer); this.driver?.move();
     const k = [v.gear, v.kmh, Math.round(v.rpm * 30), v.time].join(); if (k !== this.key && now - this.at > .06) { this.key = k; this.at = now; this.paint(v); }
   }
