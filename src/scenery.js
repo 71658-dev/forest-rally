@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { W, rng } from './stage.js';
 import { plants, plantMaterial, CARD } from './plants.js';
-import { wood } from './trackside.js';
+import { wood, TAME } from './trackside.js';
 
 const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), V = new T.Vector3(), S = new T.Vector3(), C = new T.Color();
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
@@ -134,7 +134,8 @@ export function scenery({ env, st, look, root, lods, hq, addHit, near, up, sites
   { // straw bales on the outside of tight corners
     const g = new T.BoxGeometry(1, 1, 1, 5, 2, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 - .10 * (Math.abs(2 * y) ** 4 * Math.abs(2 * z) ** 4 + Math.abs(2 * x) ** 6 * Math.abs(2 * y) ** 4) + .025 * Math.sin(x * 19 + y * 7 + z * 11); p.setXYZ(i, x * (1 + (k - 1) * .4), y * k, z * k); } g.computeVertexNormals(); const l = [];
     for (const n of st.notes) if (!n.jump && n.lvl <= 3) { const a = Math.round((n.s + n.len * .32) / 2), e = Math.round((n.s + n.len * .82) / 2); for (let i = a, row = 0; i <= e && row < 14; i++) for (const f of [0, .55]) { row++; const o = n.dir * (W + 4.05), [x0, z0] = beside(st, i, o), [x1, z1] = beside(st, Math.min(st.N - 1, i + 1), o), x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f; if (st.locate(x, z, i).d < W + 3.6 || blocked(x, z, .45) && !l.some(b => Math.hypot(b[1] - x, b[2] - z) < 1.6) || q() < .06) continue; const y = st.ground(x, z, i), yaw = Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2; l.push([place(x, y + .2, z, yaw + range(-.09, .09), 1.05, .46, .52, 0, range(-.03, .03)), x, z, range(.85, 1.15)]); if (q() < .62) l.push([place(x + range(-.1, .1), y + .655, z + range(-.1, .1), yaw + range(-.14, .14), 1.05, .45, .5), x, z, range(.85, 1.15)]); addHit(x, z, .5); } }
-    copies(g, new T.MeshStandardMaterial({ map: D.straw, roughness: 1 }), l, hq ? 170 : 110);
+    const e = rng(23); for (const i of [5, st.N - 6]) for (let k = -4; k <= 4; k++) for (const up of [0, 1]) { if (up && e() < .45) continue; /* a row across the road where it is closed, before the start and after the finish */ const [x, z] = beside(st, i, k * 1.12 + (up ? .3 : 0) + (e() - .5) * .1); l.push([place(x, st.ground(x, z, i) + .2 + up * .455, z, st.T[i] + (e() - .5) * .2, 1.05, .46, .52), x, z, .85 + e() * .3]); if (!up) addHit(x, z, .5); }
+    const straw = new T.MeshStandardMaterial({ map: D.straw, roughness: 1 }); straw.onBeforeCompile = TAME; copies(g, straw, l, hq ? 170 : 110);
   }
   { // flexible marker posts: they lie down when the car runs over them
     const g = new T.CylinderGeometry(.038, .045, 1, 7, 8).translate(0, .5, 0), p = g.attributes.position, k = new Float32Array(p.count * 3), car = { value: new T.Vector3() }; for (let i = 0; i < p.count; i++) { const y = p.getY(i); k.set(y > .70 && y < .80 ? [.9, .30, .05] : y > .6 && y < .9 ? [.03, .03, .035] : [1.1, 1.08, 1.0], i * 3); } g.setAttribute('color', new T.BufferAttribute(k, 3)); const l = [];
@@ -143,7 +144,7 @@ export function scenery({ env, st, look, root, lods, hq, addHit, near, up, sites
       ; s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.55,.16,.02)*step(.5,vColor.r-vColor.g);'); };
     copies(g, m, l, hq ? 150 : 90, false); up.push((t, c) => car.value.set(c.x, c.y, c.z));
   }
-  const cloth = (pic, wave) => { const m = new T.MeshStandardMaterial({ map: pic, side: T.DoubleSide, roughness: .7 }); m.onBeforeCompile = s => { s.uniforms.uT = TIME; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; attribute vec4 aW;').replace('#include <begin_vertex>', `vec3 transformed=position+aW.xyz*aW.w*${wave}*(sin(uT*3.4+position.x*1.7+position.z*1.3+position.y*1.1)+.5*sin(uT*5.9+position.y*3.1+position.x));`); }; m.customProgramCacheKey = () => 'cloth' + wave; return m; };
+  const cloth = (pic, wave) => { const m = new T.MeshStandardMaterial({ map: pic, side: T.DoubleSide, roughness: .7 }); m.onBeforeCompile = s => { TAME(s); s.uniforms.uT = TIME; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; attribute vec4 aW;').replace('#include <begin_vertex>', `vec3 transformed=position+aW.xyz*aW.w*${wave}*(sin(uT*3.4+position.x*1.7+position.z*1.3+position.y*1.1)+.5*sin(uT*5.9+position.y*3.1+position.x));`); }; m.customProgramCacheKey = () => 'cloth' + wave; return m; };
   const sheet = () => ({ P: [], U: [], W: [], I: [] }), sew = (s, mat) => { if (!s.I.length) return; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(s.P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(s.U, 2)); g.setAttribute('aW', new T.Float32BufferAttribute(s.W, 4)); g.setIndex(s.I); g.computeVertexNormals(); g.computeBoundingSphere(); const m = new T.Mesh(g, mat); m.boundingSphere = g.boundingSphere; m.castShadow = m.receiveShadow = true; root.add(m); lods.push([m, 260]); };
   const patch = (s, nu, nv, f) => { const b = s.P.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const { p, uv, w } = f(i / nu, j / nv); s.P.push(...p); s.U.push(...uv); s.W.push(...w); if (i < nu && j < nv) { const e = b + j * (nu + 1) + i; s.I.push(e, e + 1, e + nu + 2, e, e + nu + 2, e + nu + 1); } } };
   const posts = [];
