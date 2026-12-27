@@ -10,24 +10,23 @@ import * as T from 'three';
 const swap = (name, from, to) => { const s = T.ShaderChunk[name], r = s.replace(from, to); if (r === s) throw new Error('three.js shader changed: ' + name); T.ShaderChunk[name] = r; };
 swap('shadowmap_pars_fragment', /#endif\s*$/, `
   #if NUM_DIR_LIGHT_SHADOWS == 3
-  // Points of the maps are picked by number, which is quicker than by place. There is nothing beyond the edge.
-  #define DEEP(x,y) unpackRGBAToDepth(texelFetch(m,i+ivec2(x,y),0))
-  float softCompare(sampler2D m,vec2 size,vec3 p){ vec2 q=clamp(p.xy*size-.5,vec2(0.),size-1.001),f=fract(q); ivec2 i=min(ivec2(q),ivec2(size)-2);
-    vec4 k=step(vec4(p.z),vec4(DEEP(0,0),DEEP(1,0),DEEP(0,1),DEEP(1,1))); return mix(mix(k.x,k.y,f.x),mix(k.z,k.w,f.x),f.y); }
-  // The mean over 3 x 3 points, as three.js does it for PCFSoftShadowMap.
-  float wideCompare(sampler2D m,vec2 size,vec3 p){ if(p.z>1.) return 1.; vec2 q=p.xy*size-.5,f=fract(q); ivec2 i=ivec2(floor(q)); vec4 z=vec4(p.z),w=vec4(1.-f.x,1.,1.,f.x);
-    return (dot(step(z,vec4(DEEP(-1,-1),DEEP(0,-1),DEEP(1,-1),DEEP(2,-1))),w)*(1.-f.y)+dot(step(z,vec4(DEEP(-1,0),DEEP(0,0),DEEP(1,0),DEEP(2,0)))+step(z,vec4(DEEP(-1,1),DEEP(0,1),DEEP(1,1),DEEP(2,1))),w)+dot(step(z,vec4(DEEP(-1,2),DEEP(0,2),DEEP(1,2),DEEP(2,2))),w)*f.y)/9.; }
+  // The maps hold plain depth, and the graphics chip itself compares it: one reading gives the share of the four points around a place that the sun reaches.
+  float softCompare(highp sampler2DShadow m,vec3 p){ return texture(m,p); }
+  // The mean over 3 x 3 such places, as PCFSoftShadowMap of three.js has it, from four readings: two neighbours at a time, nearer to the one that counts more.
+  float wideCompare(highp sampler2DShadow m,vec2 size,vec3 p){ vec2 q=p.xy*size-.5,f=fract(q),b=floor(q)+.5,v=2.-f,w=1.+f; vec4 u=vec4(b-1.+1./v,b+1.+f/w)/size.xyxy; // points -1 and 0 weigh 1-f and 1, points 1 and 2 weigh 1 and f
+    return (v.y*(v.x*texture(m,vec3(u.xy,p.z))+w.x*texture(m,vec3(u.zy,p.z)))+w.y*(v.x*texture(m,vec3(u.xw,p.z))+w.x*texture(m,vec3(u.zw,p.z))))/9.; }
   float sunSeen(){
     vec3 a=vDirectionalShadowCoord[0].xyz,b=vDirectionalShadowCoord[1].xyz,c=vDirectionalShadowCoord[2].xyz; vec2 e=abs(a.xy*2.-1.),g=abs(b.xy*2.-1.),h=abs(c.xy*2.-1.);
     float k=smoothstep(.86,.98,max(e.x,e.y)),s=1.; vec3 cx=dFdx(c),cy=dFdy(c);
     if(k<1.) s=wideCompare(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,vec3(a.xy,a.z+directionalLightShadows[0].shadowBias));
-    if(k>0.) s=mix(s,max(g.x,g.y)<.99?softCompare(directionalShadowMap[1],directionalLightShadows[1].shadowMapSize,b):1.,k);
-    if(max(h.x,h.y)<.99&&s>0.){ vec3 q=vec3(c.xy,min(c.z+directionalLightShadows[2].shadowBias,.9999)); vec2 z=directionalLightShadows[2].shadowMapSize; float w=directionalLightShadows[2].shadowRadius;
-      if(w<.01) s=min(s,softCompare(directionalShadowMap[2],z,q));
-      else { float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),t=0.,d=cx.x*cy.y-cx.y*cy.x; vec2 sl=abs(d)<1e-12?vec2(0.):clamp(vec2(cx.z*cy.y-cx.y*cy.z,cx.x*cy.z-cx.z*cy.x)/d,-2.,2.); /* the surface goes on under the spots read beside this one, or it would shade itself in dots */ for(int i=0;i<4;i++){ float r=w*sqrt((float(i)+.5)/4.); vec2 o=vec2(cos(a),sin(a))*r; t+=softCompare(directionalShadowMap[2],z,q+vec3(o,dot(sl,o)-.004)); a+=2.399963; } s=min(s,t*.25); } } // the moon behind thin cloud throws no sharp edge
+    if(k>0.) s=mix(s,max(g.x,g.y)<.99?softCompare(directionalShadowMap[1],b):1.,k);
+    if(max(h.x,h.y)<.99&&s>0.){ vec3 q=vec3(c.xy,min(c.z+directionalLightShadows[2].shadowBias,.9999)); float w=directionalLightShadows[2].shadowRadius;
+      if(w<.01) s=min(s,softCompare(directionalShadowMap[2],q));
+      else { float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),t=0.,d=cx.x*cy.y-cx.y*cy.x; vec2 sl=abs(d)<1e-12?vec2(0.):clamp(vec2(cx.z*cy.y-cx.y*cy.z,cx.x*cy.z-cx.z*cy.x)/d,-2.,2.); /* the surface goes on under the spots read beside this one, or it would shade itself in dots */ for(int i=0;i<4;i++){ float r=w*sqrt((float(i)+.5)/4.); vec2 o=vec2(cos(a),sin(a))*r; t+=softCompare(directionalShadowMap[2],q+vec3(o,dot(sl,o)-.004)); a+=2.399963; } s=min(s,t*.25); } } // the moon behind thin cloud throws no sharp edge
     return s; }
   #endif
 #endif`);
+swap('shadowmap_pars_fragment', 'uniform sampler2D directionalShadowMap[', 'uniform highp sampler2DShadow directionalShadowMap[');
 swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma unroll_loop_end/, `
   vec3 lampLight=reflectedLight.directDiffuse; // what the headlights gave, for plants that treat it apart from the sun
   DirectionalLight directionalLight=directionalLights[0]; getDirectionalLightInfo(directionalLight,directLight);
@@ -48,18 +47,31 @@ swap('lights_pars_begin', /float angleCos = dot\( light\.direction, spotLight\.d
   float spotAttenuation=smoothstep(.05,.45,bF)*(exp(-bX*16.-bD*130.)+.22*exp(-bX*2.4-bY*32.)*min(1.,length(lVector)/16.)+.035*exp(-bX*.9-bY*5.));`);
 
 const NEAR = 42, CAR = 3.1, LOTS = 8, GO = 4.5; // GO: how far the car may be from the middle of the map before the next one is begun
+// What three.js takes for the map of a light. It draws into target, but the materials read its depth. The one colour is there only because there has to be one.
+class DepthMap {
+  constructor(R, n) {
+    this.texture = new T.DepthTexture(n, n, T.UnsignedIntType); this.texture.compareFunction = T.LessEqualCompare; this.texture.minFilter = this.texture.magFilter = T.LinearFilter;
+    this.target = new T.WebGLRenderTarget(n, n, { format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: this.texture }); const to = R.getRenderTarget(); R.setRenderTarget(this.target); R.clear(); R.setRenderTarget(to); // nothing in the way of the sun yet
+  }
+  dispose() { this.target.dispose(); this.texture.dispose(); }
+}
 export class Shadows {
   constructor(R, scene) {
-    const lamp = (half, near, far, normalBias, bias) => { const l = new T.DirectionalLight(0xffffff, 0); l.castShadow = true; Object.assign(l.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near, far }); l.shadow.normalBias = normalBias; l.shadow.bias = bias; scene.add(l, l.target); return l; };
-    this.sun = lamp(NEAR, 1, 190, .035, -.0004); this.next = this.sun.clone(); this.next.shadow.camera.updateProjectionMatrix(); /* never in the scene, only its map is used */ this.far = lamp(1, 1, 10, 0, 0); this.car = lamp(CAR, 1, 14, .03, -.003); // the sun comes first: it is the only one that gives light
+    this.R = R;
+    const lamp = (half, near, far, normalBias, bias) => { const l = new T.DirectionalLight(0xffffff, 0); l.castShadow = true; Object.assign(l.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near, far }); l.shadow.camera.updateProjectionMatrix(); l.shadow.normalBias = normalBias; l.shadow.bias = bias; scene.add(l, l.target); return l; };
+    this.sun = lamp(NEAR, 1, 190, .035, -.0004); this.next = this.sun.clone(); /* never in the scene, only its map is used */ this.far = lamp(1, 1, 10, 0, 0); this.car = lamp(CAR, 1, 14, .03, -.003); // the sun comes first: it is the only one that gives light
     this.dir = new T.Vector3(0, 1, 0); this.right = new T.Vector3(); this.up = new T.Vector3(); this.at = new T.Vector3(1e9, 0, 0); this.was = new T.Vector3(); this.go = new T.Vector3(); this.lot = LOTS; this.lots = []; this.some = new T.Group(); this.todo = 0; this.age = 0; this.trees = new T.Group(); this.root = null; this.mid = new T.Vector3(); this.old = null; this.fit = false; this.rects = []; /* mid: middle of the map in the making */ this.stale = true; this.shape = null; this.v = new T.Vector3();
-    const draw = R.shadowMap.render; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
-    R.shadowMap.render = (lights, sc, cam) => { if (!this.root || sc !== scene) return;
-      if (this.stale) { const seen = this.trees.children.map(m => m.visible); this.trees.children.forEach(m => m.visible = true); draw.call(R.shadowMap, [this.far], this.trees, cam); this.trees.children.forEach((m, i) => m.visible = seen[i]); this.stale = false; }
-      if (this.todo > 0 && this.lot < LOTS) { this.part(R, () => draw.call(R.shadowMap, [this.next], this.some, cam)); this.todo = 0; }
-      if (this.shape) { for (const m of this.shape.children) m.matrixWorld.copy(m.userData.like.matrixWorld); draw.call(R.shadowMap, [this.car], this.shape, cam); } };
+    this.install(scene); R.domElement.addEventListener('webglcontextrestored', () => { this.install(scene); this.reset(); }); // three.js starts over with a shadowMap of its own then, and the maps are empty
   }
-  size(hq) { for (const [l, n] of [[this.sun, hq ? 2048 : 1024], [this.far, hq ? 4096 : 2048], [this.car, hq ? 1024 : 512]]) if (l.shadow.mapSize.x !== n) for (const { shadow: s } of l === this.sun ? [l, this.next] : [l]) { s.mapSize.set(n, n); s.map?.dispose(); s.map = null; } this.reset(); }
+  // Takes the place of the drawing of shadows in three.js.
+  install(scene) {
+    const { R } = this; const render = R.shadowMap.render, draw = (l, what, cam) => { const s = l.shadow, m = s.map; s.map = m.target; try { render.call(R.shadowMap, [l], what, cam); } finally { s.map = m; } }; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+    R.shadowMap.render = (lights, sc, cam) => { if (!this.root || sc !== scene) return;
+      if (this.stale) { const seen = this.trees.children.map(m => m.visible); this.trees.children.forEach(m => m.visible = true); draw(this.far, this.trees, cam); this.trees.children.forEach((m, i) => m.visible = seen[i]); this.stale = false; }
+      if (this.todo > 0 && this.lot < LOTS) { this.part(R, () => draw(this.next, this.some, cam)); this.todo = 0; }
+      if (this.shape) { for (const m of this.shape.children) m.matrixWorld.copy(m.userData.like.matrixWorld); draw(this.car, this.shape, cam); } };
+  }
+  size(hq) { for (const [l, n] of [[this.sun, hq ? 2048 : 1024], [this.far, hq ? 4096 : 2048], [this.car, hq ? 1024 : 512]]) if (l.shadow.mapSize.x !== n || !l.shadow.map) for (const { shadow: s } of l === this.sun ? [l, this.next] : [l]) { s.mapSize.set(n, n); s.map?.dispose(); s.map = new DepthMap(this.R, n); } this.reset(); }
   reset() { this.stale = true; this.fit = false; this.at.x = 1e9; this.lot = LOTS; }
   // Shares out what throws a shadow on the new map over the pictures to come: the same number of trees for each, those nearest to the sun first, as they hide the rest.
   share() {
@@ -84,20 +96,21 @@ export class Shadows {
       for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); M.premultiply(m.matrixWorld); by.get(k).list.push({ m: M.toArray(), c: b.center.clone().applyMatrix4(M), r: b.radius * M.getMaxScaleOnAxis() }); } }
     this.stones = [...by.values()].map(({ like, list }) => { const mesh = new T.InstancedMesh(like.geometry, like.material, list.length); mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); mesh.castShadow = true; mesh.frustumCulled = false; return { list, mesh }; });
   }
-  // Starts the new map from the present one, moved by whole points. The rest is wiped. In what was carried over, the depth is set to the nearest there is: nothing more is drawn there.
+  // Starts the new map from the present one, moved by whole points. The rest is wiped.
   carry(R) {
-    const { sun, next, moved: [x, y] } = this, n = sun.shadow.mapSize.x, to = R.getRenderTarget(); if (!next.shadow.map) R.initRenderTarget(next.shadow.map = new T.WebGLRenderTarget(n, n, { minFilter: T.NearestFilter, magFilter: T.NearestFilter }));
-    R.setRenderTarget(sun.shadow.map); R.copyFramebufferToTexture(next.shadow.map.texture, new T.Vector2(x, y)); R.setRenderTarget(to);
+    const { sun, next, moved: [x, y] } = this, n = sun.shadow.mapSize.x, g = R.getContext(), s = R.state, fb = l => R.properties.get(l.shadow.map.target).__webglFramebuffer, cut = q => [Math.max(0, q), Math.min(n, n + q)], [a, b] = cut(x), [c, d] = cut(y), to = R.getRenderTarget();
+    s.setScissorTest(false); s.bindFramebuffer(g.READ_FRAMEBUFFER, fb(sun)); s.bindFramebuffer(g.DRAW_FRAMEBUFFER, fb(next)); g.blitFramebuffer(a, c, b, d, a - x, c - y, b - x, d - y, g.DEPTH_BUFFER_BIT, g.NEAREST); s.bindFramebuffer(g.READ_FRAMEBUFFER, null); s.bindFramebuffer(g.DRAW_FRAMEBUFFER, null); R.setRenderTarget(to);
   }
-  wipe(R) {
-    const g = R.getContext(), s = R.state, d = s.buffers.depth, n = this.sun.shadow.mapSize.x, at = q => Math.min(n, Math.max(0, q)), px = q => (q / NEAR + 1) * n / 2; d.setMask(true); d.setClear(0); g.clear(g.DEPTH_BUFFER_BIT); d.setClear(1); s.setScissorTest(true);
-    for (const [a, b, h, k] of this.rects) { const x = at(Math.floor(px(a - h))), y = at(Math.floor(px(b - k))); s.scissor(new T.Vector4(x, y, at(Math.ceil(px(a + h))) - x, at(Math.ceil(px(b + k))) - y)); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); } s.setScissorTest(false);
+  // Drawing is then kept to one of the parts that are new.
+  wipe(R, [a, b, h, k], first) {
+    const g = R.getContext(), s = R.state, n = this.sun.shadow.mapSize.x, at = q => Math.min(n, Math.max(0, q)), px = q => (q / NEAR + 1) * n / 2, x = at(Math.floor(px(a - h))), y = at(Math.floor(px(b - k)));
+    s.setScissorTest(true); s.scissor(new T.Vector4(x, y, at(Math.ceil(px(a + h))) - x, at(Math.ceil(px(b + k))) - y)); if (first) { s.buffers.depth.setMask(true); g.clear(g.DEPTH_BUFFER_BIT); }
   }
   // Draws the lots that are due, and puts the new map to use once it is whole.
   part(R, draw) {
-    const s = this.next.shadow, n = s.mapSize.x, end = Math.min(LOTS, this.lot + this.todo), clear = R.clear; if (!this.lot) { this.share(); if (this.old) this.carry(R); } this.some.children = this.lots.slice(this.lot, end).flatMap(l => l.all);
-    s.map ||= new T.WebGLRenderTarget(n, n, { minFilter: T.NearestFilter, magFilter: T.NearestFilter }); if (this.lot) R.clear = () => { }; else if (this.old) R.clear = () => this.wipe(R); // three.js would wipe the lots before, or what was carried over
-    try { draw(); } finally { R.clear = clear; } this.lot = end;
+    const s = this.next.shadow, { lot } = this, end = Math.min(LOTS, lot + this.todo), clear = R.clear; if (!lot) { this.share(); if (this.old) this.carry(R); } this.some.children = this.lots.slice(lot, end).flatMap(l => l.all);
+ // three.js would wipe the lots before, or what was carried over
+    try { if (this.old) for (const q of this.rects) { R.clear = () => this.wipe(R, q, !lot); draw(); } else { if (lot) R.clear = () => { }; draw(); } } finally { R.clear = clear; } this.lot = end;
     if (end === LOTS) { const o = this.sun.shadow, m = o.map; o.map = s.map; s.map = m; o.matrix.copy(s.matrix); this.fit = true; }
   }
   // Call after the world is built: the far map is fitted around the road as the sun sees it.
