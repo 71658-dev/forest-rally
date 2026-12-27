@@ -10,12 +10,17 @@ import * as T from 'three';
 const swap = (name, from, to) => { const s = T.ShaderChunk[name], r = s.replace(from, to); if (r === s) throw new Error('three.js shader changed: ' + name); T.ShaderChunk[name] = r; };
 swap('shadowmap_pars_fragment', /#endif\s*$/, `
   #if NUM_DIR_LIGHT_SHADOWS == 3
-  float softCompare(sampler2D m,vec2 size,vec3 p){ vec2 q=p.xy*size-.5,f=fract(q),b=(floor(q)+.5)/size,t=1./size;
-    return mix(mix(texture2DCompare(m,b,p.z),texture2DCompare(m,b+vec2(t.x,0.),p.z),f.x),mix(texture2DCompare(m,b+vec2(0.,t.y),p.z),texture2DCompare(m,b+t,p.z),f.x),f.y); }
+  // Points of the maps are picked by number, which is quicker than by place. There is nothing beyond the edge.
+  #define DEEP(x,y) unpackRGBAToDepth(texelFetch(m,i+ivec2(x,y),0))
+  float softCompare(sampler2D m,vec2 size,vec3 p){ vec2 q=clamp(p.xy*size-.5,vec2(0.),size-1.001),f=fract(q); ivec2 i=min(ivec2(q),ivec2(size)-2);
+    vec4 k=step(vec4(p.z),vec4(DEEP(0,0),DEEP(1,0),DEEP(0,1),DEEP(1,1))); return mix(mix(k.x,k.y,f.x),mix(k.z,k.w,f.x),f.y); }
+  // The mean over 3 x 3 points, as three.js does it for PCFSoftShadowMap.
+  float wideCompare(sampler2D m,vec2 size,vec3 p){ if(p.z>1.) return 1.; vec2 q=p.xy*size-.5,f=fract(q); ivec2 i=ivec2(floor(q)); vec4 z=vec4(p.z),w=vec4(1.-f.x,1.,1.,f.x);
+    return (dot(step(z,vec4(DEEP(-1,-1),DEEP(0,-1),DEEP(1,-1),DEEP(2,-1))),w)*(1.-f.y)+dot(step(z,vec4(DEEP(-1,0),DEEP(0,0),DEEP(1,0),DEEP(2,0)))+step(z,vec4(DEEP(-1,1),DEEP(0,1),DEEP(1,1),DEEP(2,1))),w)+dot(step(z,vec4(DEEP(-1,2),DEEP(0,2),DEEP(1,2),DEEP(2,2))),w)*f.y)/9.; }
   float sunSeen(){
     vec3 a=vDirectionalShadowCoord[0].xyz,b=vDirectionalShadowCoord[1].xyz,c=vDirectionalShadowCoord[2].xyz; vec2 e=abs(a.xy*2.-1.),g=abs(b.xy*2.-1.),h=abs(c.xy*2.-1.);
     float k=smoothstep(.86,.98,max(e.x,e.y)),s=1.; vec3 cx=dFdx(c),cy=dFdy(c);
-    if(k<1.) s=getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,1.,directionalLightShadows[0].shadowBias,directionalLightShadows[0].shadowRadius,vDirectionalShadowCoord[0]);
+    if(k<1.) s=wideCompare(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,vec3(a.xy,a.z+directionalLightShadows[0].shadowBias));
     if(k>0.) s=mix(s,max(g.x,g.y)<.99?softCompare(directionalShadowMap[1],directionalLightShadows[1].shadowMapSize,b):1.,k);
     if(max(h.x,h.y)<.99&&s>0.){ vec3 q=vec3(c.xy,min(c.z+directionalLightShadows[2].shadowBias,.9999)); vec2 z=directionalLightShadows[2].shadowMapSize; float w=directionalLightShadows[2].shadowRadius;
       if(w<.01) s=min(s,softCompare(directionalShadowMap[2],z,q));
