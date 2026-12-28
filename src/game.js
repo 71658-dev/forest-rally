@@ -119,9 +119,8 @@ async function prepare() { // builds the chosen stage and light
   await shaders();
   tell('打開車燈，準備出發', .95); await wait(60); built = key; G.st = st; G.c = fresh(); G.c.x0 = 0; loadBest(); go.disabled = false; go.textContent = '出發'; menuCam = 0;
 }
-// Has the graphics driver build all shaders of the stage side by side. Left to the first picture, they would be built one after another.
+// Has the graphics driver build all shaders of the stage, side by side where it can. Left to the picture that first needs one, that picture would come late.
 async function shaders() {
-  if (!R.extensions.has('KHR_parallel_shader_compile')) return;
   const fine = opt.q === '1' && film.ok, to = R.getRenderTarget(); if (fine) { film.fit(); R.setRenderTarget(film.full); } // the kind of picture drawn to is part of a shader
   const all = [fine ? film.squeezed(() => R.compileAsync(scene, cam)) : R.compileAsync(scene, cam)]; if (fine) { R.setRenderTarget(film.a); all.push(...film.compile(), ...glow.compile(film.a)); } R.setRenderTarget(to); await Promise.race([Promise.all(all), wait(20000)]);
 }
@@ -238,4 +237,4 @@ Object.assign(G, { surround, pads, pause, cock, shade, pace, draw, paint: shoot,
 
 // ---------- start ----------
 menuUI(); show('menu'); size(); requestAnimationFrame(frame);
-open().then(() => { G.ready = !!built; return built && cock.load(opt.q === '1').catch(e => console.warn('cockpit', e)); }).then(finer); // the inside of the car comes before the finer pictures
+open().then(() => { G.ready = !!built; return built && cock.load(opt.q === '1').then(shaders).catch(e => console.warn('cockpit', e)); }).then(finer); // the inside of the car comes before the finer pictures

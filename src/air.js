@@ -30,7 +30,7 @@ export class Glow {
   constructor(R) {
     this.R = R; this.cam = new T.Camera(); this.scene = new T.Scene(); this.quad = new T.Mesh(new T.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad); this.size = new T.Vector2(); this.s = new T.Vector3();
     const mat = (u, f, o) => new T.ShaderMaterial({ uniforms: u, vertexShader: QV, fragmentShader: 'varying vec2 v;' + f, depthTest: false, depthWrite: false, ...o }), tx = () => ({ value: null }), px = () => ({ value: new T.Vector2() });
-    this.bright = mat({ t: tx(), p: px(), k: { value: .7 }, toneMappingExposure: { value: 1 } }, `${SEEN} uniform sampler2D t;uniform vec2 p;uniform float k;vec3 g(vec2 o){vec3 c=tone(open_(texture2D(t,v+o*p).rgb))*edge(v);c*=c;return c*smoothstep(k,1.,max(c.r,max(c.g,c.b)));}
+    this.bright = mat({ t: tx(), p: px(), k: { value: .7 }, tT: tx() }, `${SEEN} uniform sampler2D t;uniform vec2 p;uniform float k;vec3 g(vec2 o){vec3 c=seen(texture2D(t,v+o*p).rgb)*edge(v);c*=c;return c*smoothstep(k,1.,max(c.r,max(c.g,c.b)));}
       void main(){gl_FragColor=vec4((g(vec2(-1.,-1.))+g(vec2(1.,-1.))+g(vec2(-1.,1.))+g(vec2(1.,1.)))*.25,1.);}`, { toneMapped: false });
     this.down = mat({ t: tx(), p: px() }, `uniform sampler2D t;uniform vec2 p;void main(){gl_FragColor=vec4(texture2D(t,v).rgb*.5+(texture2D(t,v+p).rgb+texture2D(t,v-p).rgb+texture2D(t,v+vec2(p.x,-p.y)).rgb+texture2D(t,v+vec2(-p.x,p.y)).rgb)*.125,1.);}`);
     this.up = mat({ t: tx(), p: px() }, `uniform sampler2D t;uniform vec2 p;void main(){vec2 q=vec2(p.x,-p.y);gl_FragColor=vec4((texture2D(t,v+p)+texture2D(t,v-p)+texture2D(t,v+q)+texture2D(t,v-q)).rgb/6.+(texture2D(t,v+vec2(2.*p.x,0.))+texture2D(t,v-vec2(2.*p.x,0.))+texture2D(t,v+vec2(0.,2.*p.y))+texture2D(t,v-vec2(0.,2.*p.y))).rgb/12.,.85);}`, { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.SrcAlphaFactor });
@@ -43,7 +43,7 @@ export class Glow {
   compile(rt) { const R = this.R; return [this.bright, this.down, this.up, this.rays].map(m => { this.quad.material = m; R.setRenderTarget(rt); return R.compileAsync(this.scene, this.cam); }); } // ahead of the first picture
   pass(m, to, src) { if (src) { m.uniforms.t.value = src; const i = src.image; m.uniforms.p?.value.set(1 / i.width, 1 / i.height); } this.quad.material = m; this.R.setRenderTarget(to); this.R.render(this.scene, this.cam); }
   draw(cam, look, amount, from, u) { // from: the picture before the lens (film.js), whose settings u then hold the glow
-    const R = this.R, { lv, s } = (this.fit(), this), auto = R.autoClear, a = look.glow[1] * amount; R.autoClear = false; this.bright.uniforms.toneMappingExposure.value = R.toneMappingExposure;
+    const R = this.R, { lv, s } = (this.fit(), this), auto = R.autoClear, a = look.glow[1] * amount; R.autoClear = false; this.bright.uniforms.tT.value = u.tT.value;
     this.bright.uniforms.k.value = look.glow[0]; this.pass(this.bright, lv[0], from); for (let i = 1; i < lv.length; i++) this.pass(this.down, lv[i], lv[i - 1].texture);
     // the sun's place on the screen; the shafts fade out as it leaves the picture
     s.set(...look.dir).normalize().transformDirection(cam.matrixWorldInverse); const front = -s.z; let k = 0; if (front > .05) { s.applyMatrix4(cam.projectionMatrix); const out = Math.max(Math.abs(s.x), Math.abs(s.y)); k = 1 - Math.min(1, Math.max(0, (out - .9) / .7)); s.set(s.x / 2 + .5, s.y / 2 + .5, 0); }

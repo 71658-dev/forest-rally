@@ -45,7 +45,7 @@ const SPACE = `varying vec2 v; uniform highp sampler2D tD; uniform vec4 uP; unif
 `;
 const TONE = 'vec3 tone(vec3 c){ return sRGBTransferOETF(vec4(CustomToneMapping(min(c,vec3(60.))),1.)).rgb; }\n', EDGE = 'float edge(vec2 u){ u-=.5; return 1.-.30*smoothstep(.12,.75,dot(u,u)*1.5); }\n', TAB = 32; // edge: a lens gives less light there
 const CAR = 'bool ofCar(vec3 p){ if(uIn>.5) return p.z>-2.5; vec3 q=abs((uCar*vec4(p,1.)).xyz-vec3(0.,.84,.05)); return q.x<1.12&&q.y<.76&&q.z<2.30; }';
-export const SEEN = `\n#include <tonemapping_pars_fragment>\n${OPEN}${TONE}${EDGE}`; // tone(open_(c)): what the screen shows for a colour of the buffer
+export const SEEN = `uniform mediump sampler3D tT;\nvec3 seen(vec3 c){ return textureLod(tT,clamp(c,0.,1.)*${((TAB - 1) / TAB).toFixed(6)}+${(.5 / TAB).toFixed(6)},0.).rgb; }\n${EDGE}`; // seen(c): what the screen shows for a colour of the buffer, from a table (see curve)
 // 1 while pictures are drawn squeezed: what is laid over them in part (dust, rain, flame) then has to be weighed anew, to come out as it would with plain light.
 export const FINE = { value: 0 };
 // What is there for one picture only, like a drop of rain, must not wait until many pictures have shown it. It takes away from the buffer's alpha, which is 1 otherwise.
@@ -102,16 +102,16 @@ export class Film {
         if(a<1.){ vec3 h=past(old)-m.rgb, x=abs(h)/(n.rgb*n.rgb+.002); o=mix(m.rgb+h/max(1.,max(x.r,max(x.g,x.b))),o,a); } /* straight towards the middle: held back channel by channel, it would turn into another colour */
         gl_FragColor=vec4(o+(grain(gl_FragCoord.xy+uTurn*61.)-.5)/1023.,step(.5,n.a)); }`);
     // The tone curve as a table, for each colour of the buffer: made once for a stage.
-    this.curve = mat(`${SEEN} uniform float uAt; void main(){ vec2 c=(gl_FragCoord.xy-.5)/${TAB - 1}.; gl_FragColor=vec4(tone(open_(min(vec3(c,uAt),vec3(.998)))),1.); }`);
+    this.curve = mat(`\n#include <tonemapping_pars_fragment>\n${OPEN}${TONE} uniform float uAt; void main(){ vec2 c=(gl_FragCoord.xy-.5)/${TAB - 1}.; gl_FragColor=vec4(tone(open_(min(vec3(c,uAt),vec3(.998)))),1.); }`);
     // Blur of what rushes past, sharpening, tone, and the glow of air.js on top.
-    this.lens = mat(`${OPEN}${EDGE}
-      uniform sampler2D tC,tW,tG,tR; uniform mediump sampler3D tT; uniform vec4 uG; uniform vec2 uPo,uPx; uniform float uShut,uT;
+    this.lens = mat(`${SEEN}
+      uniform sampler2D tC,tW,tG,tR; uniform vec4 uG; uniform vec2 uPo,uPx; uniform float uShut,uT;
       void main(){ float n=grain(gl_FragCoord.xy+fract(uT*7.)*61.); vec4 k=textureLod(tC,v,0.); vec3 c=k.rgb; float still=1.;
         if(uShut>0.&&k.a<.5){ vec4 w=textureLod(tW,v+uJ,0.); vec2 mv=w.xy*uShut*w.w; float l=length(mv); mv*=min(1.,.035/max(l,1e-5)); still=1.-smoothstep(.0005,.004,l);
-          if(l>.0008){ vec3 s=open_(c); float w=1.; for(int i=0;i<6;i++){ vec4 e=textureLod(tC,v+mv*((float(i)+n)/6.-.5),0.); float a=1.-e.a; s+=min(open_(e.rgb),vec3(12.))*a; w+=a; } c=s/w; c=sqrt(c/(1.+c)); } } // the car goes along with the camera and stays sharp
-        if(still>0.){ vec3 a=textureLod(tC,v+vec2(uPo.x,0.),0.).rgb,b=textureLod(tC,v-vec2(uPo.x,0.),0.).rgb,d=textureLod(tC,v+vec2(0.,uPo.y),0.).rgb,e=textureLod(tC,v-vec2(0.,uPo.y),0.).rgb; c+=clamp((k.rgb-(a+b+d+e)*.25)*.75,-.07,.07)*still; }
-        vec3 o=textureLod(tT,clamp(c,0.,1.)*${((TAB - 1) / TAB).toFixed(6)}+${(.5 / TAB).toFixed(6)},0.).rgb*edge(v); o+=(n-.5)*.018*(1.-.6*dot(o,vec3(.33)));
-        vec3 g=textureLod(tG,v,0.).rgb*uG.a; if(uG.r+uG.g+uG.b>0.) g+=textureLod(tR,v,0.).rgb*uG.rgb; g=min(sqrt(g),vec3(1.))*smoothstep(0.,.02,max(g.r,max(g.g,g.b))); gl_FragColor=vec4(g+o*(1.-g),1.); }`);
+          if(l>.0008){ vec4 s=vec4(c*c,1.); vec2 o=v+mv*(n/6.-.5); mv/=6.; for(int i=0;i<6;i++){ vec4 e=textureLod(tC,o,0.); s+=vec4(e.rgb*e.rgb,1.)*(1.-e.a); o+=mv; } c=sqrt(s.rgb/s.a); } } // the car goes along with the camera and stays sharp
+        if(still>0.){ vec2 h=uPo*.5; vec3 d=k.rgb*2.-textureLod(tC,v+h,0.).rgb-textureLod(tC,v-h,0.).rgb; c+=clamp(d*.66,-.07,.07)*still; /* each of the two reads is the mean of four points */ }
+        vec3 o=seen(c)*edge(v); o+=(n-.5)*.018*(1.-.6*dot(o,vec3(.33)));
+        vec3 g=textureLod(tG,v,0.).rgb*uG.a; if(uG.r>0.) g+=textureLod(tR,v,0.).rgb*uG.rgb; g=min(sqrt(g),vec3(1.))*min(1.,max(g.r,max(g.g,g.b))*70.); gl_FragColor=vec4(g+o*(1.-g),1.); }`);
   }
   // part: how many points are drawn along a side for each one that the canvas could have at most
   fit() { const { x: X, y: Y } = this.R.getDrawingBufferSize(this.size), x = Math.max(2, Math.round(X * this.part)), y = Math.max(2, Math.round(Y * this.part)), u = this.u;

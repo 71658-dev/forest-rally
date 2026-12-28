@@ -122,10 +122,13 @@ export class Shadows {
   install(scene) {
     const { R } = this; const render = R.shadowMap.render, draw = (l, what, cam) => { const s = l.shadow, m = s.map; s.map = m.target; try { render.call(R.shadowMap, [l], what, cam); } finally { s.map = m; } }; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
     R.shadowMap.render = (lights, sc, cam) => { if (!this.root || sc !== scene) return;
+      if (this.cold) { this.cold = false; const all = this.kinds(), was = all.map(m => [m.visible, m.frustumCulled]); for (const m of all) { m.visible = true; m.frustumCulled = false; } this.some.children = all; draw(this.next, this.some, cam); all.forEach((m, i) => [m.visible, m.frustumCulled] = was[i]); } // the new map is wiped before it is used
       if (this.stale) { const seen = this.trees.children.map(m => m.visible); this.trees.children.forEach(m => m.visible = true); draw(this.far, this.trees, cam); this.trees.children.forEach((m, i) => m.visible = seen[i]); this.stale = false; }
       if (this.todo > 0 && this.lot < LOTS) { this.part(R, () => draw(this.next, this.some, cam)); this.todo = 0; }
       if (this.shape) { for (const m of this.shape.children) m.matrixWorld.copy(m.userData.like.matrixWorld); draw(this.car, this.shape, cam); } maps([this.sun, this.far, this.car]); };
   }
+  // One of each kind of thing that throws a shadow. Drawn once behind the loading picture, so that no shader has to be built while driving.
+  kinds() { const by = new Map(); for (const m of [...this.root.children, ...this.stones.map(s => s.mesh), ...this.lots.map(l => l.trees)]) if (m.castShadow && m.material) { const { side, shadowSide, alphaTest, map } = m.material, k = [m.customDepthMaterial?.uuid, side, shadowSide, alphaTest > 0, alphaTest > 0 && !!map, m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, !!m.geometry.morphAttributes?.position].join(); if (!by.has(k)) by.set(k, m); } return [...by.values()]; }
   size(hq) { for (const [l, n] of [[this.sun, hq ? 2048 : 1024], [this.far, hq ? 4096 : 2048], [this.car, hq ? 1024 : 512]]) if (l.shadow.mapSize.x !== n || !l.shadow.map) for (const { shadow: s } of l === this.sun ? [l, this.next] : [l]) { s.mapSize.set(n, n); s.map?.dispose(); s.map = new DepthMap(this.R, n); } this.reset(); }
   reset() { this.stale = true; this.fit = false; this.at.x = 1e9; this.lot = LOTS; }
   // Shares out what throws a shadow on the new map over the pictures to come: the same number of trees for each, those nearest to the sun first, as they hide the rest.
@@ -170,7 +173,7 @@ export class Shadows {
   }
   // Call after the world is built: the far map is fitted around the road as the sun sees it.
   stage(root, st, dir, soft = 0) { // soft: half width of the blurred edge of the car's shadow, as a part of its map
-    this.root = root; this.car.shadow.radius = soft; this.dir.set(...dir).normalize(); this.right.set(0, 1, 0).cross(this.dir).normalize(); this.up.crossVectors(this.dir, this.right); this.trees.children = root.children.filter(m => m.castShadow && m.geometry?.attributes.iP); this.gather(); this.single();
+    this.root = root; this.car.shadow.radius = soft; this.dir.set(...dir).normalize(); this.right.set(0, 1, 0).cross(this.dir).normalize(); this.up.crossVectors(this.dir, this.right); this.trees.children = root.children.filter(m => m.castShadow && m.geometry?.attributes.iP); this.gather(); this.single(); this.cold = true;
     const v = this.v, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], ax = [this.right, this.up, this.dir]; for (let i = 0; i < st.N; i += 4) { v.set(st.X[i], st.Y[i], st.Z[i]); ax.forEach((a, k) => { const d = v.dot(a); lo[k] = Math.min(lo[k], d); hi[k] = Math.max(hi[k], d); }); }
     const pad = [70, 40, 150], c = this.far.shadow.camera, half = k => (hi[k] - lo[k]) / 2 + pad[k]; Object.assign(c, { left: -half(0), right: half(0), top: half(1), bottom: -half(1), near: 1, far: 1 + 2 * half(2) }); c.updateProjectionMatrix();
     this.far.target.position.set(0, 0, 0); ax.forEach((a, k) => this.far.target.position.addScaledVector(a, (hi[k] + lo[k]) / 2)); this.far.position.copy(this.far.target.position).addScaledVector(this.dir, half(2) + 1); this.reset();
