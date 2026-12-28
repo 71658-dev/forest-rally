@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { W, rng } from './stage.js';
 import { plants, plantMaterial, bushes, bushMaterial, CARD, GROWN } from './plants.js';
-import { wood, TAME } from './trackside.js';
+import { wood, stakeWood, TAME, READ } from './trackside.js';
 import { fabric, gearMaterial, join, prints, sheet, sew, banner, flag } from './cloth.js';
 import { signShape, boardMaterial } from './signs.js';
 
@@ -110,13 +110,13 @@ export function scenery({ env, st, look, root, lods, hq, addHit, near, up, sites
   { // flexible marker posts (tools/blender/signs.py): they lie down when the car runs over them
     const g = signShape(A.signs.marker), car = { value: new T.Vector3() }, l = [];
     for (let i = 20; i < st.N - 12; i += Math.abs(st.K[i]) > .012 ? 6 : 13) for (const sd of [-1, 1]) { const [x, z] = beside(st, i, sd * (W + .95)); if (st.locate(x, z, i).d < W + .8 || q() < .05) continue; l.push([place(x, st.ground(x, z, i) - .05, z, st.T[i] + (q() - .5) * .5, 1, range(.95, 1.08), 1, range(-.05, .05), range(-.05, .05)), x, z, range(.8, 1.05)]); }
-    const m = new T.MeshLambertMaterial({ vertexColors: true }); m.onBeforeCompile = s => { s.uniforms.uCar = car; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uCar;').replace('#include <begin_vertex>', 'vec3 transformed=position; { vec2 e=instanceMatrix[3].xz-uCar.xz; float f=1.-smoothstep(1.1,1.7,length(e)); transformed.xz+=normalize(e+vec2(1e-4))*position.y*f*.9; transformed.y*=1.-f*.93; }')
+    const m = new T.MeshLambertMaterial({ vertexColors: true }); m.onBeforeCompile = s => { READ(s); s.uniforms.uCar = car; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uCar;').replace('#include <begin_vertex>', 'vec3 transformed=position; { vec2 e=instanceMatrix[3].xz-uCar.xz; float f=1.-smoothstep(1.1,1.7,length(e)); transformed.xz+=normalize(e+vec2(1e-4))*position.y*f*.9; transformed.y*=1.-f*.93; }')
       ; s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.55,.16,.02)*step(.5,vColor.r-vColor.g);'); };
     copies(g, m, l, hq ? 150 : 90, false); up.push((t, c) => car.value.set(c.x, c.y, c.z));
   }
   { // printed banners on the crowd's tape line, flags before the arches: see cloth.js
     const J = A.cloth, D = prints(rng(77), J.banner.eyes.map(e => e / 1000)), hang = (s, mat) => { if (!s.I.length) return; const g = sew(s), m = new T.Mesh(g, mat); m.boundingSphere = g.boundingSphere; m.castShadow = m.receiveShadow = true; root.add(m); lods.push([m, 260]); }, posts = [], poles = [];
-    const vinyl = fabric(env, D.banner, { wave: .03, thin: .22, roughness: .55 }), silk = fabric(env, D.flag, { wave: .055, thin: .5, roughness: .72 });
+    const vinyl = fabric(env, D.banner, { wave: .03, thin: .22, roughness: .55 }), silk = fabric(env, D.flag, { wave: .055, thin: .5, roughness: .72, folds: 1.6 });
     for (const c of crowd) { const s = sheet(), o = c.side * (W + 4.95); for (let k = -3; k < 3; k++) { const i = c.i + k * 2, j = i + 2; if (i < 1 || j > st.N - 1 || q() < .12) continue; const a = beside(st, i, o), b = beside(st, j, o), ya = st.ground(...a, i), yb = st.ground(...b, j); range(0, 1); for (const [x, z, y] of [[...a, ya], [...b, yb]]) if (!posts.some(p => p[1] === x && p[2] === z)) posts.push([place(x, y, z, x * 9), x, z, 1]);
         banner(s, J, [a[0], ya, a[1]], [b[0], yb, b[1]], [Math.cos(st.T[i]) * c.side, -Math.sin(st.T[i]) * c.side], c.side, k & 1 ^ 1, (k + c.i) % 3 === 0); }
       hang(s, vinyl); }
@@ -126,7 +126,7 @@ export function scenery({ env, st, look, root, lods, hq, addHit, near, up, sites
   }
   { // kilometre boards
     const leg = []; for (let k = 1; st.start + k * 500 < st.finish - 30 && A.signs.km[k - 1]; k++) { const i = Math.round((st.start + k * 500) / 2), [x, z] = beside(st, i, W + 1.9), y = st.ground(x, z, i), yaw = st.T[i] - .12, m = new T.Mesh(signShape(A.signs.km[k - 1]), boardMaterial(env)); m.position.set(x, y + 1.05, z); m.rotation.y = yaw; m.castShadow = m.receiveShadow = true; m.geometry.computeBoundingSphere(); root.add(m); leg.push([place(x - Math.sin(yaw) * .047, y, z - Math.cos(yaw) * .047, yaw, 1.5, 1.22, 1.4), x, z, .9]); }
-    if (leg.length) copies(signShape(A.signs.stake[1]), Object.assign(wood(0xfff2dc), { vertexColors: true }), leg, 160);
+    if (leg.length) copies(signShape(A.signs.stake[1]), stakeWood(0xfff2dc), leg, 160);
   }
   { // cabins and raised hides
     const H = A.homes, shape = { cabin: building(H.cabin), tower: building(H.tower) }, mat = new T.MeshStandardMaterial({ map: A.house, normalMap: A.housen, roughness: .9, vertexColors: true }), panes = []; mat.onBeforeCompile = TAME;

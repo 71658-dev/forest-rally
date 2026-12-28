@@ -2,7 +2,7 @@
 // How they fold was worked out in Blender (tools/blender/cloth.py): cloth.json has simple shapes, and one picture (cloth_n.webp) the folds
 // that those lack, with how open a spot is to the sky as its third number. What is printed on them is drawn here.
 import * as T from 'three';
-import { TAME } from './trackside.js';
+import { TAME, READ } from './trackside.js';
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 export const printed = c => { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -13,7 +13,7 @@ const spot = (k, u, v) => { const [x, y, w, h] = BOX[k]; return [(x + .5 + u * (
 export function fabric({ A, TIME, SUN }, map, { wave = 0, thin = 0, roughness = .7, folds = 1, relief = A.clothn } = {}) {
   const m = new T.MeshStandardMaterial({ map, normalMap: relief, roughness, side: thin ? T.DoubleSide : T.FrontSide });
   m.onBeforeCompile = s => {
-    TAME(s); s.uniforms.uT = TIME; s.uniforms.uSun = SUN; let v = s.vertexShader, f = s.fragmentShader;
+    READ(s); s.uniforms.uT = TIME; s.uniforms.uSun = SUN; let v = s.vertexShader, f = s.fragmentShader;
     if (wave) v = v.replace('#include <common>', '#include <common>\nuniform float uT; attribute vec4 aW;')
       .replace('#include <beginnormal_vertex>', `float pa=uT*3.4+position.x*1.7+position.z*1.3+position.y*1.1, pb=uT*5.9+position.y*3.1+position.x, am=aW.w*${wave}; vec3 slope=cos(pa)*vec3(1.7,1.1,1.3)+.5*cos(pb)*vec3(1.,3.1,0.);
         vec3 objectNormal=normalize(normal-am*dot(aW.xyz,normal)*2.*(slope-normal*dot(slope,normal)));`)

@@ -11,7 +11,9 @@ const ld = new T.TextureLoader(), kept = {}, file = (u, srgb) => kept[u] ||= (()
 export const wood = (color = 0xffffff) => new T.MeshStandardMaterial({ map: file('planks.webp', true), normalMap: file('planks_n.webp'), roughness: .9, color });
 const time = { value: 0 }, M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), V = new T.Vector3(), S = new T.Vector3(1, 1, 1);
 
-const stakeWood = color => Object.assign(wood(color), { vertexColors: true });
+// The same for what has to be read, prints and boards: the light that falls on them is held down, not what comes back, so that light and dark stay apart.
+export const READ = s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n{ const vec3 lum=vec3(.3,.6,.1); float k=1./(1.+dot(lampLight,lum)/max(.004,dot(material.diffuseColor,lum))*1.1); reflectedLight.directDiffuse-=lampLight*(1.-k); reflectedLight.directSpecular*=k; }'); };
+export const stakeWood = color => Object.assign(wood(color), { vertexColors: true, onBeforeCompile: READ });
 export function stakesAndTape(A, root, posts, tape, up, r) {
   const pm = new T.InstancedMesh(signShape(A.signs.stake[0]), stakeWood(0xe2cfae), posts.length), c = new T.Color(); posts.forEach((p, i) => { M.compose(V.set(...p), Q.setFromEuler(E.set((r() - .5) * .16, r() * 6.28, (r() - .5) * .16)), S.set(1, .94 + r() * .12, 1)); pm.setMatrixAt(i, M); const k = .75 + r() * .4; pm.setColorAt(i, c.setRGB(k, k, k)); }); pm.castShadow = true; pm.computeBoundingSphere(); root.add(pm);
   const P = [], N = [], K = [], G = [], n = 16; for (const [a, b] of tape) { const l = Math.hypot(b[0] - a[0], b[2] - a[2]), dx = (b[0] - a[0]) / l, dz = (b[2] - a[2]) / l, sag = .10 + r() * .22, tw = (r() - .5) * 5, ph = r() * 9;
@@ -24,7 +26,6 @@ export function stakesAndTape(A, root, posts, tape, up, r) {
 
 // Upright things a few metres off stand square in the headlights and would burn out to plain white: the brighter the lamps make them, the less is added.
 export const TAME = s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nreflectedLight.directDiffuse-=lampLight*(1.-1./(1.+max(0.,dot(lampLight,vec3(.3,.6,.1))-.15)*3.4));'); };
-const tame = m => { m.onBeforeCompile = TAME; return m; };
 
 export function trackside({ env, root, lods, st, addHit, near, up, r, free }) {
   const { A } = env, side = (i, o) => [st.X[i] + Math.cos(st.T[i]) * o, st.Z[i] - Math.sin(st.T[i]) * o];
