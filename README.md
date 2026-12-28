@@ -24,7 +24,7 @@
 |---|---|
 | **Claude** | 遊戲設計、全部程式、車輛物理、賽段、畫面與介面、測試，以及操作 Blender 建模 |
 | **Gemini** | 概念圖，以及天空、星空、遠山、林地、灌木、泥濺、路面胎痕、沙塵、排氣管火焰、彎道牌的貼圖 |
-| **Blender** | 製作 27 號賽車的 3D 模型，約 350 萬面，再減面成遊戲版本 |
+| **Blender** | 製作 27 號賽車的 3D 模型，約 350 萬面，再減面成遊戲版本；雲杉、白樺、落葉松、花楸與四種灌木，由一根根針葉和葉片長成，再算成貼圖 |
 
 森林與地面的實景素材、觀眾模型、引擎錄音、3D 程式庫和字型來自開放授權的專案，列在[素材授權](#素材授權)。
 
@@ -32,7 +32,7 @@
 
 **https://71658-dev.github.io/forest-rally/**
 
-用電腦或手機的瀏覽器開啟就能玩。第一次要下載約 16 MB（流暢畫質）或 24 MB（精細畫質）。
+用電腦或手機的瀏覽器開啟就能玩。第一次要下載約 18 MB（流暢畫質）或 29 MB（精細畫質）。
 
 ### 全螢幕
 
@@ -148,6 +148,7 @@ npm run build   # 重新產生離線版
 | `forest_rally_assets/` | 原始素材圖，遊戲用的貼圖由此加工而成 |
 | `rally_car_27/` | 賽車原始檔：Blender 檔、GLB、算圖與建模程式 |
 | `tools/` | 開發伺服器與離線版打包程式 |
+| `tools/blender/` | 樹木與灌木的產生程式：`trees.py` 用 Blender 長出植物並拍照，`pack.py` 合成遊戲貼圖 |
 
 新增的中文字如果不在 `offline/fonts/` 裡，離線版會改用電腦內建的字型顯示。
 
@@ -156,6 +157,7 @@ npm run build   # 重新產生離線版
 - 地面、植物與岩石：[Poly Haven](https://polyhaven.com)，CC0
 - 天空、遠山、林地地面、泥濺、路面胎痕、沙塵、排氣管火焰與彎道牌（`sky_*`、`hills`、`floor*`、`mud`、`ruts*`、`dust`、`flame`、`board`），以及 `cards*` 下方兩排的越橘、石楠、蕨與草：以 Gemini 生成
 - 賽車（`car.json`、`carpaint*`、`cockpit*`、`hands.json`）：由 Claude 操作 Blender 製作，車上的品牌與人名皆為虛構
+- 雲杉、白樺、落葉松、花楸與灌木（`trees2*`、`near2*`、`shrubs*`）：由 Claude 以 Blender 製作，樹皮紋理取自 `bark.webp`（Poly Haven，CC0）
 - 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT
 - 引擎聲（`engine.mp3`）：TheLittleCrow 錄製的 [Mini Cooper S 2019](https://freesound.org/people/TheLittleCrow/packs/37350/)，CC0，取自 Freesound，再剪成不同轉速的循環
 - 3D 程式庫：[three.js](https://threejs.org)，MIT

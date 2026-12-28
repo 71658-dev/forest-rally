@@ -2,7 +2,7 @@
 // flags and banners, a few buildings, falling leaves, and the hills on the horizon.
 import * as T from 'three';
 import { W, rng } from './stage.js';
-import { plants, plantMaterial, CARD } from './plants.js';
+import { plants, plantMaterial, bushes, bushMaterial, CARD, GROWN } from './plants.js';
 import { wood, TAME } from './trackside.js';
 
 const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), V = new T.Vector3(), S = new T.Vector3(), C = new T.Color();
@@ -104,10 +104,10 @@ export function scenery({ env, st, look, root, lods, hq, addHit, near, up, sites
     for (const l of cell.values()) { const m = new T.InstancedMesh(geo, mat, l.length); l.forEach(([a, , , c], i) => { m.setMatrixAt(i, a); m.setColorAt(i, typeof c === 'number' ? C.setScalar(c) : c); }); m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); root.add(m); lods.push([m, far]); } };
 
   { // undergrowth under the trees, and patches of bilberry in autumn colours
-    const l = [], q2 = rng(st.def.seed * 17 + 2), n = Math.round(st.N * (hq ? 38 : 13)); for (let k = 0; k < n; k++) { const i = Math.floor(q() * (st.N - 1)), d = 5 + q() ** 1.4 * 40, sd = q() < .5 ? -1 : 1, [x, z] = beside(st, i, sd * (W + d)), red = st.fbm(x * .045 + 70, z * .045, 2) > .10; if (d < 12 ? !red : roadAt(x, z) < W + 9) continue; if (d < 12 && st.locate(x, z, i).d < W + 4.2) continue;
-        const dens = red ? .95 : .62 + st.fbm(x * .06 + 11, z * .06, 2) * 1.5; if (q() > dens) continue; const old = red ? 4 : pick([2, 1, 4, 5, 2, 0]), s = red ? range(.5, 1) : range(.85, 1.5), v = q2(), kind = red ? (v < .70 ? 6 : v < .82 ? 7 : v < .90 ? 8 : 4) : v < .16 ? 8 : v < .34 ? 9 : v < .50 ? 6 : old, size = CARD[kind];
-        l.push([x, st.ground(x, z, i) - .06, z, q() * 6.283, size[0] * s, size[1] * s * 1.15, kind, (red && kind === 4 ? 2 : 0) + range(.7, 1.1)]); }
-    const mats = plantMaterial(env, A.ca, A.can, 8, 5, 4, 2, true, false), cell = new Map(); for (const p of l) { const k = Math.floor(p[0] / 40) + ',' + Math.floor(p[2] / 40); (cell.get(k) || cell.set(k, []).get(k)).push(p); } for (const c of cell.values()) { const m = plants(c, mats, false); m.receiveShadow = true; root.add(m); lods.push([m, hq ? 105 : 60]); }
+    const l = [], b = [], shrub = bushes(st, b), q2 = rng(st.def.seed * 17 + 2), n = Math.round(st.N * (hq ? 38 : 13)); for (let k = 0; k < n; k++) { const i = Math.floor(q() * (st.N - 1)), d = 5 + q() ** 1.4 * 40, sd = q() < .5 ? -1 : 1, [x, z] = beside(st, i, sd * (W + d)), red = st.fbm(x * .045 + 70, z * .045, 2) > .10; if (d < 12 ? !red : roadAt(x, z) < W + 9) continue; if (d < 12 && st.locate(x, z, i).d < W + 4.2) continue;
+        const dens = red ? .95 : .62 + st.fbm(x * .06 + 11, z * .06, 2) * 1.5; if (q() > dens) continue; const old = red ? 4 : pick([2, 1, 4, 5, 2, 0]), s = red ? range(.5, 1) : range(.85, 1.5), v = q2(), kind = red ? (v < .70 ? 6 : v < .82 ? 7 : v < .90 ? 8 : 4) : v < .16 ? 8 : v < .34 ? 9 : v < .50 ? 6 : old, size = CARD[kind], yaw = q() * 6.283, tint = range(.7, 1.1); if (d > 7 && kind < 6 && shrub(x, z, i, red ? .3 : .16)) continue;
+        l.push([x, st.ground(x, z, i) - .06, z, yaw, size[0] * s, size[1] * s * 1.15, kind, (red && kind === 4 ? 2 : 0) + tint]); }
+    for (const [list, mats] of [[l, plantMaterial(env, A.ca, A.can, 8, 5, 4, 2, true, false)], [b, bushMaterial(env, A)]]) { const cell = new Map(); for (const p of list) { const k = Math.floor(p[0] / 40) + ',' + Math.floor(p[2] / 40); (cell.get(k) || cell.set(k, []).get(k)).push(p); } for (const c of cell.values()) { const m = plants(c, mats, false); m.receiveShadow = true; root.add(m); lods.push([m, hq ? 105 : 60]); } }
   }
   { // young firs and pines coming up between the big ones
     const l = [], n = Math.round(st.N * (hq ? 2.6 : 1.2)), kinds = [[3, 8.87, 6.01], [6, 9.04, 5.94]]; for (let k = 0; k < n; k++) { const i = Math.floor(q() * (st.N - 1)), [x, z] = beside(st, i, (q() < .5 ? -1 : 1) * (W + 6 + q() ** 1.3 * 34)); if (roadAt(x, z) < W + 5 || st.fbm(x * .05 + 23, z * .05, 2) + q() * .5 < .16 || !quiet(x, z, 14) || blocked(x, z, .3)) continue; const [kind, h, w] = kinds[st.fbm(x * .011 + 9, z * .011, 2) > .06 ? 1 : 0], s = .13 + q() ** 2 * .24; l.push([x, st.ground(x, z, i) - .06, z, q() * 6.283, h * s, w * s * 1.15, kind, range(.75, 1.15)]); }
