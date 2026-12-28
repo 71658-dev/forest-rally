@@ -1,4 +1,4 @@
-# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses]
+# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber]
 import sys, os, json
 import numpy as np
 from PIL import Image
@@ -83,3 +83,10 @@ if 'houses' in todo:  # the sides of the cabin and the raised hide, and lengths 
     for k in ('cabin', 'tower'):
         g = J[k]; out[k] = dict(P=[round(e * 1000) for p in g['P'] for e in p], N=[e for n in g['N'] for e in n], U=[round(e) for p, u, v in g['T'] for e in ((at[p][0] + .5 + u * (at[p][2] - 1)) * 2, (at[p][1] + .5 + v * (at[p][3] - 1)) * 2)], K=[round(e * 99) for e in g['K']], I=g['I'])
     out['panes'] = J['panes']; out['window'] = at['window']; json.dump(out, open(f'{SRC}/homes.json', 'w'), separators=(',', ':')); print('houses', used, 'rows of', H, *(os.path.getsize(f'{SRC}/{f}') >> 10 for f in ('house.webp', 'house_n.webp', 'homes.json')), 'KB')
+if 'timber' in todo:  # three kinds of bark side by side, the ends in a column beside them
+    J = json.load(open(f'{D}/timber.json')); H = W = 1024; C = np.zeros((H, W, 3)); N = np.zeros((H, W, 3)); at = {}; B = 6
+    for k, x, y, w, h in [(k, i * 256, 0, 244, 1012) for i, k in enumerate(('pine', 'spruce', 'old'))] + [(k, 768, i * 256, 244, 244) for i, k in enumerate(('end0', 'end1', 'top', 'broken'))]:
+        z = np.load(f'{D}/timber_{k}.npz'); shade = z['o'].astype(float).clip(0, 1)[..., None]; c = (z['c'][..., :3].astype(float) * (.25 + .75 * shade) * 1.15).clip(0, 1); c = np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055); n = z['n'].astype(float) * 2 - 1; n[..., 1] *= -1; n = n * .5 + .5; at[k] = (x + B, y + B, w, h); wrap = h > w
+        for A, v in ((C, c), (N, n)): v = np.pad(v, ((0, 0), (B, B), (0, 0)), 'wrap' if wrap else 'edge'); A[y:y + h + 2 * B, x:x + w + 2 * B] = np.pad(v, ((B, B), (0, 0), (0, 0)), 'edge')
+    Image.fromarray((C * 255 + .5).astype(np.uint8)).save(f'{SRC}/timber.webp', quality=76, method=6); Image.fromarray((N * 255 + .5).clip(0, 255).astype(np.uint8)).save(f'{SRC}/timber_n.webp', quality=60, method=6)
+    json.dump({k: [dict(P=[round(e * 1000) for p in g['P'] for e in p], N=[e for n in g['N'] for e in n], U=[round(e) for p, u, v in g['T'] for e in ((at[p][0] + min(1, max(0, u)) * at[p][2]) * 4, (at[p][1] + .5 + min(1, max(0, v)) * (at[p][3] - 1)) * 4)], I=g['I']) for g in l] for k, l in J.items()}, open(f'{SRC}/timber.json', 'w'), separators=(',', ':')); print('timber', *(os.path.getsize(f'{SRC}/{f}') >> 10 for f in ('timber.webp', 'timber_n.webp', 'timber.json')), 'KB')
