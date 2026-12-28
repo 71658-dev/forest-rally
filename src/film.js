@@ -61,11 +61,11 @@ export class Film {
     // r: how open a spot is, g: light of the lamps that the air throws back, b: how much of the sun reaches it past what stands close by:
     // blades, tufts, shrubs and stones, which are too many and too small for the shadow maps
     this.shade = mat(`uniform vec2 uPx; uniform float uIn,uBeam,uTurn; uniform vec3 uLamp,uAim,uUp; uniform vec4 uSunV; uniform mat4 uCar; ${CAR} // the car has a shadow map of its own
-      void main(){ float z=far(v), open=1., mist=0., lit=1., g=fract(grain(gl_FragCoord.xy)+uTurn); vec3 p=at(v,z);
-        if(z<70.&&(uIn<.5||z>2.5)){ vec2 e=uPx; float l=far(v-vec2(e.x,0.)),r=far(v+vec2(e.x,0.)),d=far(v-vec2(0.,e.y)),t=far(v+vec2(0.,e.y));
-          vec3 dx=abs(l-z)<abs(r-z)?p-at(v-vec2(e.x,0.),l):at(v+vec2(e.x,0.),r)-p, dy=abs(d-z)<abs(t-z)?p-at(v-vec2(0.,e.y),d):at(v+vec2(0.,e.y),t)-p, n=normalize(cross(dx,dy));
+      void main(){ vec2 u=(floor(v/uPx+.25)+.5)*uPx; /* the middle of a point of the picture: between two, chance would choose which is read, and lines appear */ float z=far(u), open=1., mist=0., lit=1., g=fract(grain(gl_FragCoord.xy)+uTurn); vec3 p=at(u,z);
+        if(z<70.&&(uIn<.5||z>2.5)){ vec2 e=uPx; float l=far(u-vec2(e.x,0.)),r=far(u+vec2(e.x,0.)),d=far(u-vec2(0.,e.y)),t=far(u+vec2(0.,e.y));
+          vec3 dx=abs(l-z)<abs(r-z)?p-at(u-vec2(e.x,0.),l):at(u+vec2(e.x,0.),r)-p, dy=abs(d-z)<abs(t-z)?p-at(u-vec2(0.,e.y),d):at(u+vec2(0.,e.y),t)-p, n=normalize(cross(dx,dy));
           const float R=.75; vec2 w=min(vec2(.16),R*.5*uP.xy/z); float s=0.;
-          for(int i=0;i<6;i++){ float a=(float(i)+g)*2.399963, q=(float(i)+.5)/6.; vec2 o=v+vec2(cos(a),sin(a))*q*w; vec3 k=at(o,far(o))-p; float kk=dot(k,k); s+=max(0.,1.-kk/(R*R))*max(0.,dot(k,n)-.012-z*.0016)/sqrt(kk+.004); }
+          for(int i=0;i<6;i++){ float a=(float(i)+g)*2.399963, q=(float(i)+.5)/6.; vec2 o=u+vec2(cos(a),sin(a))*q*w; vec3 k=at(o,far(o))-p; float kk=dot(k,k); s+=max(0.,1.-kk/(R*R))*max(0.,dot(k,n)-.012-z*.0016)/sqrt(kk+.004); }
           open=mix(pow(max(0.,1.-s*.3525),1.5),1.,smoothstep(35.,70.,z));
           if(uSunV.w>0.&&z<50.&&!ofCar(p)){ float reach=.35+.035*z, thick=.10+.030*z; vec3 b=p+n*(.004+.0025*z); for(int i=0;i<8;i++){ float f=(float(i)+g)/8.; vec3 k=b+uSunV.xyz*reach*f*(.35+.65*f); vec2 o=(k.xy/-k.z*uP.xy-uP.zw)*.5+.5; if(o.x<0.||o.y<0.||o.x>1.||o.y>1.) break; float q=-k.z-far(o); if(q>.004+.0012*z&&q<thick){ lit=ofCar(k)?1.:0.; break; } }
             lit=mix(1.-uSunV.w*(1.-lit),1.,smoothstep(25.,50.,z)); } }
@@ -73,7 +73,7 @@ export class Film {
         gl_FragColor=vec4(open,min(1.,mist),lit,1.); }`);
     this.copy = mat('uniform sampler2D tC; void main(){ gl_FragColor=vec4(texelFetch(tC,ivec2(gl_FragCoord.xy),0).rgb,1.); }');
     // blur over the size of the noise, without crossing edges; the pictures to come do the rest
-    this.soft = mat(`uniform sampler2D tS; uniform vec2 uPx; void main(){ float z=far(v),w=0.; vec3 s=vec3(0.); for(int i=0;i<3;i++) for(int j=0;j<3;j++){ vec2 o=v+(vec2(float(i),float(j))-1.)*uPx*2.6; float k=exp(-abs(far(o)-z)/(.02*z+.05)*1.5)+.001; s+=texture2D(tS,o).rgb*k; w+=k; } gl_FragColor=vec4(s/w,1.); }`);
+    this.soft = mat(`uniform sampler2D tS; uniform vec2 uPx; void main(){ float z=far((floor(v/uPx+.25)+.5)*uPx),w=0.; vec3 s=vec3(0.); for(int i=0;i<3;i++) for(int j=0;j<3;j++){ vec2 o=v+(vec2(float(i),float(j))-1.)*uPx*2.6; float k=exp(-abs(far((floor(o/uPx+.25)+.5)*uPx)-z)/(.02*z+.05)*1.5)+.001; s+=texture2D(tS,o).rgb*k; w+=k; } gl_FragColor=vec4(s/w,1.); }`);
     // Puts the new picture (tC) and those before it (tH) together. For each spot on the screen: where was it in the last picture? What was there counts for most,
     // as long as it could also be here: it is held within the range of the points around in the new picture. Alpha tells the lens which spots belong to the car.
     this.join = mat(`${OPEN} vec3 shut(vec3 c){ return sqrt(c/(1.+c)); }
@@ -108,7 +108,7 @@ export class Film {
   // part: how many points are drawn along a side for each one that the canvas could have at most
   fit() { const { x: X, y: Y } = this.R.getDrawingBufferSize(this.size), x = Math.max(2, Math.round(X * this.part)), y = Math.max(2, Math.round(Y * this.part)), u = this.u;
     if (this.w !== x || this.h !== y) { this.drop(); this.w = x; this.h = y;
-      const scene = () => Object.assign(new T.WebGLRenderTarget(x, y, { type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2', colorSpace: T.LinearSRGBColorSpace, depthTexture: new T.DepthTexture(x, y, T.UnsignedIntType) }), { isXRRenderTarget: true }); /* three.js then uses the tone curve here too */ this.full = scene(); this.other = scene(); this.fresh = true; const half = () => new T.WebGLRenderTarget(Math.ceil(x / 2), Math.ceil(y / 2), { depthBuffer: false }); this.a = half(); this.b = half(); u.uPx.value.set(1 / x, 1 / y); }
+      const scene = () => Object.assign(new T.WebGLRenderTarget(x, y, { type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2', colorSpace: T.LinearSRGBColorSpace, depthTexture: new T.DepthTexture(x, y, T.UnsignedIntType) }), { isXRRenderTarget: true }); /* three.js then uses the tone curve here too */ this.full = scene(); this.other = scene(); const half = () => new T.WebGLRenderTarget(Math.ceil(x / 2), Math.ceil(y / 2), { depthBuffer: false }); this.a = half(); this.b = half(); u.uPx.value.set(1 / x, 1 / y); }
     if (this.W !== X || this.H !== Y) { for (const h of this.kept || []) h.dispose(); this.W = X; this.H = Y; const all = () => new T.WebGLRenderTarget(X, Y, { type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2', depthBuffer: false }); this.kept = [all(), all()]; u.uPo.value.set(1 / X, 1 / Y); this.fresh = true; } }
   drop() { for (const k of ['full', 'other', 'a', 'b']) { this[k]?.depthTexture?.dispose(); this[k]?.dispose(); this[k] = null; } }
   free() { this.drop(); for (const h of this.kept || []) h.dispose(); this.kept = null; this.w = this.W = 0; }
