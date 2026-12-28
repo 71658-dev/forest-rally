@@ -3,13 +3,12 @@
 import * as T from 'three';
 import { track } from './loading.js';
 import { TAME } from './trackside.js';
-import { picture } from './pictures.js';
-import { squeeze } from './squeeze.js';
+import { inTwo, RANK } from './detail.js';
 
 const NB = 28, FPS = 15, got = {}; let A = null;
 const TURN = [0, .12, .28, .45, .72, 1, ...[0, 1].flatMap(() => [.45, .45, .45, .45, .45, .45, .45, 0, 0, 0, 0])]; // how much each bone follows the car
 const raw = (s, K) => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new K(a.buffer); };
-const pic = (u, srgb, an) => picture(u).then(i => { const t = new T.Texture(i); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = an; t.needsUpdate = true; return squeeze(t, srgb); });
+const pic = (u, srgb, an) => inTwo(u, i => { const t = new T.Texture(i); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = an; t.needsUpdate = true; return t; }, srgb, RANK.rest);
 
 export async function loadCrowd(hq) {
   const k = hq ? 1 : 0; return A = await (got[k] ||= (async () => {

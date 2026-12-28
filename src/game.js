@@ -16,6 +16,7 @@ import { Film, FINE } from './film.js';
 import { Sound } from './sound.js';
 import { Pads } from './touch.js'; import { Screen } from './screen.js';
 import { PadMenu, firstPad, Rumble } from './gamepad.js';
+import { go as finer, hold, reset } from './detail.js';
 import { track, get, carPart, tell, cover, uncover, fail } from './loading.js';
 
 const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -37,7 +38,7 @@ let ratio = 1; const setQ = () => { ratio = Math.min(devicePixelRatio || 1, opt.
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000); sweep(scene);
 const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; R.setPixelRatio(r); size(); });
 let stale = true; const size = () => { stale = true; const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dust && (dust.m.uniforms.h.value = h * ratio * .9); };
-let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size); cvs.addEventListener('webglcontextrestored', () => stale = true);
+let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size); cvs.addEventListener('webglcontextrestored', () => { stale = true; reset(); });
 
 // ---------- car ----------
 const dirt = { value: 0 }, dry_ = { value: 1 }, splash = { value: null }, car = { root: new T.Group(), body: new T.Group(), wheels: [], ghost: null }; scene.add(car.root); car.root.add(car.body);
@@ -112,7 +113,7 @@ async function shaders() {
 const fresh = () => Object.assign(newCar(st), { grip: look.grip || 1 }), bkey = (id = opt.stage) => `best.${id}${dry() ? '' : '.rain'}`; // rain has its own records
  function loadBest() { G.best = store.get(bkey(), null); }
 let menuCam = 0;
-async function open() { cover(!built); try { await prepare(); menu(); draw(.016); await wait(30); uncover(); } catch (e) { built = ''; fail(e); } } // the first picture is drawn behind the cover
+async function open() { cover(!built); hold(); try { await prepare(); menu(); draw(.016); await wait(30); uncover(); if (G.ready) finer(); } catch (e) { built = ''; fail(e); } } // the first picture is drawn behind the cover
 function show(id) { for (const k of ['menu', 'pause', 'end']) $(k).hidden = k !== id; $('hud').hidden = id === 'menu' || id === 'end'; pads.clear(); padsUI(); size(); }
 function padsUI() { $('touch').hidden = !pads.on; document.body.classList.toggle('touch', pads.on); } pads.onswitch = padsUI;
 function begin() { if (!st || !world) return; snd.start(); full.start(); store.set('opt', opt); G.c = fresh(); G.mode = 'count'; G.count = 3.6; G.clock = G.pen = 0; G.splits = []; G.rec = []; G.noteI = 0; G.spoke = -1; dirt.value = 0; dust.clear(); tracks.clear(); camV.set(0, 0, 0); camInit = true; $('split').textContent = ''; show(''); cvs.focus(); hud(true); }
@@ -222,4 +223,4 @@ Object.assign(G, { pads, pause, cock, shade, pace, draw, paint: shoot, film, beg
 
 // ---------- start ----------
 menuUI(); show('menu'); size(); requestAnimationFrame(frame);
-open().then(() => { G.ready = !!built; if (built) cock.load(opt.q === '1').catch(e => console.warn('cockpit', e)); });
+open().then(() => { G.ready = !!built; return built && cock.load(opt.q === '1').catch(e => console.warn('cockpit', e)); }).then(finer); // the inside of the car comes before the finer pictures

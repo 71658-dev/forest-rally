@@ -31,7 +31,7 @@ for (const [family, file, weights] of [['Noto Sans TC', 'noto-sans-tc', [400, 70
 // 3. 素材
 let data = '';
 for (const f of (await readdir(at('src'))).sort()) {
-  if (/\.(webp|mp3)$/.test(f) && f !== 'load.webp') data += `<script type="text/plain" data-f="${f}">${await b64('src', f)}</script>\n`;
+  if (/\.(webp|mp3)$/.test(f) && f !== 'load.webp' && !f.endsWith('_0.webp')) data += `<script type="text/plain" data-f="${f}">${await b64('src', f)}</script>\n`;
   if (f.endsWith('.json')) { const t = await text('src', f); if (t.includes('</')) throw new Error(f + ' 含有 </'); data += `<script type="text/plain" data-f="${f}">${t}</script>\n`; }
 }
 const helper = `<script>

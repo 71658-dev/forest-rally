@@ -5,8 +5,8 @@ import { W, smooth as ss, rng } from './stage.js';
 import { loadCrowd, buildCrowd } from './crowd.js';
 import { loadPlants, buildPlants, plantMaterial, TREE } from './plants.js';
 import { trackside, stakesAndTape } from './trackside.js';
-import { squeeze } from './squeeze.js';
 import { picture, unpacked } from './pictures.js';
+import { inTwo, starter, groundLater, RANK } from './detail.js';
 import { landmarks, rockMaterial, scenery } from './scenery.js';
 import { WET, rain } from './weather.js';
 import { FINE } from './film.js';
@@ -33,13 +33,13 @@ let A = null; const got = {}; export const pictures = () => A;
 export async function loadAssets(hq) {
   if (A && A.hq === hq) return A;
   // Each picture goes to the graphics chip as soon as it is here, while the others are still on their way.
-  const s = hq ? '' : '_s', N = hq ? 1024 : 512, arr = async (suf, srgb) => { const d = new Uint8Array(N * N * 4 * LAYER.length); await Promise.all(LAYER.map(async (l, i) => unpacked(await picture(l + suf), false, b => { const [, g] = cv(N, N); g.drawImage(b, 0, 0, N, N); d.set(g.getImageData(0, 0, N, N).data, i * N * N * 4); }))); const t = new T.DataArrayTexture(d, N, N, LAYER.length); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? hq ? 6 : 2 : hq ? 2 : 1; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t; };
-  const tx = async (u, srgb, more) => { const t = new T.Texture(await picture(u)); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = hq ? 4 : 1; t.needsUpdate = true; return Object.assign(t, more); };
-  const sq = (u, srgb, alpha, more) => tx(u, srgb, more).then(t => squeeze(t, alpha)), sk = u => tx(u, false, { generateMipmaps: false, minFilter: T.LinearFilter, wrapS: T.RepeatWrapping }), tile = { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, flipY: false };
+  const s = hq ? '' : '_s', N = hq ? 1024 : 512, arr = async (suf, srgb) => { const d = new Uint8Array(N * N * 4 * LAYER.length); await Promise.all(LAYER.map(async (l, i) => unpacked(await picture(starter(l + suf)), false, b => { const [, g] = cv(N, N); g.drawImage(b, 0, 0, N, N); d.set(g.getImageData(0, 0, N, N).data, i * N * N * 4); }))); const t = new T.DataArrayTexture(d, N, N, LAYER.length); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? hq ? 6 : 2 : hq ? 2 : 1; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; if (LAYER.some(l => starter(l + suf) !== l + suf)) groundLater(t, LAYER.map(l => l + suf), N); return t; };
+  const tex = (i, srgb, more) => { const t = new T.Texture(i); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = hq ? 4 : 1; t.needsUpdate = true; return Object.assign(t, more); }, tx = async (u, srgb, more) => tex(await picture(u), srgb, more);
+  const sq = (u, srgb, alpha, more) => inTwo(u, i => tex(i, srgb, more), !!alpha, RANK[u.startsWith('trees') ? 'trees' : 'rest']), sk = u => tx(u, false, { generateMipmaps: false, minFilter: T.LinearFilter, wrapS: T.RepeatWrapping }), tile = { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, flipY: false };
   const all = { alb: arr('.webp', true), nrm: arr('_n.webp'), tr: sq(`trees${s}.webp`, true, true), trn: sq(`trees_n${s}.webp`), tr2: sq(`trees2${s}.webp`, true, true), tr2n: sq(`trees2_n${s}.webp`), sh: sq(`shrubs${s}.webp`, true, true), shn: sq(`shrubs_n${s}.webp`), ca: sq(`cards${s}.webp`, true, true), can: sq(`cards_n${s}.webp`), rock: sq('rock.webp', true, false, tile), rockn: sq('rock_n.webp', false, false, tile), dusk: sk('sky_dusk.webp'), night: sk('sky_night.webp'), hills: tx('hills.webp', true, { wrapS: T.MirroredRepeatWrapping }), puff: tx('dust.webp', true),
     rocks: got.rocks ||= track('rocks.json', fetch('rocks.json').then(r => r.json())) };
   const [, , ...v] = await Promise.all([loadCrowd(hq), loadPlants(hq), ...Object.values(all)]), old = A; A = { hq }; Object.keys(all).forEach((k, i) => A[k] = v[i]);
-  for (const k in old) if (old[k].isTexture) old[k].dispose(); return A;
+  for (const k in old) if (old[k].isTexture) { old[k].userData.gone = true; old[k].dispose(); } return A;
 }
 
 // Rear lights: x and z of the point between them, and the way the back of the car looks; how bright they are
