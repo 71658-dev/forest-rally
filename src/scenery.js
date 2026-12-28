@@ -41,39 +41,8 @@ export function landmarks(st, crowd) {
   return out;
 }
 
-// Boxes of sawn timber joined into one mesh; the grain runs along the longest side.
-class Timber {
-  constructor(q) { this.q = q; this.P = []; this.N = []; this.U = []; this.K = []; this.I = []; }
-  box(w, h, d, at, color) {
-    const g = new T.BoxGeometry(w, h, d), p = g.attributes.position, n = g.attributes.normal, b = this.P.length / 3, long = w >= h && w >= d ? 0 : h >= d ? 1 : 2, du = this.q(), dv = this.q(), nm = new T.Matrix3().getNormalMatrix(at); C.set(color); const k = .85 + this.q() * .3;
-    for (let i = 0; i < p.count; i++) { const a = [p.getX(i), p.getY(i), p.getZ(i)], f = [n.getX(i), n.getY(i), n.getZ(i)], face = f.findIndex(e => Math.abs(e) > .5), ax = [0, 1, 2].filter(e => e !== face), u = ax.includes(long) ? long : ax[0], v = ax.find(e => e !== u);
-      V.set(...a).applyMatrix4(at); this.P.push(V.x, V.y, V.z); V.set(...f).applyMatrix3(nm).normalize(); this.N.push(V.x, V.y, V.z); this.U.push(a[u] * .8 + du, a[v] * .8 + dv); this.K.push(C.r * k, C.g * k, C.b * k); }
-    for (let i = 0; i < g.index.count; i++) this.I.push(b + g.index.getX(i)); return this;
-  }
-  mesh(mat) { const g = new T.BufferGeometry(); for (const [k, a, n] of [['position', this.P, 3], ['normal', this.N, 3], ['uv', this.U, 2], ['color', this.K, 3]]) g.setAttribute(k, new T.Float32BufferAttribute(a, n)); g.setIndex(this.I); g.computeBoundingSphere(); const m = new T.Mesh(g, mat); m.boundingSphere = g.boundingSphere; m.castShadow = m.receiveShadow = true; return m; }
-}
-const RED = 0x9c3524, TRIM = 0xe9e2d2, DARK = 0x54483c, RAW = 0xb7a486;
-function cabin(b, { x, z, lo, hi, yaw }, panes) { // 5.2 x 4.2 m, door and windows towards the road (+z)
-  const at = place(x, hi + .12, z, yaw), put = (w, h, d, a, c, ...r) => b.box(w, h, d, new T.Matrix4().multiplyMatrices(at, place(...a, 0, 1, 1, 1, ...r)), c), w = 5.2, d = 4.2, h = 2.35, base = hi - lo + .7;
-  for (const a of [-1, 0, 1]) for (const c of [-1, 1]) put(.34, base, .34, [a * (w / 2 - .25), -base / 2, c * (d / 2 - .25)], 0x8a857c);
-  put(w, .16, d, [0, .02, 0], DARK); for (const c of [-1, 1]) { put(w, h, .12, [0, h / 2 + .1, c * d / 2], RED); put(.12, h, d, [c * w / 2, h / 2 + .1, 0], RED); for (const e of [-1, 1]) put(.16, h, .16, [c * w / 2, h / 2 + .1, e * d / 2], TRIM); }
-  for (let k = -12; k <= 12; k++) for (const c of [-1, 1]) put(.045, h, .03, [k * .21, h / 2 + .1, c * (d / 2 + .07)], RED); // battens
-  const rise = 1.35, n = 7; for (const c of [-1, 1]) for (let k = 0; k < n; k++) { const f = (k + .5) / n, hw = d / 2 * (1 - f); put(.12, rise / n + .01, hw * 2, [c * w / 2, h + .1 + f * rise, 0], RED); } // gables
-  const sl = Math.atan2(rise, d / 2), L = Math.hypot(rise, d / 2) + .5; for (const c of [-1, 1]) { put(w + .8, .09, L, [0, h + .17 + rise / 2 - .1, c * (d / 4 + .13)], DARK, c * sl); for (const e of [-1, 1]) put(.06, .2, L, [e * (w / 2 + .4), h + .17 + rise / 2 - .1, c * (d / 4 + .13)], TRIM, c * sl); for (let k = 1; k < 6; k++) { const f = k / 6 * L - .3; put(w + .8, .035, .05, [0, h + .20 + rise - f * Math.sin(sl), c * f * Math.cos(sl)], 0x3e362d, c * sl); } }
-  put(.6, 1.5, .6, [1.3, h + rise + .15, -.5], 0x77716a); put(.72, .1, .72, [1.3, h + rise + .92, -.5], 0x5c5751);
-  const f = d / 2 + .1; put(.95, 1.95, .06, [-.2, 1.1, f], 0x3f5a4c); for (const e of [-.55, .55]) put(.1, 2.1, .09, [-.2 + e, 1.15, f], TRIM); put(1.2, .1, .09, [-.2, 2.2, f], TRIM);
-  for (const wx of [-1.7, 1.45]) { panes.push(new T.Matrix4().multiplyMatrices(at, place(wx, 1.45, f, 0, .95, .85, 1))); for (const e of [-.5, 0, .5]) put(e ? .1 : .045, .95, .08, [wx + e, 1.45, f], TRIM); for (const e of [-.45, 0, .45]) put(1.1, e ? .1 : .045, .08, [wx, 1.45 + e, f], TRIM); }
-  put(2.6, .1, 1.3, [-.2, -.02, d / 2 + .75], RAW); for (const e of [-1.35, .95]) put(.1, base, .1, [e, -base / 2, d / 2 + 1.3], RAW); put(1.5, .1, .35, [-.2, -.28, d / 2 + 1.6], RAW);
-  for (let r = 0; r < 6; r++) for (let k = 0; k < 11 - (r > 4 ? 3 : 0); k++) put(.13, .13, .42, [w / 2 + .32, .02 + r * .145, -1.6 + k * .15], k % 3 ? 0xa98f6b : 0x8c7352); // firewood along the wall
-}
-function tower(b, { x, z, lo, hi, yaw }) { // raised hide with a ladder
-  const at = place(x, hi, z, yaw), put = (w, h, d, a, c, ...r) => b.box(w, h, d, new T.Matrix4().multiplyMatrices(at, place(...a, 0, 1, 1, 1, ...r)), c), H = 3.6, dn = hi - lo + .4, s = .85;
-  for (const a of [-1, 1]) for (const c of [-1, 1]) put(.13, H + dn, .13, [a * (s + .12), (H - dn) / 2, c * (s + .12)], RAW, c * -.035, a * .035);
-  for (const a of [-1, 1]) for (const e of [-1, 1]) { put(.07, 2.7, .05, [a * (s + .2), 1.7, 0], RAW, e * .72); put(2.7, .07, .05, [0, 1.7, -(s + .2)], RAW, 0, e * .85); }
-  put(2.1, .1, 2.1, [0, H, 0], DARK); for (const [w, d, a, c] of [[2, .07, 0, 1], [2, .07, 0, -1], [.07, 2, 1, 0], [.07, 2, -1, 0]]) { put(w, .95, d, [a * .98, H + .5, c * .98], RAW); put(w, .28, d, [a * .98, H + 1.72, c * .98], RAW); }
-  for (const a of [-1, 1]) for (const c of [-1, 1]) put(.1, 1.9, .1, [a * .95, H + .95, c * .95], RAW); put(2.5, .07, 2.6, [0, H + 1.98, 0], DARK, .12);
-  for (const a of [-.26, .26]) put(.07, H + .6 + dn, .07, [a, (H + .3 - dn) / 2, s + .75], RAW, -.17); for (let k = 0; k < 11; k++) { const y = .15 + k * .34; put(.58, .05, .06, [0, y, s + .75 - (y - (H + .3 - dn) / 2) * Math.tan(.17)], RAW); }
-}
+// The cabin and the raised hide, built board by board in Blender (tools/blender/houses.py): simple shapes with pictures of the real ones on them. K: how much sky a corner sees.
+function building({ P, N, U, K, I }) { const g = new T.BufferGeometry(); for (const [k, v, n, by] of [['position', P, 3, 1000], ['normal', N, 3, 99], ['uv', U, 2, 4096]]) g.setAttribute(k, new T.Float32BufferAttribute(v.map((x, i) => k === 'uv' && i % 2 ? x / by * 2 : x / by), n)); g.setAttribute('color', new T.Float32BufferAttribute(K.flatMap(k => [k / 99, k / 99, k / 99]), 3)); g.setIndex(I); g.computeBoundingSphere(); return g; }
 
 // ---------- a straw bale: five pictures of one made in Blender (tools/blender/trees.py), each a little larger than its side, so that loose straw sticks out beyond the edges ----------
 function baleShape(hq) {
@@ -174,8 +143,11 @@ export function scenery({ env, st, look, root, lods, hq, addHit, near, up, sites
     if (leg.length) copies(new T.BoxGeometry(1, 1, 1), wood(0xd8c3a0), leg, 160);
   }
   { // cabins and raised hides
-    const mat = wood(), panes = []; mat.vertexColors = true; for (const s of sites) { const b = new Timber(q); if (s.kind === 'cabin') { cabin(b, s, panes); for (const [a, c] of [[-1.5, -1], [0, -1], [1.5, -1], [-1.5, 1], [0, 1], [1.5, 1]]) addHit(s.x + Math.cos(s.yaw) * a + Math.sin(s.yaw) * c, s.z - Math.sin(s.yaw) * a + Math.cos(s.yaw) * c, 1.25); } else { tower(b, s); addHit(s.x, s.z, 1.15); } const m = b.mesh(mat); root.add(m); lods.push([m, 260]); }
-    if (panes.length) { const m = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: new T.Color(1, .56, .20).multiplyScalar(look.sky < .5 ? .75 : .8) }), panes.length); panes.forEach((a, i) => m.setMatrixAt(i, a)); m.computeBoundingSphere(); root.add(m); }
+    const H = A.homes, shape = { cabin: building(H.cabin), tower: building(H.tower) }, mat = new T.MeshStandardMaterial({ map: A.house, normalMap: A.housen, roughness: .9, vertexColors: true }), panes = []; mat.onBeforeCompile = TAME;
+    for (const s of sites) { const cabin = s.kind === 'cabin', m = new T.Mesh(shape[s.kind].clone().applyMatrix4(place(s.x, s.hi + (cabin ? .12 : 0), s.z, s.yaw)), mat); m.castShadow = m.receiveShadow = true; root.add(m); lods.push([m, 260]);
+      if (!cabin) { addHit(s.x, s.z, 1.15); continue; } for (const [x, y, z, w, h] of H.panes) panes.push(new T.Matrix4().multiplyMatrices(place(s.x, s.hi + .12, s.z, s.yaw), place(x, y, z, 0, w, h, 1)));
+      for (const [a, c] of [[-1.5, -1], [0, -1], [1.5, -1], [-1.5, 1], [0, 1], [1.5, 1]]) addHit(s.x + Math.cos(s.yaw) * a + Math.sin(s.yaw) * c, s.z - Math.sin(s.yaw) * a + Math.cos(s.yaw) * c, 1.25); }
+    if (panes.length) { const [x, y, w, h] = H.window, g = new T.PlaneGeometry(1, 1), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (x + 1 + uv.getX(i) * (w - 2)) / 2048, (y + 1 + (1 - uv.getY(i)) * (h - 2)) / 1024); const m = new T.InstancedMesh(g, new T.MeshBasicMaterial({ map: A.house, color: new T.Color().setScalar(look.sky < .5 ? .9 : 1) }), panes.length); panes.forEach((a, i) => m.setMatrixAt(i, a)); m.computeBoundingSphere(); root.add(m); }
   }
   { // leaves in the air: a box of them goes with the camera, each leaf keeps its place in the world
     const n = hq ? 110 : 45, P = new Float32Array(n * 3).map(() => q()), g = new T.BufferGeometry(), eye = { value: new T.Vector3() }, night = look.sky < .5; g.setAttribute('position', new T.BufferAttribute(P, 3));
