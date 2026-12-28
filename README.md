@@ -32,7 +32,7 @@
 
 **https://71658-dev.github.io/forest-rally/**
 
-用電腦或手機的瀏覽器開啟就能玩。第一次要下載約 18 MB（流暢畫質）或 29 MB（精細畫質）。
+用電腦或手機的瀏覽器開啟就能玩。第一次下載約 10 MB 就能開始，其餘的細節貼圖會在開始後陸續補上，總共約 20 MB（流暢畫質）或 31 MB（精細畫質）。
 
 ### 全螢幕
 
@@ -127,6 +127,7 @@ npm run build   # 重新產生離線版
 | `src/weather.js` | 雨絲、濕路面與積水倒影 |
 | `src/light.js` | 陽光陰影（近處陰影分批重畫）與車燈 |
 | `src/pictures.js` | 下載圖片，並請瀏覽器在背景解開 |
+| `src/detail.js` | 先用小貼圖開始遊戲，再逐步換成完整貼圖 |
 | `src/squeeze.js` | 載入時由顯示卡壓縮貼圖，並清掉換下來的賽段 |
 | `src/scenery.js` | 林下植物、岩石、圍籬、石牆、草捆、旗幟、小木屋、落葉與遠山 |
 | `src/crowd.js` | 觀眾 |
@@ -149,6 +150,7 @@ npm run build   # 重新產生離線版
 | `rally_car_27/` | 賽車原始檔：Blender 檔、GLB、算圖與建模程式 |
 | `tools/` | 開發伺服器與離線版打包程式 |
 | `tools/blender/` | 樹木與灌木的產生程式：`trees.py` 用 Blender 長出植物並拍照，`pack.py` 合成遊戲貼圖 |
+| `tools/starters.py` | 產生一開始用的小貼圖（`*_0.webp`），相關貼圖改過後要重跑 |
 
 新增的中文字如果不在 `offline/fonts/` 裡，離線版會改用電腦內建的字型顯示。
 
