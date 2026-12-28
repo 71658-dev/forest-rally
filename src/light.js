@@ -21,8 +21,12 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
     if(k<1.) s=wideCompare(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,vec3(a.xy,a.z+directionalLightShadows[0].shadowBias));
     if(k>0.) s=mix(s,max(g.x,g.y)<.99?softCompare(directionalShadowMap[1],b):1.,k);
     if(max(h.x,h.y)<.99&&s>0.){ vec3 q=vec3(c.xy,min(c.z+directionalLightShadows[2].shadowBias,.9999)); float w=directionalLightShadows[2].shadowRadius;
-      if(w<.01) s=min(s,softCompare(directionalShadowMap[2],q));
-      else { float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),t=0.,d=cx.x*cy.y-cx.y*cy.x; vec2 sl=abs(d)<1e-12?vec2(0.):clamp(vec2(cx.z*cy.y-cx.y*cy.z,cx.x*cy.z-cx.z*cy.x)/d,-2.,2.); /* the surface goes on under the spots read beside this one, or it would shade itself in dots */ for(int i=0;i<4;i++){ float r=w*sqrt((float(i)+.5)/4.); vec2 o=vec2(cos(a),sin(a))*r; t+=softCompare(directionalShadowMap[2],q+vec3(o,dot(sl,o)-.004)); a+=2.399963; } s=min(s,t*.25); } } // the moon behind thin cloud throws no sharp edge
+      #if NUM_SPOT_LIGHTS == 0
+      s=min(s,softCompare(directionalShadowMap[2],q));
+      #else // only at night, when the headlights are on
+      { float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),t=0.,d=cx.x*cy.y-cx.y*cy.x; vec2 sl=abs(d)<1e-12?vec2(0.):clamp(vec2(cx.z*cy.y-cx.y*cy.z,cx.x*cy.z-cx.z*cy.x)/d,-2.,2.); /* the surface goes on under the spots read beside this one, or it would shade itself in dots */ for(int i=0;i<4;i++){ float r=w*sqrt((float(i)+.5)/4.); vec2 o=vec2(cos(a),sin(a))*r; t+=softCompare(directionalShadowMap[2],q+vec3(o,dot(sl,o)-.004)); a+=2.399963; } s=min(s,t*.25); }
+      #endif
+      } // the moon behind thin cloud throws no sharp edge
     return s; }
   #endif
 #endif`);
@@ -37,9 +41,34 @@ swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma
 // The surroundings mirrored in a rough surface look the same as their light from all around, which has just been read: no second reading for them.
 swap('lights_fragment_maps', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', `
   #if defined( RE_IndirectDiffuse ) && defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV )
-  if(material.roughness>.8) radiance+=iblIrradiance*RECIPROCAL_PI; else
+  #if defined( MATTE )
+  radiance+=iblIrradiance*RECIPROCAL_PI;
+  #elif defined( DOME )
+  { vec3 r=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix); radiance+=mix(texture2D(tDome,r.xz/(1.+abs(r.y))*.5+.5).rgb*envMapIntensity,iblIrradiance*RECIPROCAL_PI,smoothstep(.3,.8,material.roughness)); }
+  #else
+  if(material.roughness>.8) radiance+=iblIrradiance*RECIPROCAL_PI; else radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness);
   #endif
-  radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness);`);
+  #else
+  radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness);
+  #endif`); // MATTE: a surface that is rough all over. DOME: one that only ever mirrors the sky (the ground), as one small picture shows it
+// Light from all around, by direction: nine colours are enough for it, since it changes so slowly. That takes a few sums where three.js looks for the right face
+// of a picture of the surroundings and reads it, for every spot of every surface.
+const AROUND = new Float32Array(27);
+swap('envmap_physical_pars_fragment', '#ifdef USE_ENVMAP', '#ifdef USE_ENVMAP\nuniform vec3 uAround[9];\n#ifdef DOME\nuniform sampler2D tDome;\n#endif');
+swap('envmap_physical_pars_fragment', /vec4 envMapColor = textureCubeUV\( envMap, envMapRotation \* worldNormal, 1\.0 \);\s*return PI \* envMapColor\.rgb \* envMapIntensity;/, `vec3 q=worldNormal;
+  return PI*envMapIntensity*max(vec3(0.),uAround[0]+uAround[1]*q.x+uAround[2]*q.y+uAround[3]*q.z+uAround[4]*(q.x*q.y)+uAround[5]*(q.y*q.z)+uAround[6]*(q.z*q.x)+uAround[7]*(q.y*q.y)+uAround[8]*(q.x*q.x-q.z*q.z));`);
+for (const k of ['standard', 'physical']) T.ShaderLib[k].uniforms.uAround = { value: AROUND };
+export const DOME = { value: null }; // the upper half of the surroundings as a small round picture, for ground that mirrors the sky where it is wet
+// Works out the nine colours from the picture that three.js has made of the surroundings: reads it in directions spread evenly over the ball, and finds the sum that fits best.
+export function surround(R, env) {
+  const w = 24, h = 16, H = env.height, D = 128, sky = surround.sky ||= new T.WebGLRenderTarget(D, D, { type: T.HalfFloatType, depthBuffer: false }), to = new T.WebGLRenderTarget(w, h, { depthBuffer: false }), scene = new T.Scene(), cam = new T.Camera(), was = R.getRenderTarget(), up = Math.log2(H) - 2;
+  const m = new T.ShaderMaterial({ uniforms: { envMap: { value: env.texture }, uDome: { value: 0 } }, defines: { ENVMAP_TYPE_CUBE_UV: '', CUBEUV_TEXEL_WIDTH: 1 / (3 * Math.max(2 ** up, 112)), CUBEUV_TEXEL_HEIGHT: 1 / H, CUBEUV_MAX_MIP: up.toFixed(1) }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `uniform sampler2D envMap; uniform float uDome;\n#include <common>\n#include <cube_uv_reflection_fragment>\nvoid main(){ if(uDome>0.){ vec2 q=gl_FragCoord.xy/uDome*2.-1.; float l=dot(q,q); if(l>1.){ q/=l; l=1./l; } gl_FragColor=vec4(textureCubeUV(envMap,normalize(vec3(2.*q.x,1.-l,2.*q.y)),.16).rgb,1.); return; } vec2 k=floor(gl_FragCoord.xy); float i=k.y*${w}.+k.x,y=1.-(2.*i+1.)/${w * h}.,a=i*2.39996323,r=sqrt(1.-y*y); vec3 c=textureCubeUV(envMap,vec3(cos(a)*r,y,sin(a)*r),1.).rgb; float m=max(max(c.r,max(c.g,c.b)),.002); gl_FragColor=vec4(c/m,sqrt(m/16.)); }` /* plain bytes, which every chip can read back */ });
+  const q = new T.Mesh(new T.PlaneGeometry(2, 2), m); q.frustumCulled = false; scene.add(q); const raw = new Uint8Array(w * h * 4), px = new Float32Array(w * h * 4); R.setRenderTarget(to); R.render(scene, cam); R.readRenderTargetPixels(to, 0, 0, w, h, raw); for (let i = 0; i < px.length; i++) px[i] = raw[i] / 255 * (raw[i | 3] / 255) ** 2 * 16; m.uniforms.uDome.value = D; DOME.value = sky.texture; R.setRenderTarget(sky); R.render(scene, cam); R.setRenderTarget(was); to.dispose(); m.dispose(); q.geometry.dispose();
+  const A = Array.from({ length: 9 }, () => new Float64Array(12)); for (let i = 0; i < w * h; i++) { const y = 1 - (2 * i + 1) / (w * h), a = i * 2.39996323, r = Math.sqrt(1 - y * y), x = Math.cos(a) * r, z = Math.sin(a) * r, b = [1, x, y, z, x * y, y * z, z * x, y * y, x * x - z * z]; for (let j = 0; j < 9; j++) { for (let k = 0; k < 9; k++) A[j][k] += b[j] * b[k]; for (let c = 0; c < 3; c++) A[j][9 + c] += b[j] * px[i * 4 + c]; } }
+  for (let j = 0; j < 9; j++) { for (let k = 11; k >= j; k--) A[j][k] /= A[j][j]; for (let n = 0; n < 9; n++) if (n !== j) for (let k = 11; k >= j; k--) A[n][k] -= A[n][j] * A[j][k]; } A.forEach((l, j) => AROUND.set(l.slice(9), j * 3));
+  if (surround.check) { let e = 0, n = 0; for (let i = 0; i < w * h; i++) { const y = 1 - (2 * i + 1) / (w * h), a = i * 2.39996323, r = Math.sqrt(1 - y * y), x = Math.cos(a) * r, z = Math.sin(a) * r, b = [1, x, y, z, x * y, y * z, z * x, y * y, x * x - z * z]; for (let c = 0; c < 3; c++) { let v = 0; for (let j = 0; j < 9; j++) v += b[j] * AROUND[j * 3 + c]; e = Math.max(e, Math.abs(v - px[i * 4 + c])); n += px[i * 4 + c]; } } console.log('surround worst', e.toFixed(4), 'mean', (n / w / h / 3).toFixed(4)); }
+}
 swap('cube_uv_reflection_fragment', 'texture2D( envMap, uv ).rgb', 'textureLod( envMap, uv, 0. ).rgb'); // has one level only; read like this, the choice above stays a real one on Windows
 // Headlights: a bright band low over the road that fades out sideways and upwards, instead of a round spot.
 swap('lights_pars_begin', /float angleCos = dot\( light\.direction, spotLight\.direction \);\s*float spotAttenuation = getSpotAttenuation\([^;]*;/, `

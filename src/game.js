@@ -8,7 +8,7 @@ import { ridges } from './scenery.js';
 import { haze, Glow, treeStrip, mirror, inPaint } from './air.js';
 import { TREE } from './plants.js';
 import { Cockpit } from './cockpit.js';
-import { Shadows } from './light.js';
+import { Shadows, surround } from './light.js';
 import { Pace } from './pace.js';
 import { setup, squeeze, sweep } from './squeeze.js';
 import { picture } from './pictures.js';
@@ -113,7 +113,7 @@ async function prepare() { // builds the chosen stage and light
   const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = true; go.textContent = '載入中'; await wait(40);
   setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); let next = st; await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar(), opt.q === '1' || loadLess(), wait(0).then(() => { if (st?.id !== opt.stage) next = buildStage(opt.stage); }) /* the way itself needs no pictures */]); carDetail(opt.q === '1', 'menu'); if (opt.q === '1') loadLess().catch(() => { }); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; st = next; plan = speedPlan(st, 7.2 * (look.grip || 1)); if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
   dry_.value = look.rain ? 0 : 1; skyO = sky(look, scene); if (look.hills !== false) skyO.add(ridges(st, look, pictures().hills)); haze(look); strip?.dispose(); strip = treeStrip(R, stripMaterials(), look, TREE, rng(7)); mirror.uStrip.value = strip.texture; mirror.uLit.value.setScalar(1); if (opt.q !== '1') { glow.free(); film.free(); } scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
-  { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : look.rain ? 0x24231f : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); envT?.dispose(); envT = e; scene.environment = e.texture; scene.environmentIntensity = look.env; p.dispose(); }
+  { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : look.rain ? 0x24231f : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); envT?.dispose(); envT = e; surround(R, e); scene.environment = e.texture; scene.environmentIntensity = look.env; p.dispose(); }
   const night = opt.time === 'night', lamps = opt.time !== 'dusk'; FINE.value = opt.q === '1' && film.ok ? 1 : 0; if (car.shade) car.shade.material.opacity = FINE.value ? .72 : 1; /* fine quality has contact shade of its own */ beam.intensity = night ? 1500 : 0; beam.visible = night; MAT.lamp.emissiveIntensity = lamps ? 5 : 1.8; MAT.proj.emissiveIntensity = lamps ? 6 : .1;
   world = buildWorld(st, look, scene, opt.q === '1'); shade.stage(world.root, st, look.dir, opt.time === 'night' ? .022 : 0); dust ||= new Dust(scene, touch ? 260 : 520); tracks ||= new Tracks(scene); dust.m.uniforms.c.value.setRGB(...look.dust); dust.m.uniforms.uW.value = look.rain ? .95 : .66; /* thin mist before a grey day needs no more weight */ dust.clear(); tracks.clear(); size();
   await shaders();
@@ -234,7 +234,7 @@ function draw(dt, render = true) {
   if (render) shoot(dt);
 }
 function shoot(dt) { if (opt.q !== '1') { film.plain(scene, cam); return; } film.draw(scene, cam, { dt, car: car.body, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, sun: [...look.dir, look.near ?? 0], t: G.t }, (from, u) => glow.draw(cam, look, cock.root.visible ? .4 : 1, from, u)); }
-Object.assign(G, { pads, pause, cock, shade, pace, draw, paint: shoot, film, begin, menu, opt, prepare, R, scene, cam, car });
+Object.assign(G, { surround, pads, pause, cock, shade, pace, draw, paint: shoot, film, begin, menu, opt, prepare, R, scene, cam, car });
 
 // ---------- start ----------
 menuUI(); show('menu'); size(); requestAnimationFrame(frame);
