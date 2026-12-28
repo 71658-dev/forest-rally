@@ -153,6 +153,7 @@ npm run build   # 重新產生離線版
 | `tools/` | 開發伺服器與離線版打包程式 |
 | `tools/blender/` | 樹木與灌木的產生程式：`trees.py` 用 Blender 長出植物並拍照，`pack.py` 合成遊戲貼圖 |
 | `tools/blender/car.py`、`tools/car-model.mjs` | 算出賽車的角落陰影、板件接縫與螺絲：先用 `car-model.mjs` 拆出模型，由 `car.py` 在 Blender 烘焙，再合回 `car.json` |
+| `tools/car-far.mjs` | 由 `car.json` 算出開車時用的精簡模型 `car_far.json`（約四分之一的三角形），賽車模型改過後要重跑 |
 | `tools/blender/cloth.py`、`gear.py`、`signs.py` | 用 Blender 模擬拱門、布條與旗子的皺褶，製作鼓風機、桿子、路牌與標竿，再由 `pack.py` 合成 |
 | `tools/starters.py` | 產生一開始用的小貼圖（`*_0.webp`），相關貼圖改過後要重跑 |
 

@@ -16,17 +16,31 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
   float wideCompare(highp sampler2DShadow m,vec2 size,vec3 p){ vec2 q=p.xy*size-.5,f=fract(q),b=floor(q)+.5,v=2.-f,w=1.+f; vec4 u=vec4(b-1.+1./v,b+1.+f/w)/size.xyxy; // points -1 and 0 weigh 1-f and 1, points 1 and 2 weigh 1 and f
     return (v.y*(v.x*texture(m,vec3(u.xy,p.z))+w.x*texture(m,vec3(u.zy,p.z)))+w.y*(v.x*texture(m,vec3(u.xw,p.z))+w.x*texture(m,vec3(u.zw,p.z))))/9.; }
   float sunSeen(){
-    vec3 a=vDirectionalShadowCoord[0].xyz,b=vDirectionalShadowCoord[1].xyz,c=vDirectionalShadowCoord[2].xyz; vec2 e=abs(a.xy*2.-1.),g=abs(b.xy*2.-1.),h=abs(c.xy*2.-1.);
+    vec3 a=vSunAt,b=a*uSunMaps[0]+uSunMaps[1],c=a*uSunMaps[2]+uSunMaps[3]; vec2 e=abs(a.xy*2.-1.),g=abs(b.xy*2.-1.),h=abs(c.xy*2.-1.);
     float k=smoothstep(.86,.98,max(e.x,e.y)),s=1.; vec3 cx=dFdx(c),cy=dFdy(c);
     if(k<1.) s=wideCompare(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,vec3(a.xy,a.z+directionalLightShadows[0].shadowBias));
     if(k>0.) s=mix(s,max(g.x,g.y)<.99?softCompare(directionalShadowMap[1],b):1.,k);
     if(max(h.x,h.y)<.99&&s>0.){ vec3 q=vec3(c.xy,min(c.z+directionalLightShadows[2].shadowBias,.9999)); float w=directionalLightShadows[2].shadowRadius;
-      if(w<.01) s=min(s,softCompare(directionalShadowMap[2],q));
-      else { float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),t=0.,d=cx.x*cy.y-cx.y*cy.x; vec2 sl=abs(d)<1e-12?vec2(0.):clamp(vec2(cx.z*cy.y-cx.y*cy.z,cx.x*cy.z-cx.z*cy.x)/d,-2.,2.); /* the surface goes on under the spots read beside this one, or it would shade itself in dots */ for(int i=0;i<4;i++){ float r=w*sqrt((float(i)+.5)/4.); vec2 o=vec2(cos(a),sin(a))*r; t+=softCompare(directionalShadowMap[2],q+vec3(o,dot(sl,o)-.004)); a+=2.399963; } s=min(s,t*.25); } } // the moon behind thin cloud throws no sharp edge
+      #if NUM_SPOT_LIGHTS == 0
+      s=min(s,softCompare(directionalShadowMap[2],q));
+      #else // only at night, when the headlights are on
+      { float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),t=0.,d=cx.x*cy.y-cx.y*cy.x; vec2 sl=abs(d)<1e-12?vec2(0.):clamp(vec2(cx.z*cy.y-cx.y*cy.z,cx.x*cy.z-cx.z*cy.x)/d,-2.,2.); /* the surface goes on under the spots read beside this one, or it would shade itself in dots */ for(int i=0;i<4;i++){ float r=w*sqrt((float(i)+.5)/4.); vec2 o=vec2(cos(a),sin(a))*r; t+=softCompare(directionalShadowMap[2],q+vec3(o,dot(sl,o)-.004)); a+=2.399963; } s=min(s,t*.25); }
+      #endif
+      } // the moon behind thin cloud throws no sharp edge
     return s; }
   #endif
 #endif`);
 swap('shadowmap_pars_fragment', 'uniform sampler2D directionalShadowMap[', 'uniform highp sampler2DShadow directionalShadowMap[');
+// The three maps look along the same sun, so the place of a spot on one of them tells its place on the others: far less to hand over from the corners of a triangle to each spot in it.
+const MAPS = new Float32Array(12), COORD = 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', ONE = u => `\n#if NUM_DIR_LIGHT_SHADOWS == 3\nvarying highp vec3 vSunAt;${u}\n#else\n${COORD}\n#endif\n`;
+swap('shadowmap_pars_vertex', COORD, ONE('')); swap('shadowmap_pars_fragment', COORD, ONE(' uniform highp vec3 uSunMaps[4];'));
+swap('shadowmap_vertex', /#pragma unroll_loop_start\s*for \( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i \+\+ \) \{[\s\S]*?#pragma unroll_loop_end/, m => `#if NUM_DIR_LIGHT_SHADOWS == 3
+  vSunAt=(directionalShadowMatrix[0]*(worldPosition+vec4(shadowWorldNormal*directionalLightShadows[0].shadowNormalBias,0.))).xyz;
+#else
+${m}
+#endif`);
+for (const k of ['standard', 'physical', 'lambert', 'phong', 'shadow']) if (T.ShaderLib[k]) T.ShaderLib[k].uniforms.uSunMaps = { value: MAPS };
+function maps(ls) { const a = ls[0].shadow.matrix.elements; ls.slice(1).forEach((l, k) => { const b = l.shadow.matrix.elements; for (let i = 0; i < 3; i++) { let c = i; for (const q of [i + 4, i + 8]) if (Math.abs(a[q]) > Math.abs(a[c])) c = q; const f = a[c] ? b[c] / a[c] : 0; MAPS[k * 6 + i] = f; MAPS[k * 6 + 3 + i] = b[12 + i] - f * a[12 + i]; } }); }
 swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma unroll_loop_end/, `
   vec3 lampLight=reflectedLight.directDiffuse; // what the headlights gave, for plants that treat it apart from the sun
   DirectionalLight directionalLight=directionalLights[0]; getDirectionalLightInfo(directionalLight,directLight);
@@ -37,9 +51,50 @@ swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma
 // The surroundings mirrored in a rough surface look the same as their light from all around, which has just been read: no second reading for them.
 swap('lights_fragment_maps', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', `
   #if defined( RE_IndirectDiffuse ) && defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV )
-  if(material.roughness>.8) radiance+=iblIrradiance*RECIPROCAL_PI; else
+  #if defined( MATTE )
+  radiance+=iblIrradiance*RECIPROCAL_PI;
+  #elif defined( DOME )
+  { vec3 r=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix); radiance+=mix(texture2D(tDome,r.xz/(1.+abs(r.y))*.5+.5).rgb*envMapIntensity,iblIrradiance*RECIPROCAL_PI,smoothstep(.3,.8,material.roughness)); }
+  #else
+  if(material.roughness>.8) radiance+=iblIrradiance*RECIPROCAL_PI; else radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness);
   #endif
-  radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness);`);
+  #else
+  radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness);
+  #endif`); // MATTE: a surface that is rough all over. DOME: one that only ever mirrors the sky (the ground), as one small picture shows it
+// What rough, dull surfaces mirror of their surroundings is faint: the light that bounces twice between their grains is left out.
+swap('lights_physical_pars_fragment', 'vec3 singleScattering = vec3( 0.0 );', `#if defined( MATTE ) || defined( DOME )
+  #ifdef PLAIN
+  float g=1.-material.roughness,q=1.-saturate(dot(geometryNormal,geometryViewDir)); float f=q*q*q*q*q*g*g; vec3 once=material.specularColor*(1.-f)+f*.8;
+  #else
+  vec2 fab=DFGApprox(geometryNormal,geometryViewDir,material.roughness); vec3 once=material.specularColor*fab.x+material.specularF90*fab.y;
+  #endif
+  reflectedLight.indirectSpecular+=radiance*once; reflectedLight.indirectDiffuse+=material.diffuseColor*(1.-once)*irradiance*RECIPROCAL_PI; return;
+  #endif
+  vec3 singleScattering = vec3( 0.0 );`);
+// PLAIN: smooth quality's ground. The sun's gloss is that of dry ground there: the glint on wet spots, a few points wide, is left out.
+swap('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', `#ifdef PLAIN
+  { float vh=dot(geometryViewDir,normalize(directLight.direction+geometryViewDir)); reflectedLight.directSpecular+=irradiance*(.04+.96*exp2((-5.55473*vh-6.98316)*vh))*.17/(dotNL+saturate(dot(geometryNormal,geometryViewDir))+.02); }
+  #else
+  reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );
+  #endif`);
+// Light from all around, by direction: nine colours are enough for it, since it changes so slowly. That takes a few sums where three.js looks for the right face
+// of a picture of the surroundings and reads it, for every spot of every surface.
+const AROUND = new Float32Array(27);
+swap('envmap_physical_pars_fragment', '#ifdef USE_ENVMAP', '#ifdef USE_ENVMAP\nuniform vec3 uAround[9];\n#ifdef DOME\nuniform sampler2D tDome;\n#endif');
+swap('envmap_physical_pars_fragment', /vec4 envMapColor = textureCubeUV\( envMap, envMapRotation \* worldNormal, 1\.0 \);\s*return PI \* envMapColor\.rgb \* envMapIntensity;/, `vec3 q=worldNormal;
+  return PI*envMapIntensity*max(vec3(0.),uAround[0]+uAround[1]*q.x+uAround[2]*q.y+uAround[3]*q.z+uAround[4]*(q.x*q.y)+uAround[5]*(q.y*q.z)+uAround[6]*(q.z*q.x)+uAround[7]*(q.y*q.y)+uAround[8]*(q.x*q.x-q.z*q.z));`);
+for (const k of ['standard', 'physical']) T.ShaderLib[k].uniforms.uAround = { value: AROUND };
+export const DOME = { value: null }; // the upper half of the surroundings as a small round picture, for ground that mirrors the sky where it is wet
+// Works out the nine colours from the picture that three.js has made of the surroundings: reads it in directions spread evenly over the ball, and finds the sum that fits best.
+export function surround(R, env) {
+  const w = 24, h = 16, H = env.height, D = 128, sky = surround.sky ||= new T.WebGLRenderTarget(D, D, { type: T.HalfFloatType, depthBuffer: false }), to = new T.WebGLRenderTarget(w, h, { depthBuffer: false }), scene = new T.Scene(), cam = new T.Camera(), was = R.getRenderTarget(), up = Math.log2(H) - 2;
+  const m = new T.ShaderMaterial({ uniforms: { envMap: { value: env.texture }, uDome: { value: 0 } }, defines: { ENVMAP_TYPE_CUBE_UV: '', CUBEUV_TEXEL_WIDTH: 1 / (3 * Math.max(2 ** up, 112)), CUBEUV_TEXEL_HEIGHT: 1 / H, CUBEUV_MAX_MIP: up.toFixed(1) }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `uniform sampler2D envMap; uniform float uDome;\n#include <common>\n#include <cube_uv_reflection_fragment>\nvoid main(){ if(uDome>0.){ vec2 q=gl_FragCoord.xy/uDome*2.-1.; float l=dot(q,q); if(l>1.){ q/=l; l=1./l; } gl_FragColor=vec4(textureCubeUV(envMap,normalize(vec3(2.*q.x,1.-l,2.*q.y)),.16).rgb,1.); return; } vec2 k=floor(gl_FragCoord.xy); float i=k.y*${w}.+k.x,y=1.-(2.*i+1.)/${w * h}.,a=i*2.39996323,r=sqrt(1.-y*y); vec3 c=textureCubeUV(envMap,vec3(cos(a)*r,y,sin(a)*r),1.).rgb; float m=max(max(c.r,max(c.g,c.b)),.002); gl_FragColor=vec4(c/m,sqrt(m/16.)); }` /* plain bytes, which every chip can read back */ });
+  const q = new T.Mesh(new T.PlaneGeometry(2, 2), m); q.frustumCulled = false; scene.add(q); const raw = new Uint8Array(w * h * 4), px = new Float32Array(w * h * 4); R.setRenderTarget(to); R.render(scene, cam); R.readRenderTargetPixels(to, 0, 0, w, h, raw); for (let i = 0; i < px.length; i++) px[i] = raw[i] / 255 * (raw[i | 3] / 255) ** 2 * 16; m.uniforms.uDome.value = D; DOME.value = sky.texture; R.setRenderTarget(sky); R.render(scene, cam); R.setRenderTarget(was); to.dispose(); m.dispose(); q.geometry.dispose();
+  const A = Array.from({ length: 9 }, () => new Float64Array(12)); for (let i = 0; i < w * h; i++) { const y = 1 - (2 * i + 1) / (w * h), a = i * 2.39996323, r = Math.sqrt(1 - y * y), x = Math.cos(a) * r, z = Math.sin(a) * r, b = [1, x, y, z, x * y, y * z, z * x, y * y, x * x - z * z]; for (let j = 0; j < 9; j++) { for (let k = 0; k < 9; k++) A[j][k] += b[j] * b[k]; for (let c = 0; c < 3; c++) A[j][9 + c] += b[j] * px[i * 4 + c]; } }
+  for (let j = 0; j < 9; j++) { for (let k = 11; k >= j; k--) A[j][k] /= A[j][j]; for (let n = 0; n < 9; n++) if (n !== j) for (let k = 11; k >= j; k--) A[n][k] -= A[n][j] * A[j][k]; } A.forEach((l, j) => AROUND.set(l.slice(9), j * 3));
+  if (surround.check) { let e = 0, n = 0; for (let i = 0; i < w * h; i++) { const y = 1 - (2 * i + 1) / (w * h), a = i * 2.39996323, r = Math.sqrt(1 - y * y), x = Math.cos(a) * r, z = Math.sin(a) * r, b = [1, x, y, z, x * y, y * z, z * x, y * y, x * x - z * z]; for (let c = 0; c < 3; c++) { let v = 0; for (let j = 0; j < 9; j++) v += b[j] * AROUND[j * 3 + c]; e = Math.max(e, Math.abs(v - px[i * 4 + c])); n += px[i * 4 + c]; } } console.log('surround worst', e.toFixed(4), 'mean', (n / w / h / 3).toFixed(4)); }
+}
 swap('cube_uv_reflection_fragment', 'texture2D( envMap, uv ).rgb', 'textureLod( envMap, uv, 0. ).rgb'); // has one level only; read like this, the choice above stays a real one on Windows
 // Headlights: a bright band low over the road that fades out sideways and upwards, instead of a round spot.
 swap('lights_pars_begin', /float angleCos = dot\( light\.direction, spotLight\.direction \);\s*float spotAttenuation = getSpotAttenuation\([^;]*;/, `
@@ -69,7 +124,7 @@ export class Shadows {
     R.shadowMap.render = (lights, sc, cam) => { if (!this.root || sc !== scene) return;
       if (this.stale) { const seen = this.trees.children.map(m => m.visible); this.trees.children.forEach(m => m.visible = true); draw(this.far, this.trees, cam); this.trees.children.forEach((m, i) => m.visible = seen[i]); this.stale = false; }
       if (this.todo > 0 && this.lot < LOTS) { this.part(R, () => draw(this.next, this.some, cam)); this.todo = 0; }
-      if (this.shape) { for (const m of this.shape.children) m.matrixWorld.copy(m.userData.like.matrixWorld); draw(this.car, this.shape, cam); } };
+      if (this.shape) { for (const m of this.shape.children) m.matrixWorld.copy(m.userData.like.matrixWorld); draw(this.car, this.shape, cam); } maps([this.sun, this.far, this.car]); };
   }
   size(hq) { for (const [l, n] of [[this.sun, hq ? 2048 : 1024], [this.far, hq ? 4096 : 2048], [this.car, hq ? 1024 : 512]]) if (l.shadow.mapSize.x !== n || !l.shadow.map) for (const { shadow: s } of l === this.sun ? [l, this.next] : [l]) { s.mapSize.set(n, n); s.map?.dispose(); s.map = new DepthMap(this.R, n); } this.reset(); }
   reset() { this.stale = true; this.fit = false; this.at.x = 1e9; this.lot = LOTS; }
