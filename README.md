@@ -32,7 +32,7 @@
 
 **https://71658-dev.github.io/forest-rally/**
 
-用電腦或手機的瀏覽器開啟就能玩。第一次下載約 10 MB 就能開始，其餘的細節貼圖會在開始後陸續補上，總共約 20 MB（流暢畫質）或 28 MB（精細畫質）。
+用電腦或手機的瀏覽器開啟就能玩。第一次下載約 10 MB 就能開始，其餘的細節貼圖會在開始後陸續補上，總共約 20 MB（流暢畫質）或 29 MB（精細畫質）。
 
 ### 全螢幕
 
@@ -150,6 +150,7 @@ npm run build   # 重新產生離線版
 | `rally_car_27/` | 賽車原始檔：Blender 檔、GLB、算圖與建模程式 |
 | `tools/` | 開發伺服器與離線版打包程式 |
 | `tools/blender/` | 樹木與灌木的產生程式：`trees.py` 用 Blender 長出植物並拍照，`pack.py` 合成遊戲貼圖 |
+| `tools/blender/car.py`、`tools/car-model.mjs` | 算出賽車的角落陰影、板件接縫與螺絲：先用 `car-model.mjs` 拆出模型，由 `car.py` 在 Blender 烘焙，再合回 `car.json` |
 | `tools/starters.py` | 產生一開始用的小貼圖（`*_0.webp`），相關貼圖改過後要重跑 |
 
 新增的中文字如果不在 `offline/fonts/` 裡，離線版會改用電腦內建的字型顯示。
@@ -163,7 +164,7 @@ npm run build   # 重新產生離線版
 - 稻草捆（`bale*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`）
 - 大石頭的裂縫、石粒（`grain.webp`）與石牆的石塊：由 Claude 以 Blender 製作（`tools/blender/rocks.py`），大石頭以 Poly Haven 的掃描為底
 - 天空、遠山、林地地面、泥濺、路面胎痕、沙塵、排氣管火焰與彎道牌（`sky_*`、`hills`、`floor*`、`mud`、`ruts*`、`dust`、`flame`、`board`）：以 Gemini 生成
-- 賽車（`car.json`、`carpaint*`、`cockpit*`、`hands.json`）：由 Claude 操作 Blender 製作，車上的品牌與人名皆為虛構
+- 賽車（`car.json`、`carpaint*`、`cockpit*`、`hands.json`）：由 Claude 操作 Blender 製作，角落陰影與板件接縫由 `tools/blender/car.py` 烘焙，車上的品牌與人名皆為虛構
 - 所有的樹與灌木（`trees*`、`near*`、`shrubs*`）：由 Claude 以 Blender 製作，樹皮紋理取自 `bark.webp`（Poly Haven，CC0）
 - 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT
 - 引擎聲（`engine.mp3`）：TheLittleCrow 錄製的 [Mini Cooper S 2019](https://freesound.org/people/TheLittleCrow/packs/37350/)，CC0，取自 Freesound，再剪成不同轉速的循環

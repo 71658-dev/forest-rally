@@ -1,5 +1,5 @@
 // The cover shown while files come in and the stage is built.
-const $ = id => document.getElementById(id), KB = { 'car.json': 2500, 'people.json': 1300, 'people_s.json': 900 }; // rough sizes of the big files, others count as 350
+const $ = id => document.getElementById(id), KB = { 'car.json': 2700, 'people.json': 1300, 'people_s.json': 900 }; // rough sizes of the big files, others count as 350
 // index.html has already asked for the files that are needed in any case
 export const get = u => { const e = window.early?.[u]; if (!e) return fetch(u); delete window.early[u]; return e; };
 let all = 0, done = 0, shown = 0, car = 0, busy = true;
