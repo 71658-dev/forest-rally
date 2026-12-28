@@ -145,6 +145,8 @@ npm run build   # 重新產生離線版
 | `src/*.webp`、`src/*.json` | 貼圖與模型 |
 | `offline/fonts/` | 離線版用的字型，只含目前用到的中文字 |
 | `docs/` | README 用的圖片 |
+| `forest_rally_assets/` | 原始素材圖，遊戲用的貼圖由此加工而成 |
+| `rally_car_27/` | 賽車原始檔：Blender 檔、GLB、算圖與建模程式 |
 | `tools/` | 開發伺服器與離線版打包程式 |
 
 新增的中文字如果不在 `offline/fonts/` 裡，離線版會改用電腦內建的字型顯示。
@@ -158,5 +160,7 @@ npm run build   # 重新產生離線版
 - 引擎聲（`engine.mp3`）：TheLittleCrow 錄製的 [Mini Cooper S 2019](https://freesound.org/people/TheLittleCrow/packs/37350/)，CC0，取自 Freesound，再剪成不同轉速的循環
 - 3D 程式庫：[three.js](https://threejs.org)，MIT
 - 字型：Noto Sans TC、Saira Condensed，SIL OFL
+
+`forest_rally_assets/` 的原始圖以 Gemini 生成，`rally_car_27/` 由 Claude 操作 Blender 製作。
 
 授權全文在 `licenses/`。

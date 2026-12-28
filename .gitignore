@@ -2,8 +2,14 @@
 node_modules/
 dist/
 
-# 原始素材庫，只在本機使用
-forest_rally_assets/
+# 概念圖含真實車隊與車手名稱，不公開
+forest_rally_assets/concept/
+forest_rally_assets/*.glb
+forest_rally_assets/*.zip
+
+# 太大，版本庫放的是 rally_car_27.glb.zip
+rally_car_27/rally_car_27.glb
+*.blend1
 
 # 記錄與暫存
 *.log
