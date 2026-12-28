@@ -175,6 +175,8 @@ export function buildWorld(st, look, scene, hq) {
   if (look.rain) rain({ root, up, TIME, look, hq });
   if (look.bank) up.push((t, c, cam) => scene.fog.density = look.fogD * (1 + look.bank * Math.sin(cam.x * .019 + t * .04) * Math.sin(cam.z * .016 + 1)));
   const cut = look.far || Infinity;
+  // Groups of the same tree or stone share their points on the chip, but each is told once where its own places are. Sharing the whole geometry too, they would tell the chip anew for every group in every picture.
+  const seen = new Set(); root.traverse(o => { const g = o.geometry; if (!o.isInstancedMesh || !seen.has(g)) { seen.add(g); return; } const c = o.geometry = new g.constructor(); c.setIndex(g.index); for (const k in g.attributes) c.setAttribute(k, g.attributes[k]); c.groups = g.groups; c.drawRange = g.drawRange; c.boundingBox = g.boundingBox; c.boundingSphere = g.boundingSphere; if (g.isInstancedBufferGeometry) c.instanceCount = g.instanceCount; c.userData = g.userData; });
   root.traverse(o => { const m = o.material; if (m?.isMeshStandardMaterial && m.roughness >= .8 && !m.roughnessMap && !m.metalness && !('DOME' in m.defines)) m.defines.MATTE = ''; }); // see light.js
   root.updateMatrixWorld(true); root.updateMatrixWorld = () => { }; // nothing in here changes its place, so the hundreds of matrices are worked out once
   return { root, near,
