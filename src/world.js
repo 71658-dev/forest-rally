@@ -10,6 +10,7 @@ import { inTwo, starter, groundLater, RANK } from './detail.js';
 import { landmarks, rockMaterial, rockShapes, scenery } from './scenery.js';
 import { WET, rain } from './weather.js';
 import { FINE, brief } from './film.js';
+import { DOME } from './light.js';
 
 export const LOOK = {
   dusk: { sun: 0xffc48e, sunI: 4.8, dir: [-.70, .30, -.45], fog: 0xcfa888, fogD: .0034, amb: [0xb6c6dc, 0x7a6348, 1.55], env: .95, exp: .98, near: .55, dust: [.78, .62, .46], sky: .62, tint: [1.08, .99, .92],
@@ -47,21 +48,20 @@ export async function loadAssets(hq) {
 export const TAIL = { value: new T.Vector4(1e6, 0, 0, 1) }, TAILS = { value: 0 };
 const TIME = { value: 0 }, SUN = { value: new T.Vector3() }, SUNC = { value: new T.Color() };
 function groundMaterial(hq, wet) { const N = hq ? 1024 : 512;
-  const m = new T.MeshStandardMaterial({ roughness: .96, metalness: 0 });
-  m.onBeforeCompile = s => { s.uniforms.tA = { value: A.alb }; s.uniforms.tN = { value: A.nrm }; Object.assign(s.uniforms, { uTail: TAIL, uTailI: TAILS }); if (wet) Object.assign(s.uniforms, WET.uniforms(TIME));
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aG; attribute vec3 aR; varying vec3 vR; varying vec2 vG; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR; vG=aG; vW=position.xz;');
+  const m = new T.MeshStandardMaterial({ roughness: .96, metalness: 0 }); m.defines.DOME = ''; if (!hq) m.defines.PLAIN = '';
+  m.onBeforeCompile = s => { s.uniforms.tA = { value: A.alb }; s.uniforms.tN = { value: A.nrm }; Object.assign(s.uniforms, { uTail: TAIL, uTailI: TAILS, tDome: DOME }); if (wet) Object.assign(s.uniforms, WET.uniforms(TIME));
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aG; attribute vec3 aR; varying vec3 vR; varying vec2 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR; vG=aG;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vR; uniform mediump sampler2DArray tA,tN; varying vec2 vG; varying vec2 vW; uniform vec4 uTail; uniform float uTailI; vec3 gN; float gH,gW;
+      varying vec3 vR; uniform mediump sampler2DArray tA,tN; varying vec2 vG; vec2 vW; uniform vec4 uTail; uniform float uTailI; vec3 gN; float gH,gW;
       // Most spots are covered by one or two layers, though several take part: the heights (in the normal map, cheap to read) tell which.
       // Colours of layers that make up less than a quarter of the spot are read in the plain way, below about 2 % not at all;
       // only the main ones get the slow reading that keeps slanted ground sharp.
       float mipAt(vec2 a,vec2 b,float n){ float x=dot(a,a),y=dot(b,b); return .5*log2(max(1e-12,max(min(x,y),max(x,y)/(n*n))))+${Math.log2(N).toFixed(1)}; } // the level that a reading of up to n spots in a row would use
-      float lay(float w,float i,vec2 uv,vec2 dx,vec2 dy,inout vec3 n,inout float t){ w*=smoothstep(.05,.15,w); if(w<=.02) return 0.; vec3 q=${hq ? 'textureGrad(tN,vec3(uv,i),dx,dy)' : 'textureLod(tN,vec3(uv,i),mipAt(dx,dy,1.))'}.rgb; float h=w*(.12+q.b*q.b*1.6); h=h*h; n+=vec3(q.rg*2.-1.,q.b)*h; t+=h; return h; }
-      void tone(float h,float i,vec2 uv,vec2 dx,vec2 dy,float t,inout vec3 c,inout float a){ h*=smoothstep(.015,.04,h/t); if(h>0.){ vec3 k=h<.25*t?textureLod(tA,vec3(uv,i),mipAt(dx,dy,2.)).rgb:textureGrad(tA,vec3(uv,i),dx,dy).rgb; c+=k*h; a+=h; } }${wet ? WET.pars(hq) : ''}`)
+      ${wet ? WET.pars(hq) : ''}`)
      .replace('#include <map_fragment>', `
       // The road is flat in the model, and so for the wheels. Its shape is drawn: two worn hollows, a low bank of loose stones beside each, and a surface
       // that falls away to both sides. sl: slope across the road, gx: place across and along it. In a hollow the eye meets the ground a little further on.
-      vec2 P=vW, dx=dFdx(P)*uJit.w, dy=dFdy(P)*uJit.w, gx=vec2(vG.y,vR.x); float ao=abs(gx.x), g=vG.x, cs=dot(vR.yz,vR.yz), sl=0., bank=0., deep=0.;
+      vW=cameraPosition.xz+vFogW.xz; vec2 P=vW, dx=dFdx(P)*uJit.w, dy=dFdy(P)*uJit.w, gx=vec2(vG.y,vR.x); float ao=abs(gx.x), g=vG.x, cs=dot(vR.yz,vR.yz), sl=0., bank=0., deep=0.;
       if(cs>.5&&ao<6.){ deep=.55+.45*sin(vR.x*.11+1.3*sin(vR.x*.037))*sin(vR.x*.053+sign(gx.x)); vec3 e=vViewPosition*mat3(viewMatrix); vec2 o=e.xz/max(e.y,.5*length(e.xz));
         vec2 q=vec2((ao-.86)/.34,(ao-1.50)/.24); o*=.09*deep*exp(-q.x*q.x)-.03*exp(-q.y*q.y); P-=o; gx-=vec2(o.x*vR.y-o.y*vR.z,o.x*vR.z+o.y*vR.y); ao=abs(gx.x);
         q=vec2((ao-.86)/.34,(ao-1.50)/.24); bank=exp(-q.y*q.y); sl=.13*deep*exp(-q.x*q.x)*5.88*q.x-.055*bank*8.33*q.y-.018*min(ao,3.2)*smoothstep(.2,1.4,ao); }
@@ -69,23 +69,31 @@ function groundMaterial(hq, wet) { const N = hq ? 1024 : 512;
       float rut=exp(-pow((ao-.86)/.36,2.)), mid=exp(-pow(gx.x/.40,2.)), rim=smoothstep(1.7,3.5,ao)*step(ao,30.);
       float n3=textureLod(tA,vec3(P*.047+.17,3.),px-4.41).r, n4=textureLod(tN,vec3(P*.021+.6,0.),px-5.57).b;                                       // finer patches
       float road=1.-smoothstep(.16,.66,g+((lo-1.05)*.40+(n3-.3)*1.5+(n4-.5)*.5)*smoothstep(0.,.12,g)*(1.-smoothstep(.75,1.,g))); // moss and grass grow into the edge of the gravel in tongues, not along a line
-      float st=road*clamp(.12+mid*.42+rim*(.08+1.5*smoothstep(.30,.46,n3))-rut*.42+(lo-1.)*.55,0.,1.), gv=road*(1.-st*.85), rest=1.-road, lv=rest*smoothstep(.66,1.02,lo+.16*(1.-smoothstep(4.,9.,ao))), ms=rest-lv, fl=ms*smoothstep(3.7,7.5,ao+(n3-.3)*4.)*smoothstep(.30,.52,n4+.30*smoothstep(6.,14.,ao)); ms-=fl;
-      vec3 c=vec3(0.),n=vec3(0.); float t=1e-5; mat2 r1=mat2(.8,.6,-.6,.8);
-      float mixA=${hq ? 'smoothstep(.36,.64,n4)' : '1.'}; float rt=road*(1.-smoothstep(1.75,2.08,ao))*step(.5,dot(vR.yz,vR.yz))*.85; gv*=1.-rt; st*=1.-rt*.8; vec2 u=vec2(.494+gx.x/4.16,gx.y/4.16), ux=vec2(dFdx(vG.y),dFdx(vR.x))*uJit.w/4.16, uy=vec2(dFdy(vG.y),dFdy(vR.x))*uJit.w/4.16; float h0=0.; if(rt>.004){ vec3 q=textureGrad(tN,vec3(u,4.),ux,uy).rgb; h0=rt*(.12+q.b*q.b*1.6); h0*=h0; vec2 m=q.rg*2.-1.; m=vec2(vR.y*m.x-vR.z*m.y,-vR.z*m.x-vR.y*m.y); n+=vec3(m,q.b)*h0; t+=h0; }
-      float fall=road*smoothstep(1.2,3.6,ao)*step(ao,30.)*smoothstep(.20,.44,n3)*.55;                    // leaves blown on to the verge of the road
-      float bl=.56*(1.+7.*smoothstep(14.,55.,length(vViewPosition)));
-      float h1=lay(gv*mixA,0.,P*.62,dx*.62,dy*.62,n,t), ${hq ? 'h2=lay(gv*(1.-mixA),0.,(r1*P).yx*.43+.37,(r1*dx).yx*.43,(r1*dy).yx*.43,n,t), ' : ''}h3=lay(fall,3.,P*.55+.2,dx*.55,dy*.55,n,t), h4=lay(st,1.,r1*P*.36,r1*dx*.36,r1*dy*.36,n,t), h5=lay(ms,2.,P*.56,dx*bl,dy*bl,n,t), h6=lay(lv,3.,r1*P*.50,r1*dx*.50,r1*dy*.50,n,t), h7=lay(fl,5.,r1*P*.47+.13,r1*dx*.47,r1*dy*.47,n,t); float fs=h7/t, a=1e-9;
-      tone(h0,4.,u,ux,uy,t,c,a); tone(h1,0.,P*.62,dx*.62,dy*.62,t,c,a); ${hq ? 'tone(h2,0.,(r1*P).yx*.43+.37,(r1*dx).yx*.43,(r1*dy).yx*.43,t,c,a);' : ''} tone(h3,3.,P*.55+.2,dx*.55,dy*.55,t,c,a); tone(h4,1.,r1*P*.36,r1*dx*.36,r1*dy*.36,t,c,a); tone(h5,2.,P*.56,dx*bl,dy*bl,t,c,a); tone(h6,3.,r1*P*.50,r1*dx*.50,r1*dy*.50,t,c,a); tone(h7,5.,r1*P*.47+.13,r1*dx*.47,r1*dy*.47,t,c,a);
-      c/=a; n/=t; gN=vec3(n.xy*(1.5-.7*rut*road),0.); gH=n.z;
-      if(cs>.5&&road>.01){ gN.xy-=road*sl*sign(gx.x)*vec2(vR.y,-vR.z); c*=1.+road*(.30*bank*smoothstep(.2,.6,gH+.15)-.42*rut*deep); }
-      c*=mix(.40,1.18,smoothstep(.02,.66,gH)); c*=mix(1.,.72,rut*road); c*=.66+.36*lo;                                       // hollows, wheel tracks, patches
-      gW=road*smoothstep(.93,1.10,lo)*(.30+.70*rut)*smoothstep(.70,.34,gH+(1.-rut)*.10); gN.xy*=1.-.8*gW; c*=1.-.46*gW-.16*road*smoothstep(.9,1.15,lo);          // damp hollows
-      ${wet ? WET.pools : ''}
-      float gy=dot(c,vec3(.3,.6,.1)); c=mix(c*vec3(.90,.84,.78),mix(vec3(gy),c,.80)*mix(vec3(.55,.54,.29),vec3(.68,.50,.30),smoothstep(.80,1.12,lo+(n3-.3)*.8)),rest*(1.-fs))*mix(1.,.95,fs);
       // From some metres away the pictures of the ground blur into one tone. Tufts and hollows half a metre to two metres wide take over there.
-      float fd=rest*smoothstep(4.,14.,length(vViewPosition)); if(fd>0.){ float tu=textureLod(tN,vec3(r1*P*.17+.4,2.),max(0.,px-2.56)).b, tw=textureLod(tN,vec3(P*.049+.7,5.),max(0.,px-4.35)).b, k=(tu-.53)*2.+(tw-.5)*1.3; c*=mix(vec3(1.),clamp(vec3(1.+k*1.05,1.+k,1.+k*.8),.45,1.6),fd); } diffuseColor.rgb=c;`)
+      float tuft=(1.-road)*smoothstep(4.,14.,length(vViewPosition)); if(tuft>0.) tuft*=clamp((textureLod(tN,vec3(mat2(.8,.6,-.6,.8)*P*.17+.4,2.),max(0.,px-2.56)).b-.53)*2.+(textureLod(tN,vec3(P*.049+.7,5.),max(0.,px-4.35)).b-.5)*1.3,-.55,.6);
+      vec3 n=vec3(0.); vec4 sum=vec4(0.,0.,0.,1e-5); mat2 r1=mat2(.8,.6,-.6,.8);
+      float rt=road*(1.-smoothstep(1.75,2.08,ao))*step(.5,dot(vR.yz,vR.yz))*.85; vec2 u=vec2(.494+gx.x/4.16,gx.y/4.16); if(rt>.004){ mat2 along=mat2(vR.y,vR.z,-vR.z,vR.y)/4.16; vec2 ux=along*dx, uy=along*dy; vec3 q=textureGrad(tN,vec3(u,4.),ux,uy).rgb; float h=rt*(.12+q.b*q.b*1.6); h*=h; vec2 m=q.rg*2.-1.; m=vec2(vR.y*m.x-vR.z*m.y,-vR.z*m.x-vR.y*m.y); n+=vec3(m,q.b)*h; sum+=vec4(textureGrad(tA,vec3(u,4.),ux,uy).rgb,1.)*h; }
+      float st=road*clamp(.12+mid*.42+rim*(.08+1.5*smoothstep(.30,.46,n3))-rut*.42+(lo-1.)*.55,0.,1.), gv=road*(1.-st*.85), rest=1.-road, lv=rest*smoothstep(.66,1.02,lo+.16*(1.-smoothstep(4.,9.,ao))), ms=rest-lv, fl=ms*smoothstep(3.7,7.5,ao+(n3-.3)*4.)*smoothstep(.30,.52,n4+.30*smoothstep(6.,14.,ao)); ms-=fl;
+      float mixA=${hq ? 'smoothstep(.36,.64,n4)' : '1.'}; gv*=1.-rt; st*=1.-rt*.8;
+      float fall=road*smoothstep(1.2,3.6,ao)*step(ao,30.)*smoothstep(.20,.44,n3)*.55;                    // leaves blown on to the verge of the road
+      float far=1.+7.*smoothstep(14.,55.,length(vViewPosition));
+      // All that does not hang on the layers comes first, and is boiled down to a few numbers: what waits while the layers are read takes room, and with too much of it small chips
+      // work on half as many spots at once.
+      float worn=rut*road, tone=(1.-.28*worn)*(.66+.36*lo)*(1.-.16*road*smoothstep(.9,1.15,lo))*(1.-.42*worn*deep)*(1.+.18*road*bank)*(1.+tuft)${wet ? '*(1.-.3*road*smoothstep(.93,1.10,lo)*(.30+.70*rut))' : ''}, damp=${wet ? '.36+.24*rut+(lo-1.)*1.5+(n4-.5)*1.7-.22*rim' : 'road*smoothstep(.93,1.10,lo)*(.30+.70*rut)'}, brown=smoothstep(.80,1.12,lo+(n3-.3)*.8), lean=road*sl*sign(gx.x); // hollows, wheel tracks, patches
+      // The layers: gravel, loose stones, moss, leaves, forest floor. Each one's height decides how much of it shows, then its colour and its slopes are added up. One piece of program goes round for all of them.
+      float fs=0.; ${hq ? `vec4 W=vec4(gv*mixA,st,ms,max(lv,fall));
+      for(int i=0;i<6;i++){ float w=i<4?W[i]:i<5?fl:gv*(1.-mixA); w*=smoothstep(.05,.15,w); if(w>.02){
+        mat2 m=(i==0||i==2?mat2(1.):r1)*(i<4?vec4(.62,.36,.56,.50)[i]:.47); vec3 q=vec3(m*P,i<4?float(i):i<5?5.:0.); if(i==2) m*=far; vec2 ex=m*dx, ey=m*dy;
+        vec3 k=textureGrad(tN,q,ex,ey).rgb; float h=w*(.12+k.b*k.b*1.6); h*=h; n+=vec3(k.rg*2.-1.,k.b)*h; if(h>.03*sum.a) sum+=vec4(textureGrad(tA,q,ex,ey).rgb,1.)*h; if(i==4) fs=h; } }` : `// What lies on the road and what lies beside it hardly ever share a spot, so they take turns: the stronger of gravel and moss, of loose stones and leaves.
+      lv=max(lv,fall);
+      for(int i=0;i<3;i++){ float w=i==0?max(gv,ms):i==1?max(st,lv):fl; w*=smoothstep(.05,.15,w); if(w>.02){
+        bool on=i==0?gv>=ms:st>=lv; vec2 by=i==0?on?vec2(.62,0.):vec2(.56,2.):i==1?on?vec2(.36,1.):vec2(.50,3.):vec2(.47,5.); mat2 m=(i==0?mat2(1.):r1)*by.x; vec3 q=vec3(m*P,by.y); if(i==0&&!on) m*=far; vec2 ex=m*dx, ey=m*dy;
+        vec3 k=textureLod(tN,q,mipAt(ex,ey,1.)).rgb; float h=w*(.12+k.b*k.b*1.6); h*=h; n+=vec3(k.rg*2.-1.,k.b)*h; if(h>.03*sum.a) sum+=vec4(textureGrad(tA,q,ex,ey).rgb,1.)*h; if(i==2) fs=h; } }`}
+      fs/=sum.a; vec3 c=sum.rgb/sum.a; n/=sum.a; gH=n.z; gN=vec3(n.xy*(1.5-.7*worn)-lean*vec2(vR.y,-vR.z),0.); c*=tone*mix(.40,1.18,smoothstep(.02,.66,gH));
+      ${wet ? WET.pools : 'gW=damp*smoothstep(.70,.34,gH+.05); gN.xy*=1.-.8*gW; c*=1.-.46*gW;          // damp hollows'}
+      float wild=rest*(1.-fs); c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,1.-.2*wild)*mix(vec3(.90,.84,.78),mix(vec3(.55,.54,.29),vec3(.68,.50,.30),brown),wild)*(1.-.05*fs); diffuseColor.rgb=c;`)
      .replace('#include <normal_fragment_maps>', `vec3 gT=(viewMatrix*vec4(1.,0.,0.,0.)).xyz, gB=(viewMatrix*vec4(0.,0.,1.,0.)).xyz; float nz=sqrt(max(.08,1.-dot(gN.xy,gN.xy))); normal=normalize(gT*gN.x+gB*gN.y+normal*nz);${wet ? WET.ripples(hq) : ''}`)
-     .replace('#include <roughnessmap_fragment>', wet ? WET.rough : 'float roughnessFactor=mix(mix(.98,.82,rut*road),.16,gW);'); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', (wet ? WET.reflect : '#include <lights_fragment_maps>') + `
+     .replace('#include <roughnessmap_fragment>', wet ? WET.rough : 'float roughnessFactor=mix(mix(.98,.82,worn),.16,gW);'); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', (wet ? WET.reflect : '#include <lights_fragment_maps>') + `
       #if NUM_SPOT_LIGHTS > 0
       { // Loose stones have sides that face the car, which a flat road does not: they throw the low light of the lamps back where the plain rule leaves the road black.
         IncidentLight lamp; getSpotLightInfo(spotLights[0],geometryPosition,lamp); vec3 lv=spotLights[0].position-geometryPosition; float l2=dot(lv,lv); reflectedLight.directDiffuse+=l2/(l2+320.)*lamp.color*BRDF_Lambert(material.diffuseColor)*(.055+.05*gH)*smoothstep(-.14,.04,dot(normal,lamp.direction)); }
@@ -130,9 +138,9 @@ export function buildWorld(st, look, scene, hq) {
     const { x0, z0, nx, nz, D, H, dist } = st.grid, P = new Float32Array(nx * nz * 3), U = new Float32Array(nx * nz * 2), A = new Float32Array(nx * nz * 2), I = new Uint32Array((nx - 1) * (nz - 1) * 6); let q = 0;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, d = dist[k], x = x0 + i * D, z = z0 + j * D; P[k * 3] = x; P[k * 3 + 1] = H[k] - (d < W + 2 ? 1.3 : d < st.EDGE ? .42 : 0); P[k * 3 + 2] = z; U[k * 2] = x * .27; U[k * 2 + 1] = z * .27; A[k * 2] = 1; A[k * 2 + 1] = 40; if (i < nx - 1 && j < nz - 1) { I[q++] = k; I[q++] = k + nx; I[q++] = k + 1; I[q++] = k + 1; I[q++] = k + nx; I[q++] = k + nx + 1; } }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('uv', new T.BufferAttribute(U, 2)); g.setAttribute('aG', new T.BufferAttribute(A, 2)); g.setIndex(new T.BufferAttribute(I, 1)); g.computeVertexNormals();
-    const B = 40, v = new T.Vector3(); for (let b = 0; b < nz - 1; b += B) for (let a = 0; a < nx - 1; a += B) { // square pieces that share the points, so that those out of view are skipped
+    const B = 40, v = new T.Vector3(); for (let b = 0; b < nz - 1; b += B) for (let a = 0; a < nx - 1; a += B) { // square pieces, so that those out of view are skipped
       const e = Math.min(nx - 1, a + B), f = Math.min(nz - 1, b + B), t = new T.BufferGeometry(), J = new Uint32Array((e - a) * (f - b) * 6), box = new T.Box3(); let n = 0; for (let j = b; j < f; j++) { const o = (j * (nx - 1) + a) * 6; J.set(I.subarray(o, o + (e - a) * 6), n); n += (e - a) * 6; } for (let j = b; j <= f; j++) for (let i = a; i <= e; i++) box.expandByPoint(v.fromArray(P, (j * nx + i) * 3));
-      for (const k in g.attributes) t.setAttribute(k, g.attributes[k]); t.setIndex(new T.BufferAttribute(J, 1)); t.boundingSphere = box.getBoundingSphere(new T.Sphere()); const m = new T.Mesh(t, gm); lods.push([m, Infinity]); m.receiveShadow = true; m.renderOrder = 2; root.add(m); } // the ground is dear to draw, so it goes last, where nothing hides it
+      const wide = e - a + 1, at = new Uint32Array(wide * (f - b + 1)); for (let j = b; j <= f; j++) for (let i = a; i <= e; i++) at[(j - b) * wide + i - a] = j * nx + i; for (const k in g.attributes) { const o = g.attributes[k], n = o.itemSize, w = new Float32Array(at.length * n); at.forEach((v, i) => { for (let q = 0; q < n; q++) w[i * n + q] = o.array[v * n + q]; }); t.setAttribute(k, new T.BufferAttribute(w, n)); } /* each with its own points only: some chips work through all between the first and the last */ t.setIndex(new T.BufferAttribute(Uint16Array.from(J, v => { const j = Math.floor(v / nx); return (j - b) * wide + v - j * nx - a; }), 1)); t.boundingSphere = box.getBoundingSphere(new T.Sphere()); const m = new T.Mesh(t, gm); lods.push([m, Infinity]); m.receiveShadow = true; m.renderOrder = 2; root.add(m); } // the ground is dear to draw, so it goes last, where nothing hides it
   }
   { // road ribbon with verges, cut in lengths so that hidden ones are skipped
     const E = st.EDGE, C = [-E - 2.6, -E, -W - 3.4, -W - 1.7, -W - .5, -W + .4, -1.9, -.86, 0, .86, 1.9, W - .4, W + .5, W + 1.7, W + 3.4, E, E + 2.6], n = C.length, L = 60;
@@ -167,6 +175,9 @@ export function buildWorld(st, look, scene, hq) {
   if (look.rain) rain({ root, up, TIME, look, hq });
   if (look.bank) up.push((t, c, cam) => scene.fog.density = look.fogD * (1 + look.bank * Math.sin(cam.x * .019 + t * .04) * Math.sin(cam.z * .016 + 1)));
   const cut = look.far || Infinity;
+  // Groups of the same tree or stone share their points on the chip, but each is told once where its own places are. Sharing the whole geometry too, they would tell the chip anew for every group in every picture.
+  const seen = new Set(); root.traverse(o => { const g = o.geometry; if (!o.isInstancedMesh || !seen.has(g)) { seen.add(g); return; } const c = o.geometry = new g.constructor(); c.setIndex(g.index); for (const k in g.attributes) c.setAttribute(k, g.attributes[k]); c.groups = g.groups; c.drawRange = g.drawRange; c.boundingBox = g.boundingBox; c.boundingSphere = g.boundingSphere; if (g.isInstancedBufferGeometry) c.instanceCount = g.instanceCount; c.userData = g.userData; });
+  root.traverse(o => { const m = o.material; if (m?.isMeshStandardMaterial && m.roughness >= .8 && !m.roughnessMap && !m.metalness && !('DOME' in m.defines)) m.defines.MATTE = ''; }); // see light.js
   root.updateMatrixWorld(true); root.updateMatrixWorld = () => { }; // nothing in here changes its place, so the hundreds of matrices are worked out once
   return { root, near,
     update(t, c, cam) { TIME.value = t; for (const [m, d] of lods) { const s = m.boundingSphere || m.geometry.boundingSphere; m.near = s.center.distanceTo(cam) - s.radius; m.visible = m.near < Math.min(d, cut); } for (const f of up) f(t, c, cam); veg(c, cam); },

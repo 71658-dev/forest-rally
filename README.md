@@ -134,8 +134,8 @@ npm run build   # 重新產生離線版
 | `src/trackside.js` | 擺放拱門與彎道牌，以及警示帶、原木堆 |
 | `src/cloth.js` | 充氣拱門、布條、旗子，以及它們的桿子、拉帶和鼓風機 |
 | `src/signs.js` | 彎道牌、里程牌、木樁與標竿的形狀和材質 |
-| `src/sound.js` | 聲音：引擎用實錄循環，其他音效由程式合成 |
-| `src/engine.mp3`、`src/engine.json` | 引擎聲循環，以及每段的位置與轉速 |
+| `src/sound.js` | 聲音：碎石、風、落地、起跑燈與報路，並啟動引擎聲 |
+| `src/engine.js` | 引擎聲：逐一計算四個汽缸點火、排氣管、換檔斷火、收油回火、直齒變速箱與渦輪 |
 | `src/air.js` | 薄霧、光暈、陽光光束與車漆倒影 |
 | `src/film.js` | 色調，以及精細畫質的多張累積（少畫一些點，再把前幾張拼成完整解析度）、接觸陰影、動態模糊、夜間光束與顆粒 |
 | `src/cockpit.js` | 車內視角：烘焙內裝、方向盤、駕駛的手臂與即時儀表 |
@@ -153,6 +153,7 @@ npm run build   # 重新產生離線版
 | `tools/` | 開發伺服器與離線版打包程式 |
 | `tools/blender/` | 樹木與灌木的產生程式：`trees.py` 用 Blender 長出植物並拍照，`pack.py` 合成遊戲貼圖 |
 | `tools/blender/car.py`、`tools/car-model.mjs` | 算出賽車的角落陰影、板件接縫與螺絲：先用 `car-model.mjs` 拆出模型，由 `car.py` 在 Blender 烘焙，再合回 `car.json` |
+| `tools/car-far.mjs` | 由 `car.json` 算出開車時用的精簡模型 `car_far.json`（約四分之一的三角形），賽車模型改過後要重跑 |
 | `tools/blender/cloth.py`、`gear.py`、`signs.py` | 用 Blender 模擬拱門、布條與旗子的皺褶，製作鼓風機、桿子、路牌與標竿，再由 `pack.py` 合成 |
 | `tools/starters.py` | 產生一開始用的小貼圖（`*_0.webp`），相關貼圖改過後要重跑 |
 
@@ -171,7 +172,7 @@ npm run build   # 重新產生離線版
 - 賽車（`car.json`、`carpaint*`、`cockpit*`、`hands.json`）：由 Claude 操作 Blender 製作，角落陰影與板件接縫由 `tools/blender/car.py` 烘焙，車上的品牌與人名皆為虛構
 - 所有的樹與灌木（`trees*`、`near*`、`shrubs*`）：由 Claude 以 Blender 製作，樹皮紋理取自 `bark.webp`（Poly Haven，CC0）
 - 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT
-- 引擎聲（`engine.mp3`）：TheLittleCrow 錄製的 [Mini Cooper S 2019](https://freesound.org/people/TheLittleCrow/packs/37350/)，CC0，取自 Freesound，再剪成不同轉速的循環
+- 引擎聲（`engine.js`）：全部由程式即時產生，沒有使用錄音。音高與泛音參考 Freesound 上兩段真實拉力賽車錄音的頻譜圖：jaromarsalek 的 [rally_car_passthru](https://freesound.org/people/jaromarsalek/sounds/377133/) 與 efksound 的 [Interior Rally Racing Car](https://freesound.org/people/efksound/sounds/193679/)
 - 3D 程式庫：[three.js](https://threejs.org)，MIT
 - 字型：Noto Sans TC、Saira Condensed，SIL OFL
 
