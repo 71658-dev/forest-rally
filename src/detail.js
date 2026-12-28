@@ -6,11 +6,12 @@ import { picture, unpacked, here } from './pictures.js';
 import { squeeze, refine, refineLayer, layersDone } from './squeeze.js';
 
 const WHOLE = typeof OFF !== 'undefined', jobs = [], layers = new Map(); let open = false, busy = 0, order = 0, left = 0, line = Promise.resolve();
+const WITHOUT = new Set(['props.webp', 'grain.webp']); // small as they are
 export const RANK = { road: 0, trees: 1, near: 2, rest: 3 };
 
 // Whoever throws a texture away for good says so in its userData.gone. make(img) gives the texture for a picture. small: false where nothing can be shown before the full picture is there.
 export async function inTwo(u, make, alpha, rank, small = true) {
-  if (WHOLE || here(u) || u === 'props.webp') { const t = await squeeze(make(await picture(u)), alpha); t.userData.whole = true; t.userData.full = Promise.resolve(); return t; }
+  if (WHOLE || here(u) || WITHOUT.has(u)) { const t = await squeeze(make(await picture(u)), alpha); t.userData.whole = true; t.userData.full = Promise.resolve(); return t; }
   const img = small ? await picture(first(u)) : Object.assign(document.createElement('canvas'), { width: 4, height: 4 }), t = await squeeze(make(img), alpha);
   t.userData.full = later(rank, u, i => refine(t, i, alpha, () => t.userData.gone)); return t;
 }
