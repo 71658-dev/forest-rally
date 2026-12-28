@@ -16,7 +16,7 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
   float wideCompare(highp sampler2DShadow m,vec2 size,vec3 p){ vec2 q=p.xy*size-.5,f=fract(q),b=floor(q)+.5,v=2.-f,w=1.+f; vec4 u=vec4(b-1.+1./v,b+1.+f/w)/size.xyxy; // points -1 and 0 weigh 1-f and 1, points 1 and 2 weigh 1 and f
     return (v.y*(v.x*texture(m,vec3(u.xy,p.z))+w.x*texture(m,vec3(u.zy,p.z)))+w.y*(v.x*texture(m,vec3(u.xw,p.z))+w.x*texture(m,vec3(u.zw,p.z))))/9.; }
   float sunSeen(){
-    vec3 a=vDirectionalShadowCoord[0].xyz,b=vDirectionalShadowCoord[1].xyz,c=vDirectionalShadowCoord[2].xyz; vec2 e=abs(a.xy*2.-1.),g=abs(b.xy*2.-1.),h=abs(c.xy*2.-1.);
+    vec3 a=vSunAt,b=a*uSunMaps[0]+uSunMaps[1],c=a*uSunMaps[2]+uSunMaps[3]; vec2 e=abs(a.xy*2.-1.),g=abs(b.xy*2.-1.),h=abs(c.xy*2.-1.);
     float k=smoothstep(.86,.98,max(e.x,e.y)),s=1.; vec3 cx=dFdx(c),cy=dFdy(c);
     if(k<1.) s=wideCompare(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,vec3(a.xy,a.z+directionalLightShadows[0].shadowBias));
     if(k>0.) s=mix(s,max(g.x,g.y)<.99?softCompare(directionalShadowMap[1],b):1.,k);
@@ -31,6 +31,16 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
   #endif
 #endif`);
 swap('shadowmap_pars_fragment', 'uniform sampler2D directionalShadowMap[', 'uniform highp sampler2DShadow directionalShadowMap[');
+// The three maps look along the same sun, so the place of a spot on one of them tells its place on the others: far less to hand over from the corners of a triangle to each spot in it.
+const MAPS = new Float32Array(12), COORD = 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', ONE = u => `\n#if NUM_DIR_LIGHT_SHADOWS == 3\nvarying highp vec3 vSunAt;${u}\n#else\n${COORD}\n#endif\n`;
+swap('shadowmap_pars_vertex', COORD, ONE('')); swap('shadowmap_pars_fragment', COORD, ONE(' uniform highp vec3 uSunMaps[4];'));
+swap('shadowmap_vertex', /#pragma unroll_loop_start\s*for \( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i \+\+ \) \{[\s\S]*?#pragma unroll_loop_end/, m => `#if NUM_DIR_LIGHT_SHADOWS == 3
+  vSunAt=(directionalShadowMatrix[0]*(worldPosition+vec4(shadowWorldNormal*directionalLightShadows[0].shadowNormalBias,0.))).xyz;
+#else
+${m}
+#endif`);
+for (const k of ['standard', 'physical', 'lambert', 'phong', 'shadow']) if (T.ShaderLib[k]) T.ShaderLib[k].uniforms.uSunMaps = { value: MAPS };
+function maps(ls) { const a = ls[0].shadow.matrix.elements; ls.slice(1).forEach((l, k) => { const b = l.shadow.matrix.elements; for (let i = 0; i < 3; i++) { let c = i; for (const q of [i + 4, i + 8]) if (Math.abs(a[q]) > Math.abs(a[c])) c = q; const f = a[c] ? b[c] / a[c] : 0; MAPS[k * 6 + i] = f; MAPS[k * 6 + 3 + i] = b[12 + i] - f * a[12 + i]; } }); }
 swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma unroll_loop_end/, `
   vec3 lampLight=reflectedLight.directDiffuse; // what the headlights gave, for plants that treat it apart from the sun
   DirectionalLight directionalLight=directionalLights[0]; getDirectionalLightInfo(directionalLight,directLight);
@@ -51,6 +61,22 @@ swap('lights_fragment_maps', 'radiance += getIBLRadiance( geometryViewDir, geome
   #else
   radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness);
   #endif`); // MATTE: a surface that is rough all over. DOME: one that only ever mirrors the sky (the ground), as one small picture shows it
+// What rough, dull surfaces mirror of their surroundings is faint: the light that bounces twice between their grains is left out.
+swap('lights_physical_pars_fragment', 'vec3 singleScattering = vec3( 0.0 );', `#if defined( MATTE ) || defined( DOME )
+  #ifdef PLAIN
+  float g=1.-material.roughness,q=1.-saturate(dot(geometryNormal,geometryViewDir)); float f=q*q*q*q*q*g*g; vec3 once=material.specularColor*(1.-f)+f*.8;
+  #else
+  vec2 fab=DFGApprox(geometryNormal,geometryViewDir,material.roughness); vec3 once=material.specularColor*fab.x+material.specularF90*fab.y;
+  #endif
+  reflectedLight.indirectSpecular+=radiance*once; reflectedLight.indirectDiffuse+=material.diffuseColor*(1.-once)*irradiance*RECIPROCAL_PI; return;
+  #endif
+  vec3 singleScattering = vec3( 0.0 );`);
+// PLAIN: smooth quality's ground. The sun's gloss is that of dry ground there: the glint on wet spots, a few points wide, is left out.
+swap('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', `#ifdef PLAIN
+  { float vh=dot(geometryViewDir,normalize(directLight.direction+geometryViewDir)); reflectedLight.directSpecular+=irradiance*(.04+.96*exp2((-5.55473*vh-6.98316)*vh))*.17/(dotNL+saturate(dot(geometryNormal,geometryViewDir))+.02); }
+  #else
+  reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );
+  #endif`);
 // Light from all around, by direction: nine colours are enough for it, since it changes so slowly. That takes a few sums where three.js looks for the right face
 // of a picture of the surroundings and reads it, for every spot of every surface.
 const AROUND = new Float32Array(27);
@@ -98,7 +124,7 @@ export class Shadows {
     R.shadowMap.render = (lights, sc, cam) => { if (!this.root || sc !== scene) return;
       if (this.stale) { const seen = this.trees.children.map(m => m.visible); this.trees.children.forEach(m => m.visible = true); draw(this.far, this.trees, cam); this.trees.children.forEach((m, i) => m.visible = seen[i]); this.stale = false; }
       if (this.todo > 0 && this.lot < LOTS) { this.part(R, () => draw(this.next, this.some, cam)); this.todo = 0; }
-      if (this.shape) { for (const m of this.shape.children) m.matrixWorld.copy(m.userData.like.matrixWorld); draw(this.car, this.shape, cam); } };
+      if (this.shape) { for (const m of this.shape.children) m.matrixWorld.copy(m.userData.like.matrixWorld); draw(this.car, this.shape, cam); } maps([this.sun, this.far, this.car]); };
   }
   size(hq) { for (const [l, n] of [[this.sun, hq ? 2048 : 1024], [this.far, hq ? 4096 : 2048], [this.car, hq ? 1024 : 512]]) if (l.shadow.mapSize.x !== n || !l.shadow.map) for (const { shadow: s } of l === this.sun ? [l, this.next] : [l]) { s.mapSize.set(n, n); s.map?.dispose(); s.map = new DepthMap(this.R, n); } this.reset(); }
   reset() { this.stale = true; this.fit = false; this.at.x = 1e9; this.lot = LOTS; }

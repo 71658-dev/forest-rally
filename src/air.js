@@ -9,9 +9,10 @@ const swap = (name, from, to) => { const s = T.ShaderChunk[name], r = s.replace(
 // ---------- haze ----------
 // Thicker low over the ground, and tinted by the sun when looking towards it. The arrays are shared by all materials.
 const sunW = new Float32Array(3), hazeC = new Float32Array(4), fogC = new T.Color(); // direction of the sun; colour towards the sun, density; colour elsewhere
-swap('fog_pars_vertex', 'varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogW;');
-swap('fog_vertex', 'vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z; vFogW = ( vec4( mvPosition.xyz, 0. ) * viewMatrix ).xyz;');
-swap('fog_pars_fragment', 'varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogW; uniform vec3 uSunW; uniform vec4 uHaze; uniform vec3 uFogC;');
+const LIT = '#if defined( LAMBERT ) || defined( STANDARD ) || defined( PHONG )\n', DEEP = `${LIT}#define vFogDepth vViewPosition.z\n#else\nvarying float vFogDepth;\n#endif\n`; // these know how far away they are already
+swap('fog_pars_vertex', 'varying float vFogDepth;', DEEP.replace('#define vFogDepth vViewPosition.z', '') + 'varying vec3 vFogW;');
+swap('fog_vertex', 'vFogDepth = - mvPosition.z;', `${LIT}#else\nvFogDepth = - mvPosition.z;\n#endif\n` + 'vFogW = ( vec4( mvPosition.xyz, 0. ) * viewMatrix ).xyz;');
+swap('fog_pars_fragment', 'varying float vFogDepth;', DEEP + 'varying vec3 vFogW; uniform vec3 uSunW; uniform vec4 uHaze; uniform vec3 uFogC;');
 swap('fog_fragment', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `
   float hzD=length(vFogW), hzS=pow(max(dot(vFogW/max(hzD,.01),uSunW),0.),4.);
   fogFactor=1.-(1.-fogFactor)*exp(-uHaze.w*(1.+1.4*hzS)*max(0.,hzD-12.)*exp(-max(0.,vFogW.y)*.09));
