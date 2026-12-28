@@ -1,6 +1,6 @@
 // Rain and wet ground. Fog and light of each weather are set in LOOK (world.js) and drawn by air.js.
 import * as T from 'three';
-import { FINE, brief } from './film.js';
+import { FINE, swift } from './film.js';
 import { mirror } from './air.js';
 
 // ---------- wet road ----------
@@ -28,14 +28,14 @@ export function rain({ root, up, TIME, look, hq }) {
   for (let i = 0; i < n; i++) { const s = [Math.random(), Math.random(), Math.random()]; for (let k = 0; k < 4; k++) { P.set(s, i * 12 + k * 3); C[i * 8 + k * 2] = k & 1 ? 1 : -1; C[i * 8 + k * 2 + 1] = k >> 1; } I.set([0, 1, 2, 1, 3, 2].map(k => k + i * 4), i * 6); }
   g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('aC', new T.BufferAttribute(C, 2)); g.setIndex(new T.BufferAttribute(I, 1));
   const eye = new T.Vector3(1e9, 0, 0), mid = new T.Vector3(), vel = new T.Vector3(), v = new T.Vector3(); let at = 0;
-  const m = brief(new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uT: TIME, uMid: { value: mid }, uVel: { value: vel }, uC: { value: new T.Color(...look.rain) }, uF: FINE, uPx: { value: .002 } },
+  const m = swift(new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uT: TIME, uMid: { value: mid }, uVel: { value: vel }, uC: { value: new T.Color(...look.rain) }, uF: FINE, uPx: { value: .002 } },
     vertexShader: `attribute vec2 aC; uniform vec3 uMid,uVel; uniform float uT,uPx; varying float a; varying float y;
       void main(){ vec3 B=vec3(${BOX.map(x => x.toFixed(1))}),F=vec3(${FALL.map(x => x.toFixed(1))}); float r=.85+.3*fract(position.x*91.7+position.z*37.); vec3 p=uMid-B*.5+mod(position*B+F*r*uT-uMid,B), e=abs(p-uMid)/B*2.;
         vec4 u=viewMatrix*vec4(p,1.), w=viewMatrix*vec4(p-(F*r-uVel)*.022,1.); float z=-max(u.z,w.z); y=aC.y; a=smoothstep(1.3,3.,z)*smoothstep(1.,.75,max(e.x,e.z));
         vec3 q=mix(u.xyz,w.xyz,aC.y), s=normalize(cross(w.xyz-u.xyz,q)+vec3(1e-6,0.,0.)); float wide=max(.0035,uPx*-q.z); a*=.0035/wide*.75+.25; q+=s*aC.x*wide*.5*2.; gl_Position=z<1.3?vec4(0.,0.,2.,1.):projectionMatrix*vec4(q,1.); }`,
-    fragmentShader: 'uniform vec3 uC; uniform float uF; varying float a; varying float y; void main(){ gl_FragColor=vec4(uC,mix(a*.42*sin(y*3.1416),pow(max(0.,a*.42*sin(y*3.1416)),.68),uF));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+    fragmentShader: 'uniform vec3 uC; uniform float uF; varying float a; varying float y; void main(){ if(uF>.5&&a*sin(y*3.1416)<.06) discard; gl_FragColor=vec4(uC,mix(a*.42*sin(y*3.1416),pow(max(0.,a*.42*sin(y*3.1416)),.68),uF));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
   const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 6; root.add(o);
-  o.onBeforeRender = (R, s, cam) => { m.uniforms.uPx.value = 1 / ((R.getRenderTarget() || R.domElement).height * cam.projectionMatrix.elements[5]); };
+  o.onBeforeRender = (R, s, cam) => { m.uniforms.uPx.value = (FINE.value ? 1.5 : 1) /* fine quality has one sample per point: a thinner line would have gaps */ / ((R.getRenderTarget() || R.domElement).height * cam.projectionMatrix.elements[5]); };
   up.push((t, car, cam) => { const dt = t - at; at = t; if (dt > 0) { v.subVectors(cam, eye).divideScalar(dt); if (v.length() > 90) v.set(0, 0, 0); vel.lerp(v, Math.min(1, dt * 12)); } eye.copy(cam);
     v.set(car.x - cam.x, 0, car.z - cam.z); if (v.length() < 2.2) v.set(-Math.sin(car.yaw), 0, -Math.cos(car.yaw)); mid.copy(cam).addScaledVector(v.normalize(), 9); });
 }

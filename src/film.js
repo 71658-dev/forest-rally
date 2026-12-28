@@ -50,6 +50,8 @@ export const SEEN = `\n#include <tonemapping_pars_fragment>\n${OPEN}${TONE}`; //
 export const FINE = { value: 0 };
 // What is there for one picture only, like a drop of rain, must not wait until many pictures have shown it. It takes away from the buffer's alpha, which is 1 otherwise.
 export const brief = m => Object.assign(m, { blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor });
+// The same for thin lines, like rain: alpha has four steps only, so a faint drop would leave it as it was. Here any drop takes all of it.
+export const swift = m => Object.assign(brief(m), { blendDstAlpha: T.ZeroFactor });
 const MORE = 1.7; // points on the screen for each one drawn, along a side
 
 export class Film {
@@ -67,7 +69,7 @@ export class Film {
           const float R=.75; vec2 w=min(vec2(.16),R*.5*uP.xy/z); float s=0.;
           for(int i=0;i<6;i++){ float a=(float(i)+g)*2.399963, q=(float(i)+.5)/6.; vec2 o=u+vec2(cos(a),sin(a))*q*w; vec3 k=at(o,far(o))-p; float kk=dot(k,k); s+=max(0.,1.-kk/(R*R))*max(0.,dot(k,n)-.012-z*.0016)/sqrt(kk+.004); }
           open=mix(pow(max(0.,1.-s*.3525),1.5),1.,smoothstep(35.,70.,z));
-          if(uSunV.w>0.&&z<50.&&!ofCar(p)){ float reach=.35+.035*z, thick=.10+.030*z; vec3 b=p+n*(.004+.0025*z); for(int i=0;i<8;i++){ float f=(float(i)+g)/8.; vec3 k=b+uSunV.xyz*reach*f*(.35+.65*f); vec2 o=(k.xy/-k.z*uP.xy-uP.zw)*.5+.5; if(o.x<0.||o.y<0.||o.x>1.||o.y>1.) break; float q=-k.z-far(o); if(q>.004+.0012*z&&q<thick){ lit=ofCar(k)?1.:0.; break; } }
+          if(uSunV.w>0.&&z<50.&&!ofCar(p)){ float reach=.35+.035*z, thick=.10+.030*z; vec3 b=p+n*(.004+.0025*z); for(int i=0;i<8;i++){ float f=(float(i)+g)/8.; vec3 k=b+uSunV.xyz*reach*f*(.35+.65*f); vec2 o=(k.xy/-k.z*uP.xy-uP.zw)*.5+.5; if(o.x<0.||o.y<0.||o.x>1.||o.y>1.) break; float fz=far(o), q=-k.z-fz; if(q>.004+.0012*z&&q<thick){ lit=ofCar(k)||ofCar(at(o,fz))?1.:0.; break; } }
             lit=mix(1.-uSunV.w*(1.-lit),1.,smoothstep(25.,50.,z)); } }
         if(uBeam>0.){ vec3 dir=p/z, sd=normalize(cross(uAim,uUp)), up=cross(sd,uAim); float end=min(z,70.); for(int i=0;i<10;i++){ float s=(float(i)+g)/10.; s*=s; vec3 k=dir*end*s-uLamp; float f=dot(k,uAim); if(f>.4){ vec2 b=vec2(dot(k,sd),dot(k,up))/f; b*=b; mist+=(exp(-b.x*16.-b.y*110.)+.12*exp(-b.x*2.6-b.y*30.))/(f*f+6.)*exp(-f*.02)*s; } } mist*=end*.2*uBeam; }
         gl_FragColor=vec4(open,min(1.,mist),lit,1.); }`);
@@ -84,15 +86,15 @@ export class Film {
         vec2 q=u/uPo, c=floor(q-.5)+.5, f=q-c, w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f), w=w1+w2; vec2 a=(c-1.)*uPo, b=(c+w2/w)*uPo, d=(c+2.)*uPo;
         vec3 s=textureLod(tH,b,0.).rgb*w.x*w.y+textureLod(tH,vec2(a.x,b.y),0.).rgb*w0.x*w.y+textureLod(tH,vec2(d.x,b.y),0.).rgb*w3.x*w.y+textureLod(tH,vec2(b.x,a.y),0.).rgb*w.x*w0.y+textureLod(tH,vec2(b.x,d.y),0.).rgb*w.x*w3.y;
         return max(vec3(0.),s/(w.x*w.y+(w0.x+w3.x)*w.y+w.x*(w0.y+w3.y))); }
-      void main(){ vec2 u=v+uJ, g=u/uPx-.5; ivec2 c=ivec2(floor(g+.5)), top=ivec2(1./uPx+.5)-1; vec2 d=vec2(c)-g; float more=uPx.x/uPo.x, near=1., ws=0., ww=0.; vec3 cs=vec3(0.), cw=vec3(0.), mm=vec3(0.), mn=vec3(1.), mx=vec3(0.); ivec2 best=c; float gone=0.;
-        for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ ivec2 o=clamp(c+ivec2(i,j),ivec2(0),top); vec4 k=texelFetch(tC,o,0); vec2 e=d+vec2(float(i),float(j)); float r=dot(e,e), a=exp(-2.3*more*more*r), b=exp(-1.3*r); cs+=k.rgb*a; ws+=a; cw+=k.rgb*b; ww+=b; gone+=(1.-k.a)*b; mm+=k.rgb*k.rgb*b; mn=min(mn,k.rgb); mx=max(mx,k.rgb);
+      void main(){ vec2 u=v+uJ, g=u/uPx-.5; ivec2 c=ivec2(floor(g+.5)), top=ivec2(1./uPx+.5)-1; vec2 d=vec2(c)-g; float more=uPx.x/uPo.x, near=1., ws=0., ww=0.; vec3 cs=vec3(0.), cw=vec3(0.), mm=vec3(0.), mn=vec3(1.), mx=vec3(0.); ivec2 best=c; float gone=0., all=0.;
+        for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ ivec2 o=clamp(c+ivec2(i,j),ivec2(0),top); vec4 k=texelFetch(tC,o,0); vec2 e=d+vec2(float(i),float(j)); float r=dot(e,e), a=exp(-2.3*more*more*r), b=exp(-1.3*r); cs+=k.rgb*a; ws+=a; cw+=k.rgb*b; ww+=b; gone+=(1.-k.a)*b; all+=step(k.a,.01)*a; mm+=k.rgb*k.rgb*b; mn=min(mn,k.rgb); mx=max(mx,k.rgb);
           if(i*j!=0||i==j){ float z=texelFetch(tD,o,0).r; if(z<near){ near=z; best=o; } } }
-        cw/=ww; gone/=ww; mm=sqrt(max(vec3(0.),mm/ww-cw*cw)); vec3 s=texture2D(tS,u).rgb, lo=light(max(mn,cw-mm*1.5),s), hi=light(min(mx,cw+mm*1.5),s);
+        cw/=ww; gone/=ww; mm=sqrt(max(vec3(0.),mm/ww-cw*cw)); vec3 s=texture2D(tS,u).rgb; s.rb=mix(s.rb,vec2(1.),gone); /* dust hangs in front of the shade */ vec3 lo=light(max(mn,cw-mm*1.5),s), hi=light(min(mx,cw+mm*1.5),s);
         vec2 t=(vec2(best)+.5)*uPx; vec3 p=at(t,dist(near)); bool own=ofCar(p); vec4 q=(own?uPrevCar:uPrev)*vec4(p,1.); vec2 mv=t-uJ-(q.xy/q.w*.5+.5), old=v-mv;
-        float quick=smoothstep(1.,6.,length(mv/uPo)), a=mix(max(.035,.15*min(1.,ws)),.2,quick); gone=smoothstep(.15,.9,gone); a=max(a,gone*.45);
+        float quick=smoothstep(1.,6.,length(mv/uPo)), a=mix(max(.035,.15*min(1.,ws)),.2,quick); all=smoothstep(.1,.7,all/max(ws,1e-5)); /* a thin line right here */ gone=max(smoothstep(.15,.9,gone),all); a=max(a,gone*.45+.4*smoothstep(.75,1.,gone));
         if(!own){ vec2 e=old+uK; float w=0.; for(int i=0;i<4;i++) w+=.25-.25*smoothstep(.80,.92,dist(texture2D(tE,e+uPx*.8*vec2(ivec2((i&1)*2-1,(i&2)-1))).r)/q.w); w=min(1.,w*1.5); a=max(a,w*.6); quick=max(quick,w); } // something nearer hid it: what was seen there says nothing about it
          if(uNew>.5||old.x<0.||old.y<0.||old.x>1.||old.y>1.) a=1.;
-        vec3 now=light(mix(cs/max(ws,1e-5),cw,max(max(gone,quick),max(smoothstep(.02,.005,ws),step(.99,a)))),s), o=now; if(a<1.){ vec3 mid=light(cw,s), k=past(old)-mid, e=abs(k)/max(vec3(.002),mix(mid-lo,hi-mid,step(0.,k))); k/=max(1.,max(e.r,max(e.g,e.b))); /* straight towards the middle: held back channel by channel, it would turn into another colour */ o=mix(mid+k,now,a); }
+        vec3 now=light(mix(cs/max(ws,1e-5),cw,max(max(gone,quick)*(1.-.7*all),max(smoothstep(.02,.005,ws),step(.99,a)))),s), o=now; if(a<1.){ vec3 mid=light(cw,s), k=past(old)-mid, e=abs(k)/max(vec3(.002),mix(mid-lo,hi-mid,step(0.,k))); k/=max(1.,max(e.r,max(e.g,e.b))); /* straight towards the middle: held back channel by channel, it would turn into another colour */ o=mix(mid+k,now,a); }
         gl_FragColor=vec4(o+(grain(gl_FragCoord.xy+uTurn*61.)-.5)/1023.,ofCar(at(u,dist(texelFetch(tD,clamp(c,ivec2(0),top),0).r)))?1.:0.); }`);
     // Blur of what rushes past, sharpening, tone, and the glow of air.js on top.
     this.lens = mat(`${SEEN}
