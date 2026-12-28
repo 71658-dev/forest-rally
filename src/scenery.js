@@ -4,10 +4,10 @@ import * as T from 'three';
 import { W, rng } from './stage.js';
 import { plants, plantMaterial, bushes, bushMaterial, CARD, GROWN } from './plants.js';
 import { wood, TAME } from './trackside.js';
+import { fabric, gearMaterial, join, prints, sheet, sew, banner, flag } from './cloth.js';
+import { signShape, boardMaterial } from './signs.js';
 
 const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), V = new T.Vector3(), S = new T.Vector3(), C = new T.Color();
-const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
-const picture = c => { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
 const place = (x, y, z, yaw = 0, sx = 1, sy = sx, sz = sx, pitch = 0, roll = 0) => new T.Matrix4().compose(V.set(x, y, z), Q.setFromEuler(E.set(pitch, yaw, roll, 'YXZ')), S.set(sx, sy, sz));
 const beside = (st, i, o) => [st.X[i] + Math.cos(st.T[i]) * o, st.Z[i] - Math.sin(st.T[i]) * o];
 
@@ -54,17 +54,6 @@ function baleShape(hq) {
   });
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g.setIndex(I); return g;
 }
-// ---------- pictures drawn here ----------
-let art = null;
-function drawings() {
-  if (art) return art; const q = rng(77), text = (g, s, x, y, h, w, c) => { g.font = `italic 900 ${h}px "Saira Condensed","Noto Sans TC",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c; g.fillText(s, x, y, w); };
-  const mud = (g, w, h, n) => { for (let i = 0; i < n; i++) { const y = h - q() ** 2.2 * h, r = .6 + q() ** 5 * 7; g.fillStyle = `rgba(104,80,54,${.1 + q() * .35})`; g.beginPath(); g.ellipse(q() * w, y, r, r * .8, 0, 0, 7); g.fill(); } };
-  const [bc, b] = canvas(1024, 256); [['#e24a14', '#fdf8ee', 'NOODLE RALLY'], ['#142a58', '#fdf8ee', '林道拉力賽']].forEach(([bg, fg, t], i) => { b.save(); b.translate(0, i * 128); b.beginPath(); b.rect(0, 0, 1024, 128); b.clip(); b.fillStyle = bg; b.fillRect(0, 0, 1024, 128); b.fillStyle = 'rgba(255,255,255,.12)'; for (let k = 0; k < 5; k++) { b.beginPath(); b.moveTo(k * 26, 128); b.lineTo(k * 26 + 60, 0); b.lineTo(k * 26 + 72, 0); b.lineTo(k * 26 + 12, 128); b.fill(); b.beginPath(); b.moveTo(890 + k * 26, 128); b.lineTo(950 + k * 26, 0); b.lineTo(962 + k * 26, 0); b.lineTo(902 + k * 26, 128); b.fill(); } text(b, t, 512, 68, 92, 640, fg); mud(b, 1024, 128, 500); b.fillStyle = '#e8e2d4'; for (let k = 0; k <= 8; k++) for (const y of [7, 121]) { b.beginPath(); b.arc(8 + k * 126, y, 4, 0, 7); b.fill(); } b.restore(); });
-  const [fc, f] = canvas(256, 512); [['#e24a14', '#1a2440'], ['#142a58', '#e24a14']].forEach(([bg, b2], i) => { f.fillStyle = bg; f.fillRect(i * 128, 0, 128, 512); f.fillStyle = b2; f.beginPath(); f.moveTo(i * 128, 512); f.lineTo(i * 128, 400); f.lineTo(i * 128 + 128, 330); f.lineTo(i * 128 + 128, 512); f.fill(); f.save(); f.translate(i * 128 + 64, 215); f.rotate(-Math.PI / 2); text(f, 'RALLY', 0, 0, 104, 300, '#fdf8ee'); f.restore(); });
-  const km = n => { const [c, g] = canvas(256, 160); g.fillStyle = '#f0ebdc'; g.fillRect(0, 0, 256, 160); g.fillStyle = '#1c4a35'; g.fillRect(8, 8, 240, 144); text(g, n + ' km', 128, 84, 104, 210, '#f0ebdc'); mud(g, 256, 160, 160); return picture(c); };
-  return art = { banner: picture(bc), flag: picture(fc), km, kept: {} };
-}
-
 // ---------- hills on the horizon ----------
 // A photograph of wooded ridges, six times around and every second one mirrored so that the ends meet. It moves with the sky.
 export function ridges(st, look, photo) {
@@ -77,7 +66,7 @@ export function ridges(st, look, photo) {
 
 // ---------- everything placed along the stage ----------
 export function scenery({ env, st, look, root, lods, hq, addHit, near, up, sites, crowd, rocks }) {
-  const { A, TIME } = env, q = rng(st.def.seed * 31 + 7), high = st.id === 'mountain', D = drawings(), spots = root.userData.spots = sites.map(s => [s.kind, s.x, s.z]), pick = a => a[Math.floor(q() * a.length)], range = (a, b) => a + q() * (b - a);
+  const { A, TIME } = env, q = rng(st.def.seed * 31 + 7), high = st.id === 'mountain', spots = root.userData.spots = sites.map(s => [s.kind, s.x, s.z]), pick = a => a[Math.floor(q() * a.length)], range = (a, b) => a + q() * (b - a);
   const roadAt = (x, z) => { const { x0, z0, nx, nz, D, dist } = st.grid, i = Math.round((x - x0) / D), j = Math.round((z - z0) / D); return i < 0 || j < 0 || i >= nx || j >= nz ? 0 : dist[j * nx + i]; };
   const blocked = (x, z, R) => { let hit = false; near(x, z, (a, b, r) => { if ((a - x) ** 2 + (b - z) ** 2 < (R + r) ** 2) hit = true; }); return hit; }, quiet = (x, z, R) => crowd.every(c => (c.x - x) ** 2 + (c.z - z) ** 2 > R * R) && sites.every(c => (c.x - x) ** 2 + (c.z - z) ** 2 > 81);
   // instanced copies in cells, each hidden beyond `far`; an item is [matrix, x, z, brightness or colour]
@@ -118,29 +107,26 @@ export function scenery({ env, st, look, root, lods, hq, addHit, near, up, sites
     const e = rng(23); for (const i of [5, st.N - 6]) for (let k = -4; k <= 4; k++) for (const up of [0, 1]) { if (up && e() < .45) continue; /* a row across the road where it is closed, before the start and after the finish */ const [x, z] = beside(st, i, k * 1.12 + (up ? .3 : 0) + (e() - .5) * .1); l.push([place(x, st.ground(x, z, i) + .2 + up * .455, z, st.T[i] + (e() - .5) * .2, 1.05, .46, .52), x, z, .85 + e() * .3]); if (!up) addHit(x, z, .5); }
     const straw = new T.MeshStandardMaterial({ map: A.bale, normalMap: A.balen, roughness: 1, alphaTest: .4, side: T.DoubleSide }); straw.onBeforeCompile = s => { TAME(s); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.')); }; copies(g, straw, l, hq ? 170 : 110);
   }
-  { // flexible marker posts: they lie down when the car runs over them
-    const g = new T.CylinderGeometry(.038, .045, 1, 7, 8).translate(0, .5, 0), p = g.attributes.position, k = new Float32Array(p.count * 3), car = { value: new T.Vector3() }; for (let i = 0; i < p.count; i++) { const y = p.getY(i); k.set(y > .70 && y < .80 ? [.9, .30, .05] : y > .6 && y < .9 ? [.03, .03, .035] : [1.1, 1.08, 1.0], i * 3); } g.setAttribute('color', new T.BufferAttribute(k, 3)); const l = [];
-    for (let i = 20; i < st.N - 12; i += Math.abs(st.K[i]) > .012 ? 6 : 13) for (const sd of [-1, 1]) { const [x, z] = beside(st, i, sd * (W + .95)); if (st.locate(x, z, i).d < W + .8 || q() < .05) continue; l.push([place(x, st.ground(x, z, i) - .05, z, q() * 6, 1, range(.95, 1.08), 1, range(-.05, .05), range(-.05, .05)), x, z, range(.8, 1.05)]); }
+  { // flexible marker posts (tools/blender/signs.py): they lie down when the car runs over them
+    const g = signShape(A.signs.marker), car = { value: new T.Vector3() }, l = [];
+    for (let i = 20; i < st.N - 12; i += Math.abs(st.K[i]) > .012 ? 6 : 13) for (const sd of [-1, 1]) { const [x, z] = beside(st, i, sd * (W + .95)); if (st.locate(x, z, i).d < W + .8 || q() < .05) continue; l.push([place(x, st.ground(x, z, i) - .05, z, st.T[i] + (q() - .5) * .5, 1, range(.95, 1.08), 1, range(-.05, .05), range(-.05, .05)), x, z, range(.8, 1.05)]); }
     const m = new T.MeshLambertMaterial({ vertexColors: true }); m.onBeforeCompile = s => { s.uniforms.uCar = car; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uCar;').replace('#include <begin_vertex>', 'vec3 transformed=position; { vec2 e=instanceMatrix[3].xz-uCar.xz; float f=1.-smoothstep(1.1,1.7,length(e)); transformed.xz+=normalize(e+vec2(1e-4))*position.y*f*.9; transformed.y*=1.-f*.93; }')
       ; s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.55,.16,.02)*step(.5,vColor.r-vColor.g);'); };
     copies(g, m, l, hq ? 150 : 90, false); up.push((t, c) => car.value.set(c.x, c.y, c.z));
   }
-  const cloth = (pic, wave) => { const m = new T.MeshStandardMaterial({ map: pic, side: T.DoubleSide, roughness: .7 }); m.onBeforeCompile = s => { TAME(s); s.uniforms.uT = TIME; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; attribute vec4 aW;').replace('#include <begin_vertex>', `vec3 transformed=position+aW.xyz*aW.w*${wave}*(sin(uT*3.4+position.x*1.7+position.z*1.3+position.y*1.1)+.5*sin(uT*5.9+position.y*3.1+position.x));`); }; m.customProgramCacheKey = () => 'cloth' + wave; return m; };
-  const sheet = () => ({ P: [], U: [], W: [], I: [] }), sew = (s, mat) => { if (!s.I.length) return; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(s.P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(s.U, 2)); g.setAttribute('aW', new T.Float32BufferAttribute(s.W, 4)); g.setIndex(s.I); g.computeVertexNormals(); g.computeBoundingSphere(); const m = new T.Mesh(g, mat); m.boundingSphere = g.boundingSphere; m.castShadow = m.receiveShadow = true; root.add(m); lods.push([m, 260]); };
-  const patch = (s, nu, nv, f) => { const b = s.P.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const { p, uv, w } = f(i / nu, j / nv); s.P.push(...p); s.U.push(...uv); s.W.push(...w); if (i < nu && j < nv) { const e = b + j * (nu + 1) + i; s.I.push(e, e + 1, e + nu + 2, e, e + nu + 2, e + nu + 1); } } };
-  const posts = [];
-  { // printed banners on the crowd's tape line, flags before the arches
-    for (const c of crowd) { const s = sheet(), o = c.side * (W + 4.95); for (let k = -3; k < 3; k++) { const i = c.i + k * 2, j = i + 2; if (i < 1 || j > st.N - 1 || q() < .12) continue; const a = beside(st, i, o), b = beside(st, j, o), ya = st.ground(...a, i), yb = st.ground(...b, j), nx = Math.cos(st.T[i]), nz = -Math.sin(st.T[i]), v0 = k & 1 ? .5 : 0, sag = range(.02, .06); posts.push([a[0], ya, a[1], 1.15], [b[0], yb, b[1], 1.15]);
-        patch(s, 10, 3, (u, v) => { const t = .03 + u * .94, y = ya + (yb - ya) * t + .2 + v * .78 - sag * Math.sin(u * Math.PI) * v; return { p: [a[0] + (b[0] - a[0]) * t, y, a[1] + (b[1] - a[1]) * t], uv: [c.side > 0 ? 1 - u : u, v0 + .003 + v * .494], w: [nx, 0, nz, Math.sin(u * Math.PI) * (1 - v * .5)] }; }); }
-      sew(s, cloth(D.banner, '.022')); }
-    for (const s0 of [st.start, st.finish]) { const s = sheet(); for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) { const i = Math.round(s0 / 2) - 3 - k * 4; if (i < 1) continue; const [x, z] = beside(st, i, sd * (W + 2.1)), y = st.ground(x, z, i), fx = Math.cos(st.T[i]) * sd, fz = -Math.sin(st.T[i]) * sd, col = (k + (sd > 0)) & 1; posts.push([x, y, z, 3.7]);
-        patch(s, 5, 10, (u, v) => { const wide = .78 * Math.min(1, .55 + 1.1 * Math.sqrt(Math.max(0, 1 - v))) * u; return { p: [x + fx * wide, y + .75 + v * 2.85 - u * u * .1 * v, z + fz * wide], uv: [(col + (sd > 0 ? u : 1 - u) * .98 + .01) / 2, v], w: [-Math.sin(st.T[i]), 0, -Math.cos(st.T[i]), u] }; }); }
-      sew(s, cloth(D.flag, '.075')); }
-    copies(new T.CylinderGeometry(.022, .026, 1, 6).translate(0, .5, 0), new T.MeshStandardMaterial({ color: 0xb9bcc0, roughness: .4, metalness: .6 }), posts.map(([x, y, z, h]) => [place(x, y - .1, z, 0, 1, h + .1, 1), x, z, 1]), 140);
+  { // printed banners on the crowd's tape line, flags before the arches: see cloth.js
+    const J = A.cloth, D = prints(rng(77), J.banner.eyes.map(e => e / 1000)), hang = (s, mat) => { if (!s.I.length) return; const g = sew(s), m = new T.Mesh(g, mat); m.boundingSphere = g.boundingSphere; m.castShadow = m.receiveShadow = true; root.add(m); lods.push([m, 260]); }, posts = [], poles = [];
+    const vinyl = fabric(env, D.banner, { wave: .03, thin: .22, roughness: .55 }), silk = fabric(env, D.flag, { wave: .055, thin: .5, roughness: .72 });
+    for (const c of crowd) { const s = sheet(), o = c.side * (W + 4.95); for (let k = -3; k < 3; k++) { const i = c.i + k * 2, j = i + 2; if (i < 1 || j > st.N - 1 || q() < .12) continue; const a = beside(st, i, o), b = beside(st, j, o), ya = st.ground(...a, i), yb = st.ground(...b, j); range(0, 1); for (const [x, z, y] of [[...a, ya], [...b, yb]]) if (!posts.some(p => p[1] === x && p[2] === z)) posts.push([place(x, y, z, x * 9), x, z, 1]);
+        banner(s, J, [a[0], ya, a[1]], [b[0], yb, b[1]], [Math.cos(st.T[i]) * c.side, -Math.sin(st.T[i]) * c.side], c.side, k & 1 ^ 1, (k + c.i) % 3 === 0); }
+      hang(s, vinyl); }
+    for (const s0 of [st.start, st.finish]) { const s = sheet(); for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) { const i = Math.round(s0 / 2) - 3 - k * 4; if (i < 1) continue; const [x, z] = beside(st, i, sd * (W + 2.1)), y = st.ground(x, z, i), cs = Math.cos(st.T[i]), sn = Math.sin(st.T[i]); poles.push([place(x, y, z, st.T[i] + (sd > 0 ? 0 : Math.PI)), x, z, 1]); flag(s, J, [x, y, z], [cs * sd, -sn * sd], [sn, cs], sd, (k + (sd > 0)) & 1); }
+      hang(s, silk); }
+    copies(join([[J.post, new T.Matrix4()]]), gearMaterial(), posts, hq ? 140 : 100); copies(join([[J.flagpole, new T.Matrix4()]]), gearMaterial(), poles, 200);
   }
   { // kilometre boards
-    const leg = []; for (let k = 1; st.start + k * 500 < st.finish - 30; k++) { const i = Math.round((st.start + k * 500) / 2), [x, z] = beside(st, i, W + 1.9), y = st.ground(x, z, i), yaw = st.T[i] - .12, n = (k / 2).toFixed(1), m = new T.Mesh(new T.BoxGeometry(.72, .45, .025), new T.MeshStandardMaterial({ map: D.kept[n] ||= D.km(n), roughness: .6 })); m.position.set(x, y + 1.05, z); m.rotation.y = yaw; m.castShadow = true; root.add(m); leg.push([place(x - Math.sin(yaw) * .04, y + .5, z - Math.cos(yaw) * .04, yaw, .07, 1.5, .05), x, z, .9]); }
-    if (leg.length) copies(new T.BoxGeometry(1, 1, 1), wood(0xd8c3a0), leg, 160);
+    const leg = []; for (let k = 1; st.start + k * 500 < st.finish - 30 && A.signs.km[k - 1]; k++) { const i = Math.round((st.start + k * 500) / 2), [x, z] = beside(st, i, W + 1.9), y = st.ground(x, z, i), yaw = st.T[i] - .12, m = new T.Mesh(signShape(A.signs.km[k - 1]), boardMaterial(env)); m.position.set(x, y + 1.05, z); m.rotation.y = yaw; m.castShadow = m.receiveShadow = true; m.geometry.computeBoundingSphere(); root.add(m); leg.push([place(x - Math.sin(yaw) * .047, y, z - Math.cos(yaw) * .047, yaw, 1.5, 1.22, 1.4), x, z, .9]); }
+    if (leg.length) copies(signShape(A.signs.stake[1]), Object.assign(wood(0xfff2dc), { vertexColors: true }), leg, 160);
   }
   { // cabins and raised hides
     const H = A.homes, shape = { cabin: building(H.cabin), tower: building(H.tower) }, mat = new T.MeshStandardMaterial({ map: A.house, normalMap: A.housen, roughness: .9, vertexColors: true }), panes = []; mat.onBeforeCompile = TAME;
