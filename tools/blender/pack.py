@@ -1,4 +1,4 @@
-# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|shrubs]
+# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|shrubs|rocks]
 import sys, os, json
 import numpy as np
 from PIL import Image
@@ -39,3 +39,18 @@ if 'near' in todo:  # the boughs as flat pictures, and where they hang
             for sd in (('top', 'side') if s > .5 else (('top', 'side')[i % 2],)): p = P[v, sd]; o = M[:, :3] @ p['mid'] + M[:, 3]; cards.append(f3(o) + f3(M[:, 0] * p['size'][0] / 2) + f3(M[:, 1 if sd == 'top' else 2] * p['size'][1] / 2) + list(at[k, v, sd]))
         K.append(dict(c=cards, s=j['stems'], b=bark[k])); print(k, len(cards), 'cards', len(j['stems']), 'stems')
     json.dump(dict(w=W, h=Hh, k=K), open(f'{SRC}/near2.json', 'w'), separators=(',', ':'))
+if 'rocks' in todo:  # boulders in 3 x 2 squares, the three wall stones in a column beside them; the shade of the hollows goes into the colour
+    C = np.zeros((1280, 2432, 3)); N = np.zeros((1280, 2432, 3)); G = []
+    SC, SN = (np.asarray(Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scan', f)).convert('RGB').resize((1920, 1280), Image.LANCZOS)).astype(np.float32) / 255 for f in ('rock.webp', 'rock_n.webp')); SC = np.where(SC <= .04045, SC / 12.92, ((SC + .055) / 1.055) ** 2.4)
+    for k in range(9):
+        z = np.load(f'{D}/rock{k}.npz'); x, y, w, h = (k % 3 * 640, k // 3 * 640, 640, 640) if k < 6 else (1920, (k - 6) * 424, 512, 432 if k == 8 else 424); o = fit(z['o'].astype(np.float32), w, h)[..., :1]; c = fit(z['c'].astype(np.float32), w, h) * (SC[y:y + h, x:x + w] * 2 * (.6 + .4 * o.clip(0, 1)) if k < 6 else (.30 + .70 * o.clip(0, 1)) * (.56, .47, .36)); n = fit(z['n'].astype(np.float32), w, h) * 2 - 1; n[..., 1] *= -1; n[..., :2] += SN[y:y + h, x:x + w, :2] * 2 - 1 if k < 6 else 0; n /= np.maximum(1e-6, np.linalg.norm(n, axis=-1, keepdims=True))  # the game counts rows from the top
+        c = c.clip(0, 1); C[y:y + h, x:x + w] = np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055); N[y:y + h, x:x + w] = n * .5 + .5; r = lambda v, q: [round(float(e) * q) for t in v for e in t] # whole numbers are shorter to write
+        G.append([dict(P=r(g['P'], 1000), N=r(g['N'], 99), U=r([((x + u * w) / 2432, (y + v * h) / 1280) for u, v in g['U']], 4096), I=g['I']) for g in json.load(open(f'{D}/rock{k}.json'))])
+    Image.fromarray((C * 255 + .5).astype(np.uint8)).save(f'{SRC}/rock.webp', quality=80, method=6); Image.fromarray((N * 255 + .5).astype(np.uint8)).save(f'{SRC}/rock_n.webp', quality=66, method=6); json.dump(G, open(f'{SRC}/rocks.json', 'w'), separators=(',', ':')); print('rocks', *(os.path.getsize(f'{SRC}/{f}') >> 10 for f in ('rock.webp', 'rock_n.webp', 'rocks.json')), 'KB', C.reshape(-1, 3).mean(0) * 255)
+    # grain for a look from close by: a small picture that repeats without a seam, slope in red and green, height in blue
+    M = 512; g = np.random.default_rng(6); fy, fx = np.meshgrid(np.fft.fftfreq(M) * M, np.fft.fftfreq(M) * M, indexing='ij'); f = np.hypot(fx, fy); band = lambda lo, hi, p: (lambda a: a / a.std())(np.fft.ifft2(np.fft.fft2(g.normal(0, 1, (M, M))) * np.where((f >= lo) & (f < hi), np.maximum(f, 1) ** -p, 0)).real)
+    yy, xx = np.mgrid[0:M, 0:M]; d1 = np.full((M, M), 1e9); d2 = d1.copy(); who = np.zeros((M, M))
+    for x, y, v in np.c_[g.uniform(0, M, (1500, 2)), g.uniform(0, 1, 1500)]:  # crystals
+        R = 34; ix = (np.arange(int(x) - R, int(x) + R)) % M; iy = (np.arange(int(y) - R, int(y) + R)) % M; q = np.ix_(iy, ix); dx = (xx[q] - x + M / 2) % M - M / 2; dy = (yy[q] - y + M / 2) % M - M / 2; d = np.hypot(dx, dy); a, b = d1[q], d2[q]; near = d < a; d2[q] = np.where(near, a, np.minimum(b, d)); who[q] = np.where(near, v, who[q]); d1[q] = np.where(near, d, a)
+    e = np.clip((d2 - d1) / 3, 0, 1); pits = np.clip(band(6, 60, 1.) - 1.1, 0, 2); hgt = .30 * band(20, 240, .6) + 1.1 * (who - .5) * e - .5 * (1 - e) - .9 * pits; hgt = hgt / hgt.std(); gx = (np.roll(hgt, -1, 1) - np.roll(hgt, 1, 1)) * .30; gy = (np.roll(hgt, -1, 0) - np.roll(hgt, 1, 0)) * .30; k = 1 / np.sqrt(1 + gx ** 2 + gy ** 2); tone = np.clip(.5 + .13 * hgt + .16 * (who - .5) * (who > .85) * 3, 0, 1); tone += .5 - tone.mean()
+    Image.fromarray((np.dstack([.5 - gx * k * .5, .5 - gy * k * .5, tone]).clip(0, 1) * 255 + .5).astype(np.uint8)).save(f'{SRC}/grain.webp', quality=78, method=6); print('grain', os.path.getsize(f'{SRC}/grain.webp') >> 10, 'KB')

@@ -32,7 +32,7 @@
 
 **https://71658-dev.github.io/forest-rally/**
 
-用電腦或手機的瀏覽器開啟就能玩。第一次下載約 10 MB 就能開始，其餘的細節貼圖會在開始後陸續補上，總共約 20 MB（流暢畫質）或 31 MB（精細畫質）。
+用電腦或手機的瀏覽器開啟就能玩。第一次下載約 10 MB 就能開始，其餘的細節貼圖會在開始後陸續補上，總共約 21 MB（流暢畫質）或 32 MB（精細畫質）。
 
 ### 全螢幕
 
@@ -157,6 +157,7 @@ npm run build   # 重新產生離線版
 ## 素材授權
 
 - 地面、植物與岩石：[Poly Haven](https://polyhaven.com)，CC0
+- 大石頭的裂縫、石粒（`grain.webp`）與石牆的石塊：由 Claude 以 Blender 製作（`tools/blender/rocks.py`），大石頭以 Poly Haven 的掃描為底
 - 天空、遠山、林地地面、泥濺、路面胎痕、沙塵、排氣管火焰與彎道牌（`sky_*`、`hills`、`floor*`、`mud`、`ruts*`、`dust`、`flame`、`board`），以及 `cards*` 下方兩排的越橘、石楠、蕨與草：以 Gemini 生成
 - 賽車（`car.json`、`carpaint*`、`cockpit*`、`hands.json`）：由 Claude 操作 Blender 製作，車上的品牌與人名皆為虛構
 - 雲杉、白樺、落葉松、花楸與灌木（`trees2*`、`near2*`、`shrubs*`）：由 Claude 以 Blender 製作，樹皮紋理取自 `bark.webp`（Poly Haven，CC0）
