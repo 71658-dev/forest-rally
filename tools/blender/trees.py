@@ -1,12 +1,12 @@
 # Grows trees and shrubs out of single needles and leaves and takes the pictures the game shows of them.
 #   blender -b --factory-startup -P tools/blender/trees.py -- <what> <folder>
-# what: spruce birch larch rowan (seen from 8 sides, and their boughs close up), shrubs (4 sides) or bale (a straw bale, 5 sides); spruce:far or spruce:near does one half. Then: python tools/blender/pack.py <folder>
+# what: spruce birch larch rowan (seen from 8 sides, and their boughs close up), shrubs (4 sides), low (grass and low plants, 4 sides; low:036 does numbers 0, 3 and 6) or bale (a straw bale, 5 sides); spruce:far or spruce:near does one half. Then: python tools/blender/pack.py <folder>
 # Every picture is taken three times: colour, direction of the surface, and how open the spot is to the sky.
 import bpy, sys, os, math, json
 import numpy as np
 from mathutils import Matrix, Vector
 what, out = sys.argv[sys.argv.index('--') + 1:][:2]; what, _, part = what.partition(':'); os.makedirs(out, exist_ok=True)
-rng = np.random.default_rng(dict(spruce=3, birch=8, larch=5, rowan=21, shrubs=13, bale=17)[what]); U = rng.uniform
+rng = np.random.default_rng(dict(spruce=3, birch=8, larch=5, rowan=21, shrubs=13, bale=17, low=29)[what]); U = rng.uniform
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src')
 nrm = lambda a: a / np.maximum(1e-9, np.linalg.norm(a, axis=-1, keepdims=True))
 
@@ -134,6 +134,75 @@ if what == 'bale':  # 1.05 m long, .46 high and .52 deep: slices of pressed stra
     for name, right, up, back, w, h in (('front', (1, 0, 0), (0, 0, 1), (0, -1, 0), L, Hb), ('back', (-1, 0, 0), (0, 0, 1), (0, 1, 0), L, Hb), ('top', (1, 0, 0), (0, 1, 0), (0, 0, 1), L, D), ('left', (0, -1, 0), (0, 0, 1), (-1, 0, 0), D, Hb), ('right', (0, 1, 0), (0, 0, 1), (1, 0, 0), D, Hb)):
         shoot(f'bale_{name}', right, up, back, (0, 0, 0), w + E2, h + E2, int(round((w + E2) * 1200)), int(round((h + E2) * 1200)), .05, 24)
     print('DONE bale'); sys.exit()
+if what == 'low':  # what stands beside the road, in the sizes that src/plants.js gives them (CARD)
+    KIND = [('dry', .79, 1.65), ('mixed', .72, 1.65), ('turf', .34, 1.2), ('meadowsweet', .87, .96), ('nettle', .61, 1.06), ('tall', .92, 1.62), ('bilberry', .40, .70), ('heather', .46, .60), ('bracken', .72, .92), ('seeding', .95, .80)]
+    GREEN, OLIVE, STRAW, PALE = (.085, .135, .030), (.15, .17, .045), (.40, .30, .115), (.52, .43, .21)
+    def ribbon(s, at, way, l, w, droop, c0, c1, seg=5):  # blades of grass: start upright, bend over by their own weight, end in a point
+        n = len(at); l = l[:, None]; out = nrm(way * (1, 1, 0) + 1e-6); roll = nrm(np.cross(way, [0, 0, 1.]) + rng.normal(0, .55, (n, 3)) + 1e-6); P = []
+        for k in range(seg + 1): t = k / seg; P.append(at + way * l * t + out * l * droop[:, None] * t * t * .55 - np.array([0, 0, 1.]) * l * droop[:, None] * t ** 2.6 * .55)
+        for k in range(seg):
+            a, b = P[k], P[k + 1]; wa, wb = (w * (1 - (k / seg) ** 2.2) / 2)[:, None], (w * (1 - ((k + 1) / seg) ** 2.2) / 2)[:, None]; f = (k + .5) / seg; c = c0 * (1 - f) + c1 * f
+            s.tris(np.stack([a - roll * wa, a + roll * wa, b + roll * wb, a - roll * wa, b + roll * wb, b - roll * wb], 1), np.repeat(c, 2, 0))
+        return P
+    def clump(n, W, spread=.30, lean=.5):  # feet close together, tops apart; a few smaller tufts rather than one round bush
+        m = max(3, int(W * 7)); c = np.c_[U(-1, 1, m), U(-1, 1, m), np.zeros(m)] * W * spread; k = rng.integers(0, m, n); o = rng.normal(0, 1, (n, 3)) * (1, 1, 0); at = c[k] + o * .045; h = U(.62, 1.05, m)[k]; way = nrm(o * lean * .42 + c[k] / W * lean + [0, 0, 1.]); return at, way, h
+    def inside(at, way, l, W): return np.minimum(l, np.maximum(.05, (W * .49 - np.abs(at[:, :2]).max(1)) / np.maximum(.05, np.abs(way[:, :2]).max(1) + .12)))
+    pick = lambda cols, n, p=None: np.asarray(cols, float)[rng.choice(len(cols), n, p=p)]
+    def culms(s, n, W, H, spread, lean, col, head, seeds, size, wide):  # stalks with a head of seeds
+        at, way, h = clump(n, W, spread, lean); l = inside(at, way, H * h * U(.80, .98, n), W); c = shade(pick([col], n), n, .15); P = ribbon(s, at, way, l, np.full(n, .0050), U(.05, .25, n), c, c, 6)
+        for i in range(n):
+            pts = np.array([p[i] for p in P]); a, d, t = along(pts, head / seeds, 1 - head / max(.1, l[i])); m = len(a) * 3
+            if not m: continue
+            a = np.repeat(a, 3, 0); d = np.repeat(d, 3, 0); f = np.repeat(np.linspace(1, .35, len(a) // 3), 3)[:, None]; o = nrm(rng.normal(0, 1, (m, 3))); e = a + (o * wide + d * wide * .9) * f * U(.3, 1, (m, 1)); s.blades(e, nrm(d + o * .45), nrm(np.cross(d, o)), size * U(.8, 1.3, m), size * .34, shade(pick([head_c], m), m, .2), .2)
+    def low(name, H, W):
+        global head_c
+        s = Shape(); head_c = (.36, .24, .11)
+        if name in ('dry', 'mixed', 'turf', 'tall', 'seeding'):
+            n, lo, hi, wid, spread, lean, cols, p, droop = dict(dry=(620, .30, 1.0, .0085, .27, .30, (PALE, STRAW, OLIVE), (.40, .42, .18), .34), mixed=(520, .30, 1.0, .0115, .27, .30, (GREEN, OLIVE, STRAW), (.48, .30, .22), .36), turf=(850, .30, 1.0, .0075, .36, .40, (GREEN, OLIVE, STRAW), (.55, .32, .13), .36), tall=(400, .35, .98, .0150, .27, .26, (GREEN, OLIVE, STRAW), (.52, .28, .20), .34), seeding=(700, .25, .62, .0065, .10, 1.5, (OLIVE, GREEN, STRAW), (.38, .27, .35), .80))[name]
+            at, way, h = clump(n, W, spread, lean); c = shade(pick(cols, n, p), n, .38); tip = c * .55 + np.asarray(PALE) * .45 * U(.4, 1, (n, 1)); l = inside(at, way, H * h * U(lo, hi, n), W); ribbon(s, at, way, l, wid * U(.6, 1.25, n), droop * U(.3, 1.5, n), c * .8, tip)
+            k = n // 3; at, way, h = clump(k, W, spread * 1.1, lean * 2.2); c = shade(pick((STRAW, PALE, (.22, .15, .06)), k), k, .25); ribbon(s, at, way, inside(at, way, H * U(.15, .42, k), W), np.full(k, wid * .9), U(.6, 1.6, k), c, c)  # last year's
+            if name == 'dry': head_c = (.44, .33, .17); culms(s, 60, W, H, .30, .45, STRAW, .15, 12, .011, .012)
+            if name == 'mixed': culms(s, 26, W, H, .30, .4, OLIVE, .13, 11, .011, .010)
+            if name == 'tall': head_c = (.30, .215, .13); culms(s, 44, W, H, .28, .3, STRAW, .21, 26, .012, .024)
+            if name == 'seeding': head_c = (.42, .27, .13); culms(s, 64, W, H, .09, 1.05, STRAW, .17, 15, .013, .011)
+        elif name in ('meadowsweet', 'nettle'):
+            sweet = name == 'meadowsweet'; n = 20 if sweet else 38
+            for i in range(n):
+                a, d = U(0, 6.28), U() ** .55; b = np.array([math.cos(a), math.sin(a), 0]) * d; l = H * U(.72, .97) * (1 - .15 * d); p = curve(b * W * .29, b * .20 + [0, 0, 1.], l, 9, (0, 0, .15), .035); st = (.26, .15, .055) if sweet else (.13, .15, .05); s.tube(p, np.linspace(.0042, .002, 10), st); at, q, t = along(p, .058 if sweet else .052, .10); e = U(0, 3.14)
+                for x, y, f in zip(at, q, t):
+                    if sweet and f > .72: break
+                    e += 1.57; col = pick([(.27, .23, .045), (.36, .24, .05), (.17, .19, .045), (.30, .13, .04)] if sweet else [(.055, .115, .026), (.075, .135, .03), (.13, .155, .035), (.19, .16, .04)], 1, (.35, .25, .25, .15) if sweet else (.42, .33, .17, .08))[0]
+                    for g in (0, math.pi): o = np.array([math.cos(e + g), math.sin(e + g), 0]); L = (.115 if sweet else .088) * (1.1 - .55 * f) * U(.8, 1.15); w0 = nrm(o + [0, 0, U(-.55, .25)]); sd = nrm(np.cross(w0, [0, 0, 1.])); k = np.linspace(.0, 1, 8); mid = x + o * .012 + np.outer(k * L, w0) - np.outer(k ** 2 * L * .35, [0, 0, 1.]); hw = L * (.24 if sweet else .30) * np.sin(np.pi * (k * .93 + .07) ** .62) * (1 + .16 * (np.arange(8) % 2)); hw[-1] = 0; A, B_ = mid + np.outer(hw, sd) + np.outer(hw * .35, [0, 0, 1.]), mid - np.outer(hw, sd) + np.outer(hw * .35, [0, 0, 1.]); s.tris(np.stack([mid[:-1], A[:-1], A[1:], mid[:-1], A[1:], mid[1:], mid[:-1], B_[:-1], B_[1:], mid[:-1], B_[1:], mid[1:]], 1), np.repeat(shade(col, 7, .06, .03), 4, 0))
+                m = 420 if sweet else 60; f = U(0, 1, m); top = p[-1] - np.outer(f * (.17 if sweet else .30) * U(.8, 1.2), nrm(p[-1] - p[-4])); o = nrm(rng.normal(0, 1, (m, 3))) * (1, 1, .5); rad = (.004 + .040 * np.sin(np.pi * (f * .85 + .1)) if sweet else np.full(m, .017))[:, None]; s.blades(top + o * rad * U(.2, 1, (m, 1)), nrm(o + [0, 0, .4 if sweet else -.6]), nrm(rng.normal(0, 1, (m, 3))), .011 * U(.7, 1.2, m), .006, shade(pick([(.24, .125, .05), (.33, .19, .08), (.15, .075, .03)] if sweet else [(.16, .17, .06), (.22, .19, .07)], m), m, .2), .2)
+        elif name in ('bilberry', 'heather'):
+            hea = name == 'heather'
+            for i in range(120 if hea else 74):
+                a, d = U(0, 6.28), U() ** .55; b = np.array([math.cos(a), math.sin(a), 0]) * d; l = H * U(.40 if hea else .62, .98) * (1 - .30 * d ** 2); p = curve(b * W * .17, b * (.62 if hea else .52) + [0, 0, 1.], l, 7, (0, 0, .45), .10); s.tube(p, np.linspace(.0021, .0010, 8), (.10, .062, .04), 3); tw = [p[1:]]
+                for x, y, f in zip(*along(p, .045 if hea else .040, .22)): e = U(0, 6.28); tw.append(curve(x, y + np.array([math.cos(e), math.sin(e), .3]) * .7, U(.05, .13) * (1.2 - .6 * f), 4, (0, 0, .5), .10)); s.tube(tw[-1], np.linspace(.0016, .0008, 5), (.13, .075, .04), 3)
+                for k in tw:
+                    x, y, f = along(k, .0030 if hea else .0115, .05); m = len(x)
+                    if not m: continue
+                    w = nrm(y * .7 + rng.normal(0, .7, (m, 3)))
+                    if not hea: s.blades(x, w, nrm(np.cross(w, rng.normal(0, 1, (m, 3)))), .021 * U(.7, 1.2, m), .0125 * U(.8, 1.1, m), shade(pick([(.30, .045, .018), (.42, .13, .025), (.13, .15, .035), (.36, .21, .035), (.17, .03, .02)], 1, (.27, .20, .27, .14, .12))[0], m, .20, .06), .15); continue
+                    s.blades(x, w, nrm(np.cross(w, rng.normal(0, 1, (m, 3)))), .0068, .0021, shade((.075, .095, .035), m, .3)); fl = (f > .35) & (U(0, 1, m) < .62) & (x[:, 2] > H * U(.06, .50, m)); q = int(fl.sum())
+                    if q: o = nrm(rng.normal(0, 1, (q, 3)) + [0, 0, -.2]); s.blades(x[fl] + o * .002, o, nrm(np.cross(o, rng.normal(0, 1, (q, 3)))), .0075, .0056, shade(pick([(.40, .13, .22), (.52, .22, .30), (.30, .10, .10), (.33, .17, .10)], q, (.36, .26, .2, .18)), q, .18), .3)
+        else:  # bracken: fronds on bare stalks, twice divided
+            for i in range(21):
+                a = i * 2.4 + U(-.3, .3); o = np.array([math.cos(a), math.sin(a), 0]); L = U(.62, .92) * H * 1.12; el = U(.9, 3.2); p = curve(o * U(0, .06), o * .75 + [0, 0, el], L, 12, tuple(o * .55 + [0, 0, -1.15]), .03); p[:, :2] = np.clip(p[:, :2], -W * .47, W * .47); col = pick([(.40, .165, .035), (.50, .27, .05), (.25, .085, .025), (.17, .18, .045)], 1, (.38, .27, .19, .16))[0]; s.tube(p, np.linspace(.0042, .0012, 13), col * .7); at, q, t = along(p, .021, .26); sd0 = nrm(np.cross(o, [0, 0, 1.]))
+                for x, y, f in zip(at, q, t):
+                    for g in (-1, 1):
+                        l = .235 * (1 - f) ** .8 * min(1, .5 + (f - .26) * 4) * U(.85, 1.1) + .012; w = nrm(sd0 * g + y * .42 + [0, 0, U(-.35, .05)]); pn = curve(x, w, l, 6, (0, 0, -.45), .03); a2, d2, t2 = along(pn, .0105, .03); m = len(a2)
+                        if not m: continue
+                        c = col * U(.75, 1.25) * (1 - .25 * f); nn = nrm(np.cross(w, y)); s.tube(pn, np.linspace(.0013, .0006, 7), c * .7, 3)
+                        for h in (-1, 1): v = nrm(np.cross(d2, nn) * h + d2 * .45 + rng.normal(0, .08, (m, 3))); s.blades(a2, v, nrm(np.cross(v, nn + rng.normal(0, .2, (m, 3)))), (.036 * (1 - t2) ** .7 * min(1, l / .16) + .006) * U(.85, 1.1, m), .0098, shade(c, m, .14, .05), .12)
+        return s
+    col = bpy.data.collections.new('low'); sc.collection.children.link(col)
+    for i in ([int(x) for x in part] or range(10)):
+        name, H, W = KIND[i]; rng = np.random.default_rng(290 + i); U = rng.uniform
+        for o in list(col.objects): bpy.data.objects.remove(o)
+        s = low(name, H, W); add(s.mesh(name), Matrix(), col); print('GROWN', name, sum(map(len, s.P)) // 3, 'triangles', flush=True)
+        for v in range(4): a = v * math.pi / 2; shoot(f'{name}_{v}', (math.cos(a), math.sin(a), 0), (0, 0, 1), (math.sin(a), -math.cos(a), 0), (0, 0, H / 2), W, H, 1152, int(round(1152 * H / W)), .18, 12)
+    print('DONE low'); sys.exit()
 if what != 'shrubs':
     H, Wd = dict(spruce=(19., 7.4), birch=(15.5, 7.0), larch=(17.5, 7.0), rowan=(6.4, 6.6))[what]; bk = BARK[what]; img = bark_picture(what); tree = bpy.data.collections.new('tree'); sc.collection.children.link(tree)
     if what == 'spruce': L0 = 2.4; bough = [needle_bough(L0, (.040, .066, .024), (.075, .105, .034), bk, 1., h) for h in (.45, .75, 1.1)]
