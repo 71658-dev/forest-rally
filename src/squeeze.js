@@ -10,7 +10,7 @@ precision highp float; precision highp int; precision highp sampler2D; precision
 uniform sampler2D tS; uniform int uL; uniform bool uG; out uvec4 o;
 vec4 p[16]; int ix[16]; vec4 a, b; // the pixels, the step chosen for each, both ends of the line of colours
 void load(){ ivec2 z=textureSize(tS,uL)-1, c=ivec2(gl_FragCoord.xy)*4; for(int i=0;i<16;i++){ vec4 k=texelFetch(tS,min(c+ivec2(i&3,i>>2),z),uL); if(uG) k.rgb=mix(k.rgb*12.92,1.055*pow(max(k.rgb,vec3(1e-6)),vec3(1./2.4))-.055,step(.0031308,k.rgb)); p[i]=k*255.; } }
-uvec4 at(uint v,int k){ ivec4 s=k-ivec4(0,32,64,96); return uvec4(greaterThanEqual(s,ivec4(0)))*uvec4(lessThan(s,ivec4(32)))*(uvec4(v)<<uvec4(s&31))+uvec4(lessThan(s,ivec4(0)))*uvec4(greaterThan(s,ivec4(-32)))*(uvec4(v)>>uvec4(-s&31)); }
+uvec4 at(uint v,int k){ uvec4 r=uvec4(0u); int w=k>>5,s=k&31; r[w]=v<<s; if(s>0&&w<3) r[w+1]=v>>(32-s); return r; } // written without tricks: with all four parts worked out at once, the driver of Intel UHD 770 drew nothing at all and gave no error
 void line(){ // the straight line through the colours of the block that fits them best
   vec4 m=vec4(0.),lo=vec4(255.),hi=vec4(0.); for(int i=0;i<16;i++){ m+=p[i]; lo=min(lo,p[i]); hi=max(hi,p[i]); } m/=16.;
   mat4 C=mat4(0.); for(int i=0;i<16;i++){ vec4 d=p[i]-m; C+=outerProduct(d,d); }
@@ -60,6 +60,16 @@ function start(gl) {
   gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){ gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.); }')); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, kind.src)); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { console.warn('squeeze', gl.getProgramInfoLog(pr)); kind = null; return; }
   const tab = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tab); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8UI, 256, 2); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 2, gl.RG_INTEGER, gl.UNSIGNED_BYTE, tables()); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
   tool = { pr, tab, vao: gl.createVertexArray(), fb: gl.createFramebuffer(), u: Object.fromEntries(['tS', 'tT', 'uL', 'uG', 'uA'].map(n => [n, gl.getUniformLocation(pr, n)])) };
+  if (!works(gl)) { console.warn('squeeze: this graphics chip does not draw the blocks'); gl.deleteProgram(pr); gl.deleteTexture(tab); tool = kind = null; }
+}
+
+// Packs one grey block and looks at it. A driver that fails here says nothing, and every picture would be empty: no trees, a black car.
+function works(gl) {
+  const two = gl.TEXTURE_2D, src = gl.createTexture(), mid = gl.createTexture(), a = new Uint32Array(4); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(two, tool.tab); gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(two, mid); gl.texStorage2D(two, 1, gl.RGBA32UI, 1, 1); gl.bindTexture(two, src); gl.texStorage2D(two, 1, gl.RGBA8, 4, 4); gl.texParameteri(two, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); gl.texSubImage2D(two, 0, 0, 0, 4, 4, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(64).fill(128));
+  gl.bindFramebuffer(gl.FRAMEBUFFER, tool.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, two, mid, 0); for (const k of [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST, gl.SAMPLE_ALPHA_TO_COVERAGE]) gl.disable(k); gl.colorMask(true, true, true, true);
+  gl.useProgram(tool.pr); gl.bindVertexArray(tool.vao); gl.uniform1i(tool.u.tS, 0); gl.uniform1i(tool.u.tT, 1); gl.uniform1i(tool.u.uL, 0); gl.uniform1i(tool.u.uG, 0); gl.uniform1i(tool.u.uA, 1); gl.viewport(0, 0, 1, 1); gl.clearBufferuiv(gl.COLOR, 0, [0, 0, 0, 0]); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, a); gl.deleteTexture(src); gl.deleteTexture(mid); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null); return a[0] > 0;
 }
 
 // Packs a texture that has not been drawn yet.
