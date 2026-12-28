@@ -29,3 +29,20 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Unity 試做：素材由 tools/unity 產生，其餘是 Unity 自己的檔案
+unity/RallyTrial/*
+!unity/RallyTrial/README.md
+!unity/RallyTrial/Assets/
+!unity/RallyTrial/Packages/
+!unity/RallyTrial/ProjectSettings/
+unity/RallyTrial/Packages/packages-lock.json
+unity/RallyTrial/ProjectSettings/*
+!unity/RallyTrial/ProjectSettings/ProjectVersion.txt
+unity/RallyTrial/Assets/Resources/Pictures/
+unity/RallyTrial/Assets/Resources/world.bytes
+unity/RallyTrial/Assets/Resources/Grass.mat
+unity/RallyTrial/Assets/Main.unity
+*.meta
+tools/unity/check/bin/
+tools/unity/check/obj/

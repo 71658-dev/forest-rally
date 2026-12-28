@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "start": "node tools/serve.mjs",
-    "build": "node tools/build-offline.mjs"
+    "build": "node tools/build-offline.mjs",
+    "bench": "node tools/build-offline.mjs --bench"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

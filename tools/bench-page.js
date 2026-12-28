@@ -1,0 +1,15 @@
+// Goes at the end of game.js in the test page (tools/build-offline.mjs --bench): lets the car drive itself over the first part of 暮林 at dusk in
+// smooth quality, at three sharpnesses, and shows the speed. The Unity trial (unity/RallyTrial) does the same, so the two can be compared.
+// What the trial does not have is left out here too: people, dust, tracks and the figures on the screen.
+{
+  const WARM = 3, RUN = 15, SCALE = [.5, .75, 1], rows = [], box = document.createElement('div'), say = document.createElement('pre'), go = document.createElement('button'); let part = -1, clock = 0, begun = -1, prev = 0, times = [];
+  box.style.cssText = 'position:fixed;inset:0;z-index:99;display:grid;place-content:center;justify-items:center;gap:18px;padding:16px;background:#10234ae0;color:#f6f4ee'; say.style.cssText = 'margin:0;font:700 17px/1.7 "Noto Sans TC",sans-serif;white-space:pre-wrap;text-align:center'; go.style.cssText = 'background:#ff5a1f;color:#1a0d06;padding:12px 34px;font-size:20px'; go.textContent = '開始測速'; go.disabled = true; say.textContent = '林道拉力賽 網頁版測速\n載入中'; box.append(say, go); document.body.append(box);
+  const hide = document.createElement('style'); hide.textContent = '#hud,#touch,#menu,#end,#pause{display:none!important}'; document.head.append(hide);
+  const next = () => { const k = SCALE[part]; most = ratio = (devicePixelRatio || 1) * k; pace.limits(ratio, ratio); grid(); size(); G.best = null; G.auto = true; G.c = fresh(); G.clock = G.pen = 0; G.splits = []; G.rec = []; G.noteI = 0; G.spoke = 1e9; dirt.value = 0; acc = 0; camV.set(0, 0, 0); camInit = true; G.mode = 'run'; times = []; clock = 0; begun = -1; };
+  const start = () => { rows.length = 0; part = 0; box.hidden = true; box.style.display = 'none'; dust.o.visible = tracks.o.visible = false; for (const m of world.root.children) if (m.geometry?.attributes.aB && m.geometry.attributes.aW) m.layers.disableAll(); snd.setMute(true); full.enter(); setTimeout(next, 1200); };
+  const stop = () => { part = -1; G.auto = false; G.mode = 'pause'; say.textContent = '網頁版測速結果\n' + rows.join('\n') + `\n${/Android [\d.]+; ([^;)]+)/.exec(navigator.userAgent)?.[1] || navigator.platform}　${gpu}`; go.textContent = '再測一次'; box.hidden = false; box.style.display = 'grid'; };
+  const tick_ = now => { requestAnimationFrame(tick_); const dt = prev ? (now - prev) / 1000 : 0; prev = now; if (go.disabled && G.ready) { go.disabled = false; say.textContent = '林道拉力賽 網頁版測速\n把手機轉成橫向再開始，約 55 秒，車會自己開'; } if (part < 0 || G.mode !== 'run') return;
+    clock += dt; if (clock < WARM) return; if (begun < 0) { begun = clock; return; } times.push(dt); if (clock - begun < RUN) return;
+    times.sort((a, b) => b - a); const sum = times.reduce((a, b) => a + b, 0), n = Math.max(1, Math.floor(times.length / 100)), slow = times.slice(0, n).reduce((a, b) => a + b, 0); rows.push(`${cvs.width} × ${cvs.height}　平均每秒 ${(times.length / sum).toFixed(1)} 張　最慢 1%：${(n / slow).toFixed(1)} 張`); if (++part < SCALE.length) next(); else stop(); };
+  go.onclick = start; requestAnimationFrame(tick_); window.__bench = { start, rows };
+}
