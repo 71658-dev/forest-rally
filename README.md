@@ -157,6 +157,7 @@ npm run build   # 重新產生離線版
 ## 素材授權
 
 - 地面、植物與岩石：[Poly Haven](https://polyhaven.com)，CC0
+- 稻草捆（`bale*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`）
 - 大石頭的裂縫、石粒（`grain.webp`）與石牆的石塊：由 Claude 以 Blender 製作（`tools/blender/rocks.py`），大石頭以 Poly Haven 的掃描為底
 - 天空、遠山、林地地面、泥濺、路面胎痕、沙塵、排氣管火焰與彎道牌（`sky_*`、`hills`、`floor*`、`mud`、`ruts*`、`dust`、`flame`、`board`），以及 `cards*` 下方兩排的越橘、石楠、蕨與草：以 Gemini 生成
 - 賽車（`car.json`、`carpaint*`、`cockpit*`、`hands.json`）：由 Claude 操作 Blender 製作，車上的品牌與人名皆為虛構
