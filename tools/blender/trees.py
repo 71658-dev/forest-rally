@@ -1,12 +1,12 @@
 # Grows trees and shrubs out of single needles and leaves and takes the pictures the game shows of them.
 #   blender -b --factory-startup -P tools/blender/trees.py -- <what> <folder>
-# what: spruce birch larch rowan (seen from 8 sides, and their boughs close up), shrubs (4 sides), low (grass and low plants, 4 sides; low:036 does numbers 0, 3 and 6) or bale (a straw bale, 5 sides); spruce:far or spruce:near does one half. Then: python tools/blender/pack.py <folder>
+# what: spruce birch larch rowan fir0 fir1 fir2 firy pine0 pine1 piney aspen (seen from 8 sides, and their boughs close up), shrubs (4 sides), low (grass and low plants, 4 sides; low:036 does numbers 0, 3 and 6) or bale (a straw bale, 5 sides); spruce:far or spruce:near does one half, spruce:v03 the sides 0 and 3. Then: python tools/blender/pack.py <folder>
 # Every picture is taken three times: colour, direction of the surface, and how open the spot is to the sky.
 import bpy, sys, os, math, json
 import numpy as np
 from mathutils import Matrix, Vector
 what, out = sys.argv[sys.argv.index('--') + 1:][:2]; what, _, part = what.partition(':'); os.makedirs(out, exist_ok=True)
-rng = np.random.default_rng(dict(spruce=3, birch=8, larch=5, rowan=21, shrubs=13, bale=17, low=29)[what]); U = rng.uniform
+rng = np.random.default_rng(dict(spruce=3, birch=8, larch=5, rowan=21, shrubs=13, bale=17, low=29, fir0=31, fir1=32, fir2=33, firy=34, pine0=41, pine1=42, piney=43, aspen=51)[what]); U = rng.uniform
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src')
 nrm = lambda a: a / np.maximum(1e-9, np.linalg.norm(a, axis=-1, keepdims=True))
 
@@ -33,7 +33,8 @@ def curve(p, d, l, n, bend=(0, 0, 0), wig=.06):  # a twig: starts at p towards d
 def along(pts, step, start=0.):  # evenly spaced places on a curve and its direction there
     seg = np.diff(pts, axis=0); L = np.linalg.norm(seg, axis=1); cum = np.r_[0, np.cumsum(L)]; t = np.arange(start * cum[-1], cum[-1], step) + U(0, step); t = t[t < cum[-1]]; i = np.clip(np.searchsorted(cum, t) - 1, 0, len(L) - 1); f = (t - cum[i]) / L[i]; return pts[i] + seg[i] * f[:, None], nrm(seg[i]), t / cum[-1]
 
-BARK = dict(spruce=(.10, .072, .055), birch=(.12, .075, .055), larch=(.16, .11, .075), rowan=(.17, .15, .125))
+BARK = dict(spruce=(.10, .072, .055), birch=(.12, .075, .055), larch=(.16, .11, .075), rowan=(.17, .15, .125), fir=(.115, .095, .075), pine=(.17, .095, .055), aspen=(.20, .19, .14))
+sort = what[:-1] if what[:3] in ('fir', 'pin') else what  # firs share their boughs, and so do pines
 def needles(s, pts, step, l, w, c, flat=.75, start=0.):
     at, d, _ = along(pts, step, start); n = len(at)
     if not n: return
@@ -44,7 +45,7 @@ def needle_bough(L, c, tip, bark, dense=1., hang=.35, tufts=False, nl=.026, nw=.
     for p, q, f in zip(at, d, t):
         sgn = -sgn; l = (.62 * (1 - f) ** .75 * min(1, .35 + f * 3.2) + .07) * U(.65, 1.15) * L / 2.4; side = np.array([-q[1], q[0], 0]) * sgn; tw = curve(p, q * U(.55, .8) + side + np.array([0, 0, U(-.5, .15) * (1 + hang)]), l, 6, (0.25, 0, -hang * 1.3), .06); s.tube(tw, np.linspace(.0045, .0015, 7), bark, 3)
         subs = [(tw, 0.12)]; a2, d2, t2 = along(tw, .06 / dense, .18); g = 1
-        for p2, q2, f2 in zip(a2, d2, t2): g = -g; sd = nrm(np.cross(q2, [0, 0, 1.])) * g; k = curve(p2, q2 * .8 + sd * .8 + np.array([0, 0, -U(0, .3 + hang * 2.2)]), (.30 * (1 - f2) + .07) * U(.6, 1.2) * min(1, l * 2.6), 4, (0, 0, -hang), .07); s.tube(k, np.linspace(.0022, .001, 5), bark, 3); subs.append((k, 0))
+        for p2, q2, f2 in zip(a2, d2, t2): g = -g; sd = nrm(np.cross(q2, [0, 0, 1.])) * g; k = curve(p2, q2 * .8 + sd * .8 + np.array([0, 0, -U(0, max(0, .3 + hang * 2.2))]), (.30 * (1 - f2) + .07) * U(.6, 1.2) * min(1, l * 2.6), 4, (0, 0, -hang), .07); s.tube(k, np.linspace(.0022, .001, 5), bark, 3); subs.append((k, 0))
         for k, st in subs:
             if tufts:
                 a3, d3, _ = along(k, .024, st); m = 16; n = len(a3) * m
@@ -52,14 +53,24 @@ def needle_bough(L, c, tip, bark, dense=1., hang=.35, tufts=False, nl=.026, nw=.
                 way = nrm(np.repeat(d3, m, 0) * .25 + rng.normal(0, 1, (n, 3))); s.blades(np.repeat(a3, m, 0), way, nrm(np.cross(way, rng.normal(0, 1, (n, 3)))), nl * 1.35 * U(.7, 1.1, n), nw * .85, shade(np.asarray(c) * np.repeat(U(.7, 1.2, (len(a3), 1)), m, 0), n))
             else: needles(s, k, .0046, nl, nw, np.asarray(c) * (1 - .25 * U()) + np.asarray(tip) * .25 * U(), start=st)
     needles(s, ax, .004, nl, nw, tip, start=.55); return s
-def leafy_bough(L, kind, bark, cols):
-    s = Shape(); weep = kind == 'birch'; ax = curve((0, 0, 0), (1, 0, .25 if weep else .1), L, 12, (0, 0, -.75 if weep else .15), .10); s.tube(ax, np.linspace(.013, .003, 13), bark); at, d, t = along(ax, .042 if weep else .05, .10); g = 1
-    for p, q, f in zip(at, d, t):
-        g = -g; sd = nrm(np.cross(q, [0, 0, 1.])) * g; l = ((.75 if weep else .50) * (1 - f * .55)) * U(.45, 1.15) * L / 1.6; tw = curve(p, q * .9 + sd * U(.3, 1.) + np.array([0, 0, U(-.3, .5)]), l, 8, (0, 0, -2.0 if weep else -.25), .10); s.tube(tw, np.linspace(.0035, .0012, 9), bark, 3); a2, d2, _ = along(tw, .017 if weep else .052, .10); n = len(a2)
+def pine_bough(L, bark):  # a loose pad of twigs that turn up, each with brushes of long needles at its end
+    s = Shape(); ax = curve((0, 0, 0), (1, 0, .05), L, 9, (0, 0, .5), .07); s.tube(ax, np.linspace(.012, .004, 10), bark); tw = [(ax, .55)]; g = 1
+    for p, q, f in zip(*along(ax, .055, .12)):
+        g = -g; sd = nrm(np.cross(q, [0, 0, 1.])) * g; l = L * .62 * (1 - f * .62) * U(.6, 1.1); k = curve(p, q * U(.45, .9) + sd * U(.6, 1.1) + [0, 0, U(-.05, .45)], l, 6, (0, 0, .75), .09); s.tube(k, np.linspace(.0055, .0025, 7), bark, 3); tw.append((k, .42))
+        for p2, q2, f2 in zip(*along(k, .075, .25)): e = nrm(rng.normal(0, .8, 3) + [0, 0, .35]); m = curve(p2, q2 * .8 + e * .9, U(.09, .20), 4, (0, 0, .6), .08); s.tube(m, np.linspace(.0032, .0018, 5), bark, 3); tw.append((m, .10))
+    for k, st in tw:
+        a, d, t = along(k, .0085, st); n = len(a) * 9
         if not n: continue
-        if weep:  # small leaves on thin stalks, most of them hanging
+        way = nrm(np.repeat(d, 9, 0) * U(.35, 1.1, (n, 1)) + nrm(rng.normal(0, 1, (n, 3)))); s.blades(np.repeat(a, 9, 0), way, nrm(np.cross(way, rng.normal(0, 1, (n, 3)))), .062 * U(.7, 1.15, n), .0052, shade(np.array((.062, .092, .040)) * U(.75, 1.3), n))
+    return s
+def leafy_bough(L, kind, bark, cols):
+    s = Shape(); weep = kind == 'birch'; simple = kind != 'rowan'; ax = curve((0, 0, 0), (1, 0, .25 if weep else .1), L, 12, (0, 0, -.75 if weep else .15), .10); s.tube(ax, np.linspace(.013, .003, 13), bark); at, d, t = along(ax, .042 if weep or kind == 'aspen' else .05, .10); g = 1
+    for p, q, f in zip(at, d, t):
+        g = -g; sd = nrm(np.cross(q, [0, 0, 1.])) * g; l = ((.75 if weep else .50 if kind == 'rowan' else .82) * (1 - f * .55)) * U(.45, 1.15) * L / 1.6; tw = curve(p, q * .9 + sd * U(.3, 1.) + np.array([0, 0, U(-.3, .5)]), l, 8, (0, 0, -2.0 if weep else -.25), .10); s.tube(tw, np.linspace(.0035, .0012, 9), bark, 3); a2, d2, _ = along(tw, .017 if weep else .021 if simple else .052, .10); n = len(a2)
+        if not n: continue
+        if simple:  # small leaves on thin stalks, most of them hanging
             for rep in range(2):
-                keep = U(0, 1, n) < .80; m = keep.sum(); w = nrm(rng.normal(0, .8, (m, 3)) + d2[keep] * .5 + [0, 0, -.75]); o = a2[keep] + w * .018 + rng.normal(0, .02, (m, 3)); s.blades(o, w, nrm(np.cross(w, rng.normal(0, 1, (m, 3)))), U(.034, .056, m), U(.026, .040, m), shade(np.asarray(cols)[rng.integers(0, len(cols), m)], m, .16, .06), .12)
+                keep = U(0, 1, n) < .80; m = keep.sum(); w = nrm(rng.normal(0, .8, (m, 3)) + d2[keep] * .5 + [0, 0, -.75 if weep else -.35]); o = a2[keep] + w * .018 + rng.normal(0, .02, (m, 3)); s.blades(o, w, nrm(np.cross(w, rng.normal(0, 1, (m, 3)))), U(.034, .056, m) * (1 if weep else 1.35), U(.026, .040, m) * (1 if weep else 1.4), shade(np.asarray(cols)[rng.integers(0, len(cols), m)], m, .16, .06), .12)
         else:  # leaves of a rowan: about 6 pairs of leaflets and one at the end
             for p2, q2 in zip(a2, d2):
                 w = nrm(q2 * .5 + rng.normal(0, .75, 3) + [0, 0, -.12]); sd2 = nrm(np.cross(w, [0, 0, 1.]) + rng.normal(0, .25, 3)); R = U(.13, .20); k = np.linspace(.22, 1, 7); c0 = np.asarray(cols)[rng.integers(0, len(cols))]; o = p2 + np.outer(k * R, w) + np.outer(-k ** 2 * R * .25, [0, 0, 1.])
@@ -102,12 +113,15 @@ def shoot(name, right, up, back, mid, w, h, px, py, reach, spp=20):
 
 def bark_picture(kind):  # one turn of the trunk wide, 4 m high
     H, W = 1024, 256; b = bpy.data.images.load(os.path.join(SRC, 'bark.webp')); w, h = b.size; a = np.empty(w * h * 4, np.float32); b.pixels.foreach_get(a); a = a.reshape(h, w, 4)[..., :3]; a = np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4); a = np.tile(a, (4, 1, 1)); y = (np.arange(H) * (h * 4 / H)).astype(int) % len(a); x = (np.arange(W) * (w / W)).astype(int); g = a[y][:, x].mean(-1, keepdims=True); g = g / g.mean()
+    if kind in ('fir', 'pine', 'aspen'):  # even out what is larger than a crack: a knot that comes back every metre shows from afar
+        F = np.fft.rfft2(np.log(g[..., 0].clip(.05, 4))); fy, fx = np.fft.fftfreq(H)[:, None], np.fft.rfftfreq(W)[None]; F *= 1 - .92 * np.exp(-(fy ** 2 + fx ** 2) * (2 * np.pi * 7) ** 2 / 2); g = np.exp(np.fft.irfft2(F, (H, W)))[..., None].clip(.45, 1.7); g = g / g.mean(); r = np.random.default_rng(6); yy, xx = np.mgrid[0:H, 0:W]
+        for _ in range(40): cy, cx, l, e = r.uniform(0, H), r.uniform(0, W), r.uniform(10, 34), r.uniform(-.16, .16); dx = (xx - cx + W / 2) % W - W / 2; dy = (yy - cy + H / 2) % H - H / 2; g = g * (1 + e * np.exp(-(dx / l) ** 2 - (dy / l / 2.5) ** 2))[..., None]
     if kind == 'birch':
         r = np.random.default_rng(4); yy, xx = np.mgrid[0:H, 0:W]; c = np.ones((H, W, 3)) * (.60, .56, .49); c *= 1 - .10 * (g.clip(0, 2) - 1); dark = np.zeros((H, W))
         for _ in range(420): cy, cx, l, t = r.uniform(0, H), r.uniform(0, W), r.uniform(4, 34), r.uniform(.6, 1.9); dx = (xx - cx + W / 2) % W - W / 2; dy = (yy - cy + H / 2) % H - H / 2; dark = np.maximum(dark, (1 - (dx / l) ** 2 - (dy / t) ** 2).clip(0, 1) ** .5 * r.uniform(.3, .85))
         for _ in range(26): cy, cx, l = r.uniform(0, H), r.uniform(0, W), r.uniform(10, 34); dx = (xx - cx + W / 2) % W - W / 2; dy = (yy - cy + H / 2) % H - H / 2; dark = np.maximum(dark, ((1.15 - np.abs(dx) / l - np.abs(dy) / (l * .45) + .25 * (g[..., 0] - 1)) * 3).clip(0, 1))
         c = c * (1 - dark[..., None]) + np.array((.035, .028, .024)) * dark[..., None]
-    else: c = np.asarray(dict(spruce=(.150, .112, .088), larch=(.175, .115, .080), rowan=(.235, .215, .180))[kind]) * g.clip(.25, 2.2) ** (1.1 if kind != 'rowan' else .6)
+    else: c = np.asarray(dict(spruce=(.150, .112, .088), fir=(.128, .106, .086), pine=(.165, .108, .074), aspen=(.225, .210, .160), larch=(.175, .115, .080), rowan=(.235, .215, .180))[kind]) * g.clip(.25, 2.2) ** (1.1 if kind not in ('rowan', 'aspen') else .6)
     i = bpy.data.images.new('bark', W, H, float_buffer=True); i.colorspace_settings.name = 'Non-Color'; i.pixels.foreach_set(np.dstack([c, np.ones((H, W))]).astype(np.float32).ravel()); m, f = material('bark', i); modes.append(f); np.savez(f'{out}/{kind}_bark.npz', c=c[::-1].astype(np.float16)); return m
 
 def basis(at, yaw, pitch, roll, s): return Matrix.Translation(at) @ Matrix.Rotation(yaw, 4, 'Z') @ Matrix.Rotation(-pitch, 4, 'Y') @ Matrix.Rotation(roll, 4, 'X') @ Matrix.Scale(s, 4)
@@ -204,11 +218,15 @@ if what == 'low':  # what stands beside the road, in the sizes that src/plants.j
         for v in range(4): a = v * math.pi / 2; shoot(f'{name}_{v}', (math.cos(a), math.sin(a), 0), (0, 0, 1), (math.sin(a), -math.cos(a), 0), (0, 0, H / 2), W, H, 1152, int(round(1152 * H / W)), .18, 12)
     print('DONE low'); sys.exit()
 if what != 'shrubs':
-    H, Wd = dict(spruce=(19., 7.4), birch=(15.5, 7.0), larch=(17.5, 7.0), rowan=(6.4, 6.6))[what]; bk = BARK[what]; img = bark_picture(what); tree = bpy.data.collections.new('tree'); sc.collection.children.link(tree)
+    H, Wd = dict(spruce=(19., 7.4), birch=(15.5, 7.0), larch=(17.5, 7.0), rowan=(6.4, 6.6), fir0=(19.13, 7.19), fir1=(14.18, 6.56), fir2=(14.64, 7.24), firy=(8.87, 6.01), pine0=(20.6, 9.45), pine1=(17.71, 8.84), piney=(9.04, 5.94), aspen=(4.6, 5.94))[what]; bk = BARK[sort]; img = bark_picture(sort); tree = bpy.data.collections.new('tree'); sc.collection.children.link(tree)
     if what == 'spruce': L0 = 2.4; bough = [needle_bough(L0, (.040, .066, .024), (.075, .105, .034), bk, 1., h) for h in (.45, .75, 1.1)]
     if what == 'larch': L0 = 2.2; bough = [needle_bough(L0, (.50, .285, .040), (.58, .36, .06), bk, .80, h, True) for h in (.35, .60, .85)]
     if what == 'birch': L0 = 1.6; bough = [leafy_bough(L0, 'birch', bk, [(.56, .37, .045), (.62, .43, .06), (.47, .36, .06), (.36, .33, .06), (.50, .27, .04)]) for _ in range(3)]
     if what == 'rowan': L0 = 1.3; bough = [leafy_bough(L0, 'rowan', bk, [(.42, .085, .022), (.50, .15, .028), (.33, .055, .022), (.52, .24, .04), (.24, .19, .045)]) for _ in range(3)]
+    if sort == 'fir': rng = np.random.default_rng(30); U = rng.uniform; L0 = 2.4; bough = [needle_bough(L0, (.036, .066, .030), (.070, .105, .040), bk, 1., h, nl=.028, nw=.0056) for h in (.15, .30, .50)]
+    if sort == 'pine': rng = np.random.default_rng(40); U = rng.uniform; L0 = 1.; bough = [pine_bough(L0, bk) for _ in range(3)]
+    if what == 'aspen': L0 = 1.4; bough = [leafy_bough(L0, 'aspen', bk, [(.56, .36, .04), (.62, .42, .05), (.46, .33, .05), (.36, .32, .06), (.52, .27, .035)]) for _ in range(3)]
+    if sort in ('fir', 'pine'): rng = np.random.default_rng(300 + ord(what[-1])); U = rng.uniform
     mesh = [b.mesh(f'bough{i}') for i, b in enumerate(bough)]; stems, put = [], []
     def hang(p, yaw, pitch, s, roll=0.): v = int(rng.integers(0, 3)); M = basis(p, yaw, pitch, roll, s); put.append((v, M, s)); add(mesh[v], M, tree)
     lean = np.cumsum(rng.normal(0, .045 if what in ('birch', 'rowan') else .012, (40, 2)), 0)
@@ -221,6 +239,25 @@ if what != 'shrubs':
                 pitch = (-.42 + .95 * f ** 1.4 if what == 'spruce' else -.12 + .75 * f ** 1.5) + rng.normal(0, .08); hang(at + [0, 0, U(-.12, .12)], a0 + i * 2 * np.pi / n + rng.normal(0, .16), pitch, R / L0 * U(.70, 1.10), rng.normal(0, .14))
             y += (.44 if what == 'spruce' else .48) * (1 - .55 * f) * U(.85, 1.15)
         for _ in range(3): hang(tr[-1] - [0, 0, .35], U(0, 6.28), 1.35, .24)
+    elif sort == 'fir':  # base: where the green begins; gap: part of the boughs that are missing
+        base, R0, gap, ring, step = dict(fir0=(.29, 3.35, .08, 6, .46), fir1=(.27, 3.05, .30, 5, .50), fir2=(.42, 3.35, .42, 5, .54), firy=(.06, 2.80, .10, 5, .40))[what]; young = what == 'firy'; h = np.r_[np.arange(0, H - .4, 1.), H - .2]; tr = np.c_[lean[:len(h)] * 1.6, h]; rad = (.070 if young else .165) * (1 - h / H) ** .8 + .010; rad[0] *= 1.35; stems.append(stem(tr, rad, img, tree, 1)); y = base * H; a0 = 0.
+        while y < H - .25:
+            f = min(1, max(0, (y / H - base) / (1 - base))); at = np.array([np.interp(y, h, tr[:, 0]), np.interp(y, h, tr[:, 1]), y]); R = R0 * (1 - f) ** (.85 if young else .62) * min(1, .62 + f * 2.2) + .12; a0 += 2.4
+            for i in range(ring):
+                if U() < gap * (1 - f * .8): continue
+                hang(at + [0, 0, U(-.16, .16)], a0 + i * 2 * np.pi / ring + rng.normal(0, .22), -.16 + (.95 if young else .80) * f ** 1.5 + rng.normal(0, .12), R / L0 * U(.62, 1.06), rng.normal(0, .18))
+            y += step * (1 - .45 * f) * U(.8, 1.2)
+        for _ in range(4): hang(tr[-1] - [0, 0, .4], U(0, 6.28), 1.3, .26)
+        if not young:  # dead twigs below the green
+            for _ in range(16): y = U(.14, base + .06) * H; a = U(0, 6.28); at = np.array([np.interp(y, h, tr[:, 0]), np.interp(y, h, tr[:, 1]), y]); stems.append(stem(curve(at, (math.cos(a), math.sin(a), U(-.4, .1)), U(.4, 1.5), 4, (0, 0, -.2), .10), np.linspace(.014, .003, 5), img, tree, .25, 4))
+    elif sort == 'pine':  # limbs that are bare inside and carry their needles towards the end
+        base, R0, lim = dict(pine0=(.33, 4.25, 50), pine1=(.27, 4.0, 42), piney=(.07, 2.65, 36))[what]; young = what == 'piney'; h = np.r_[np.arange(0, H - 1.4, 1.), H - 1.05]; tr = np.c_[lean[:len(h)] * 2.6, h]; rad = (.060 if young else .165) * (1 - h / H) ** .7 + .014; rad[0] *= 1.3; stems.append(stem(tr, rad, img, tree, 1))
+        for i in range(lim):
+            f = (i + U(0, .8)) / lim; y = H * (base + (1 - base) * f ** (.95 if young else .88)) - .9 * (.3 + .7 * f); at = np.array([np.interp(y, h, tr[:, 0]), np.interp(y, h, tr[:, 1]), y]); a = i * 2.4 + rng.normal(0, .35); L = max(.35, R0 * (1 - f ** 2.2) ** .75 * min(1, .55 + f * 2.2) * U(.62, 1.) - .55); p = curve(at, (math.cos(a), math.sin(a), -.12 + .85 * f ** 1.6 + rng.normal(0, .10)), L, 6, (0, 0, .30), .10); r0 = min(.036, np.interp(y, h, rad) * .30 + .004); stems.append(stem(p, np.linspace(r0, .007, 7), img, tree, .5, 6))
+            q, d, t = along(p, .20, .30 if f < .8 else .05)
+            for a_, b_, c_ in zip(q, d, t): hang(a_, math.atan2(b_[1], b_[0]) + rng.choice((-1, 1)) * U(.25, 1.25), rng.normal(.18, .20), U(.62, 1.05) * (1.05 - .25 * c_), rng.normal(0, .25))
+            hang(p[-1], a, .25 + .4 * f, U(.65, .90)); hang(p[-1], a + U(-.7, .7), .5, U(.55, .75))
+        for _ in range(5): hang(tr[-1] - [0, 0, .25], U(0, 6.28), U(.7, 1.3), .62)
     elif what == 'birch':
         h = np.arange(0, 14.6, 1.); tr = np.c_[lean[:len(h)] * 1.5, h]; rad = .135 * (1 - h / 15.2) ** .8 + .008; rad[0] *= 1.3; stems.append(stem(tr, rad, img, tree, 1)); lim = []
         for i in range(30):
@@ -230,19 +267,20 @@ if what != 'shrubs':
             hang(p[-1], a, .35, U(.6, .95))
         for _ in range(4): hang(tr[-1] - [0, 0, .3], U(0, 6.28), .9, .55)
     else:
-        for j in range(4):
-            a = j * 1.57 + U(-.4, .4); p = curve((.10 * math.cos(a), .10 * math.sin(a), 0), (math.cos(a) * .32, math.sin(a) * .32, 1), U(4.3, 5.4), 8, (0, 0, .15), .07); r = np.linspace(U(.050, .075), .010, 9); stems.append(stem(p, r, img, tree, .5, 8)); q, d, t = along(p, .42, .30)
+        for j in range(4 if what == 'rowan' else 3):
+            a = j * (1.57 if what == 'rowan' else 2.094) + U(-.4, .4); wide = .32 if what == 'rowan' else .17; foot = .10 if what == 'rowan' else .05; p = curve((foot * math.cos(a), foot * math.sin(a), 0), (math.cos(a) * wide, math.sin(a) * wide, 1), U(4.3, 5.4) * (1 if what == 'rowan' else .70), 8, (0, 0, .15), .07); r = np.linspace(U(.050, .075) * (1 if what == 'rowan' else .8), .010, 9); stems.append(stem(p, r, img, tree, .5, 8)); q, d, t = along(p, .42 if what == 'rowan' else .22, .30 if what == 'rowan' else .18)
             for a_, b_, c_ in zip(q, d, t):
-                e = U(0, 6.28); l = curve(a_, (math.cos(e), math.sin(e), .95), U(.7, 1.5) * (1.15 - .6 * c_), 5, (0, 0, -.1), .10); stems.append(stem(l, np.linspace(.016, .004, 6), img, tree, .25, 5)); u, v, w = along(l, .40, .25)
+                e = U(0, 6.28); l = curve(a_, (math.cos(e), math.sin(e), .95), U(.7, 1.5) * (1 if what == 'rowan' else 1.35) * (1.15 - .6 * c_), 5, (0, 0, -.1), .10); stems.append(stem(l, np.linspace(.016, .004, 6), img, tree, .25, 5)); u, v, w = along(l, .40, .25)
                 for g, k in zip(u, v): hang(g, math.atan2(k[1], k[0]) + rng.normal(0, .8), rng.normal(.25, .3), U(.55, .92), rng.normal(0, .3))
                 hang(l[-1], e, .4, U(.6, .9))
             hang(p[-1], a, 1.0, .8); hang(p[-1], a + 2.5, .7, .7)
     print('GROWN', what, len(put), 'boughs', sum(len(m.polygons) for m in mesh), 'triangles in 3 boughs', flush=True)
     ph = 1280 if H > 10 else 960; pw = int(round(ph * Wd / H / 2)) * 2
-    for v in range(8) if part != 'near' else ():
+    for v in map(int, part[1:]) if part[:1] == 'v' else range(8) if part != 'near' else ():
         a = v * math.pi / 4; b = (math.sin(a), -math.cos(a), 0); shoot(f'{what}_{v}', (math.cos(a), math.sin(a), 0), (0, 0, 1), b, (0, 0, H / 2), Wd, H, pw, ph, 1.6 if H > 10 else .8, 16)
     # the boughs alone: from above and from the side; the near model hangs them up as flat pictures
-    if part == 'far': print('DONE', what); sys.exit()
+    if part == 'far' or part[:1] == 'v': print('DONE', what); sys.exit()
+    if what in ('fir1', 'fir2', 'firy', 'pine1', 'piney'): json.dump(dict(h=H, w=Wd, stems=stems, put=[[v, [round(x, 4) for r in M for x in r][:12], s] for v, M, s in put], pics=[]), open(f'{out}/{what}.json', 'w')); print('DONE', what); sys.exit()  # its boughs are those of the first of its sort
     hide(tree, True); one = bpy.data.collections.new('one'); sc.collection.children.link(one); pics = []
     for i, m in enumerate(mesh):
         for o in list(one.objects): bpy.data.objects.remove(o)
