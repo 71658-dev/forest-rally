@@ -35,7 +35,7 @@ R.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.rende
 R.debug.checkShaderErrors = /^(localhost|127\.)/.test(location.hostname); // asking for messages makes the page wait for each shader
 setup(R, /SwiftShader|Basic Render|llvmpipe/i.test(gpu));
 // Fine quality puts the picture on the canvas together from smaller ones (film.js), so the canvas stays finer than what is drawn, in few steps, as each change of its size costs a picture or two.
-let ratio = 1, most = 1; const grid = () => { if (opt.q !== '1' || !film.ok) { R.setPixelRatio(ratio); return; } const c = Math.min(most, Math.ceil(ratio * MORE * 4) / 4); if (R.getPixelRatio() !== c) R.setPixelRatio(c); film.part = ratio / c; };
+let ratio = 1, most = 1; const grid = () => { if (opt.q !== '1' || !film.ok) { R.setPixelRatio(ratio); return; } const c = Math.min(most, Math.round(ratio * MORE * 8) / 8); if (R.getPixelRatio() !== c) R.setPixelRatio(c); film.part = ratio / c; };
 const setQ = () => { most = ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); grid(); pace.limits(ratio, Math.min(ratio, opt.q === '1' && film.ok ? touch ? .6 : .5 : touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.CustomToneMapping; // see film.js
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000); sweep(scene);
 const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; grid(); size(); });
