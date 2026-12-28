@@ -1,4 +1,4 @@
-# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks]
+# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses]
 import sys, os, json
 import numpy as np
 from PIL import Image
@@ -65,3 +65,21 @@ if 'rocks' in todo:  # boulders in 3 x 2 squares, the three wall stones in a col
         R = 34; ix = (np.arange(int(x) - R, int(x) + R)) % M; iy = (np.arange(int(y) - R, int(y) + R)) % M; q = np.ix_(iy, ix); dx = (xx[q] - x + M / 2) % M - M / 2; dy = (yy[q] - y + M / 2) % M - M / 2; d = np.hypot(dx, dy); a, b = d1[q], d2[q]; near = d < a; d2[q] = np.where(near, a, np.minimum(b, d)); who[q] = np.where(near, v, who[q]); d1[q] = np.where(near, d, a)
     e = np.clip((d2 - d1) / 3, 0, 1); pits = np.clip(band(6, 60, 1.) - 1.1, 0, 2); hgt = .30 * band(20, 240, .6) + 1.1 * (who - .5) * e - .5 * (1 - e) - .9 * pits; hgt = hgt / hgt.std(); gx = (np.roll(hgt, -1, 1) - np.roll(hgt, 1, 1)) * .30; gy = (np.roll(hgt, -1, 0) - np.roll(hgt, 1, 0)) * .30; k = 1 / np.sqrt(1 + gx ** 2 + gy ** 2); tone = np.clip(.5 + .13 * hgt + .16 * (who - .5) * (who > .85) * 3, 0, 1); tone += .5 - tone.mean()
     Image.fromarray((np.dstack([.5 - gx * k * .5, .5 - gy * k * .5, tone]).clip(0, 1) * 255 + .5).astype(np.uint8)).save(f'{SRC}/grain.webp', quality=78, method=6); print('grain', os.path.getsize(f'{SRC}/grain.webp') >> 10, 'KB')
+if 'houses' in todo:  # the sides of the cabin and the raised hide, and lengths of timber, laid out in rows; the lit window is painted here
+    J = json.load(open(f'{D}/houses.json')); S = {k: v for k, v in J['size'].items()}; S['window'] = [208, 184]; W, H = 2048, 1024; C = np.zeros((H, W, 3)); N = np.zeros((H, W, 3)) + (.5, .5, 1.); at = {}; B = 6
+    for k, (w, h) in sorted(S.items(), key=lambda e: -e[1][1]):
+        w2, h2 = w + 2 * B, h + 2 * B; free = lambda x, y: x + w2 <= W and y + h2 <= H and all(x + w2 <= a - B or a + c + B <= x or y + h2 <= b - B or b + d + B <= y for a, b, c, d in at.values())
+        y, x = min((y, x) for x in {0, *(a + c + B for a, b, c, d in at.values())} for y in {0, *(b + d + B for a, b, c, d in at.values())} if free(x, y)); at[k] = (x + B, y + B, w, h)
+        if k == 'window':  # curtains to both sides, a lamp behind, a plant on the sill, bars across
+            v, u = np.mgrid[0:h, 0:w]; u = u / w; v = v / h; r = np.random.default_rng(3); glow = .30 + .95 * np.exp(-((u - .56) ** 2 + (v - .36) ** 2 * .8) / .07); fold = .80 + .20 * np.sin(u * 70 + 2 * np.sin(v * 4)); edge = .24 - .10 * v ** 2; cur = np.minimum(1, np.maximum(0, np.maximum(edge - u, u - 1 + edge) * 60)); val = np.minimum(1, np.maximum(0, (.13 + .02 * np.sin(u * 44) - v) * 60)); cur = np.maximum(cur, val); c = glow[..., None] * (1, .60, .25); c = c * (1 - cur[..., None]) + cur[..., None] * fold[..., None] * (.35 + .55 * glow[..., None]) * (1, .72, .42)
+            for _ in range(46): a = r.uniform(-1.3, 1.3); l = r.uniform(.05, .2); t = np.linspace(0, 1, 40); px = .36 + np.sin(a) * l * t; py = .90 - np.cos(a) * l * t * 1.15; [c.__setitem__(((v - q) ** 2 + ((u - p) * 1.13) ** 2) < (.012 * (1 - e) + .003) ** 2, (.030, .035, .010)) for p, q, e in zip(px, py, t)]
+            c[(v > .88) & (np.abs(u - .36) < .05 - (v - .88) * .12)] = (.14, .05, .02)
+            for m in (np.abs(u - .5) < .026, np.abs(v - .5) < .026, u < .022, u > .978, v < .022, v > .978): c[m] = (.42, .36, .28)
+            n = np.zeros((h, w, 3)) + (.5, .5, 1.)
+        else:
+            z = np.load(f'{D}/house_{k}.npz'); a = z['c'][..., 3].astype(float).clip(0, 1); shade = np.clip(z['o'].astype(float), 0, 1)[..., None]; shade = shade * (1 - .9 * np.abs(z['n'][..., :1].astype(float) * 2 - 1)) if k in ('roof', 'ridge') else shade; c = spread(z['c'][..., :3].astype(float) * (.30 + .70 * shade), a) * 1.12; n = spread(z['n'].astype(float), a) * 2 - 1; n[..., 1] *= -1; n[..., 2] = np.sqrt(np.maximum(.05, 1 - n[..., 0] ** 2 - n[..., 1] ** 2)); n = n * .5 + .5
+        c = c.clip(0, 1); c = np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055); p = ((B, B), (B, B), (0, 0)); y0, x0 = at[k][1] - B, at[k][0] - B; C[y0:y0 + h + 2 * B, x0:x0 + w + 2 * B] = np.pad(c, p, 'edge'); N[y0:y0 + h + 2 * B, x0:x0 + w + 2 * B] = np.pad(n, p, 'edge')
+    used = max(b + d + B for a, b, c, d in at.values()); Image.fromarray((C * 255 + .5).astype(np.uint8)).save(f'{SRC}/house.webp', quality=80, method=6); Image.fromarray((N * 255 + .5).astype(np.uint8)).save(f'{SRC}/house_n.webp', quality=72, method=6); out = {}
+    for k in ('cabin', 'tower'):
+        g = J[k]; out[k] = dict(P=[round(e * 1000) for p in g['P'] for e in p], N=[e for n in g['N'] for e in n], U=[round(e) for p, u, v in g['T'] for e in ((at[p][0] + .5 + u * (at[p][2] - 1)) * 2, (at[p][1] + .5 + v * (at[p][3] - 1)) * 2)], K=[round(e * 99) for e in g['K']], I=g['I'])
+    out['panes'] = J['panes']; out['window'] = at['window']; json.dump(out, open(f'{SRC}/homes.json', 'w'), separators=(',', ':')); print('houses', used, 'rows of', H, *(os.path.getsize(f'{SRC}/{f}') >> 10 for f in ('house.webp', 'house_n.webp', 'homes.json')), 'KB')

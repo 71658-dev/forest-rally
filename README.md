@@ -158,6 +158,7 @@ npm run build   # 重新產生離線版
 
 - 地面、植物與岩石：[Poly Haven](https://polyhaven.com)，CC0
 - 草叢與矮植物（`cards*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`）
+- 小木屋與瞭望台（`house*`、`homes.json`）：由 Claude 以 Blender 製作（`tools/blender/houses.py`）
 - 稻草捆（`bale*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`）
 - 大石頭的裂縫、石粒（`grain.webp`）與石牆的石塊：由 Claude 以 Blender 製作（`tools/blender/rocks.py`），大石頭以 Poly Haven 的掃描為底
 - 天空、遠山、林地地面、泥濺、路面胎痕、沙塵、排氣管火焰與彎道牌（`sky_*`、`hills`、`floor*`、`mud`、`ruts*`、`dust`、`flame`、`board`）：以 Gemini 生成
