@@ -1,4 +1,4 @@
-# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber]
+# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber|cloth|signs]
 import sys, os, json
 import numpy as np
 from PIL import Image
@@ -90,3 +90,67 @@ if 'timber' in todo:  # three kinds of bark side by side, the ends in a column b
         for A, v in ((C, c), (N, n)): v = np.pad(v, ((0, 0), (B, B), (0, 0)), 'wrap' if wrap else 'edge'); A[y:y + h + 2 * B, x:x + w + 2 * B] = np.pad(v, ((B, B), (0, 0), (0, 0)), 'edge')
     Image.fromarray((C * 255 + .5).astype(np.uint8)).save(f'{SRC}/timber.webp', quality=76, method=6); Image.fromarray((N * 255 + .5).clip(0, 255).astype(np.uint8)).save(f'{SRC}/timber_n.webp', quality=60, method=6)
     json.dump({k: [dict(P=[round(e * 1000) for p in g['P'] for e in p], N=[e for n in g['N'] for e in n], U=[round(e) for p, u, v in g['T'] for e in ((at[p][0] + min(1, max(0, u)) * at[p][2]) * 4, (at[p][1] + .5 + min(1, max(0, v)) * (at[p][3] - 1)) * 4)], I=g['I']) for g in l] for k, l in J.items()}, open(f'{SRC}/timber.json', 'w'), separators=(',', ':')); print('timber', *(os.path.getsize(f'{SRC}/{f}') >> 10 for f in ('timber.webp', 'timber_n.webp', 'timber.json')), 'KB')
+if 'cloth' in todo:  # folds of the arch (one half, the other is its mirror image), a banner and a flag: a simple shape each, and what it lacks as directions and openness in one picture
+    W_, H_ = 2048, 1024; N = np.zeros((H_, W_, 3)) + (.5, .5, 1.); unit = lambda v: v / np.maximum(1e-9, np.linalg.norm(v, axis=-1, keepdims=True)); J = {}
+    def facing(P, ring): a = np.gradient(P, axis=0); b = np.roll(P, -1, 1) - np.roll(P, 1, 1) if ring else np.gradient(P, axis=1); return unit(np.cross(a, b))
+    def blur(P, s, ring, ax): r = int(3 * s); k = np.exp(-.5 * (np.arange(-r, r + 1) / max(s, 1e-3)) ** 2); k /= k.sum(); pad = [(0, 0)] * P.ndim; pad[ax] = (r, r); return np.apply_along_axis(lambda v: np.convolve(v, k, 'valid'), ax, np.pad(P, pad, mode='wrap' if ring else 'edge'))
+    def grid(V, i, j, ring):  # reads a table of points at broken rows i and columns j
+        n, m = V.shape[:2]; i = np.clip(i, 0, n - 1); i0 = np.minimum(np.floor(i).astype(int), n - 2); fi = (i - i0)[..., None]; j0 = np.floor(j).astype(int); fj = (j - j0)[..., None]; j0, j1 = (j0 % m, (j0 + 1) % m) if ring else (np.clip(j0, 0, m - 1), np.clip(j0 + 1, 0, m - 1)); return (V[i0, j0] * (1 - fj) + V[i0, j1] * fj) * (1 - fi) + (V[i0 + 1, j0] * (1 - fj) + V[i0 + 1, j1] * fj) * fi
+    def open_(P, n, ring, reach):  # how much of the sky the neighbours leave free
+        o = np.zeros(P.shape[:2]); c = 0
+        for d in (2, 4, 7, 11, 16):
+            for a, b in ((d, 0), (-d, 0), (0, d), (0, -d), (d, d), (-d, -d), (d, -d), (-d, d)):
+                q = np.roll(P, (-a, -b), (0, 1)); v = q - P; l = np.linalg.norm(v, axis=-1); h = np.clip((v * n).sum(-1) / np.maximum(l, 1e-6), 0, 1) * np.clip(1 - l / reach, 0, 1)
+                if a > 0: h[-a:] = 0
+                if a < 0: h[:-a] = 0
+                if b > 0 and not ring: h[:, -b:] = 0
+                if b < 0 and not ring: h[:, :-b] = 0
+                o += h; c += 1
+        return np.clip(1 - o / c * 5.5, 0, 1)
+    def picture(hi, rows, cols, ring, box, soft):  # rows, cols: which rows and columns of the fine shape hi the simple one keeps. Returns the corners of the simple one
+        x, y, w, h = box; n, m = hi.shape[:2]; hn = facing(hi, ring); o = open_(hi, hn, ring, .30); low = blur(blur(hi, soft, ring, 1), soft * .5, False, 0) if ring else hi; low = grid(low, *np.meshgrid(rows, cols, indexing='ij'), ring); L = low[:, :-1] if ring else low
+        fn = np.zeros(L.shape); nr, nc = L.shape[:2]  # directions of its corners, worked out as the game does
+        for a in range(nr - 1):
+            for b in range(nc if ring else nc - 1): e = (b + 1) % nc; p, q, r, s = L[a, b], L[a, e], L[a + 1, e], L[a + 1, b]; f = np.cross(q - p, r - p); g = np.cross(r - p, s - p); fn[a, b] -= f + g; fn[a, e] -= f; fn[a + 1, e] -= f + g; fn[a + 1, b] -= g
+        fn = unit(fn); fn = np.concatenate([fn, fn[:, :1]], 1) if ring else fn; u = (np.arange(w) + .5) / w * (n - 1); v = (np.arange(h) + .5) / h * (m if ring else m - 1); iu = np.interp(u, rows, np.arange(len(rows))); iv = np.interp(v, cols, np.arange(len(cols))); I_, K_ = np.meshgrid(iu, iv); base = unit(grid(fn, I_, K_, False)); a, b = np.meshgrid(u, v)
+        T = grid(low, np.minimum(I_ + .5, len(rows) - 1), K_, False) - grid(low, np.maximum(I_ - .5, 0), K_, False); T = unit(T - base * (T * base).sum(-1, keepdims=True)); B_ = grid(low, I_, np.minimum(K_ + .5, len(cols) - 1), False) - grid(low, I_, np.maximum(K_ - .5, 0), False); B_ = unit(B_ - base * (B_ * base).sum(-1, keepdims=True)); fine = unit(grid(hn, a, b, ring))
+        if (fine * base).sum(-1).mean() < 0: fine = -fine
+        t = np.stack([(fine * T).sum(-1), (fine * B_).sum(-1)], -1); k = np.linalg.norm(t, axis=-1, keepdims=True); t = t * np.minimum(1, .92 / np.maximum(k, 1e-6)); N[y:y + h, x:x + w] = np.dstack([t * .5 + .5, grid(o[..., None], a, b, ring)]); return low, fn
+    three = lambda A, k: [round(float(e) * k) for e in np.asarray(A).ravel()]
+    # the arch: the straight tube is laid along the way up, around the cut corner and over the road
+    z = np.load(f'{D}/cloth_arch.npz')['P']; n, m = z.shape[:2]; R = .56; WA, HA, CA = 3.7 + 1.7, 5.2, 1.05; pts = np.array([[-WA, -.5], [-WA, HA - CA], [-WA + CA, HA], [0, HA]]); d = np.diff(pts, axis=0); ln = np.linalg.norm(d, axis=1); d /= ln[:, None]; S = np.arange(n) / (n - 1) * 11; keep = S <= 10.5 + 1e-6; z, S = z[keep], S[keep]
+    way = np.interp(S, [0, 5, 6, 10.5], [0, ln[0], ln[0] + ln[1], ln.sum()]); mid = z.mean(1, keepdims=True); q = z - mid; along = q[..., 1] ; pc = np.digitize(S, [5, 6]); at_ = way - np.r_[0, ln[0], ln[0] + ln[1]][pc]; P = np.zeros(z.shape)
+    for i in range(len(S)):
+        c = pc[i]; e = d[c]; nr = np.array([-e[1], e[0]]); off = q[i][:, :1] * nr; s_ = along[i].copy()
+        for k, dist in ((c, at_[i]), (c + 1, ln[c] - at_[i])):  # near a joint the cut runs at a slant
+            if 0 < k < 3: cut = d[k - 1] + d[k]; s_ += -(off @ cut) / (e @ cut) * max(0, 1 - dist / (.95 if c != 1 else .75))
+        P[i, :, :2] = pts[c] + e * at_[i] + off + s_[:, None] * e; P[i, :, 2] = q[i][:, 2]
+    rows = np.unique(np.clip([(k + f) / 10.5 * (len(S) - 1) for k in range(11) for f in (0, .035, .11, .26, .5, .74, .89, .965)], 0, len(S) - 1)); cols = np.linspace(0, m, 29); low, fn = picture(P, rows, cols, True, (0, 0, 2048, 704), 3.2); fn = fn * (1 if fn[5, 0, 0] < 0 else -1); nr, nc = low.shape[:2]
+    J['arch'] = dict(P=three(low, 1000), N=three(fn, 99), S=three(np.interp(rows, np.arange(len(S)), way), 1000), n=nc, L=round(float(ln.sum() * 2), 3), seams=three([way[np.argmin(abs(S - k))] for k in range(11)], 1000))
+    # a banner, as the way each point of it is from where a flat one would be
+    z = np.load(f'{D}/cloth_banner.npz'); P = z['P']; n, m = P.shape[:2]; cols = np.linspace(0, m - 1, 8); rows = np.unique(np.r_[0, n - 1, [e * (n - 1) + f for e in z['eyes'] for f in (0,)], [(a + b) / 2 * (n - 1) + f * (b - a) * (n - 1) for a, b in zip(z['eyes'], z['eyes'][1:]) for f in (-.25, 0, .25)]]); low, _ = picture(P, rows, cols, False, (0, 712, 1360, 304), 0); J['banner'] = dict(P=three(low, 1000), U=three(rows / (n - 1), 1000), n=len(cols), eyes=three(z['eyes'], 1000))
+    z = np.load(f'{D}/cloth_flag.npz'); P, cut = z['P'], z['pattern']; n, m = P.shape[:2]; rows, cols = np.linspace(0, n - 1, 23), np.linspace(0, m - 1, 8); low, _ = picture(P, rows, cols, False, (1368, 712, 680, 304), 0); J['flag'] = dict(P=three(low, 1000), C=three(grid(cut, *np.meshgrid(rows, cols, indexing='ij'), False)[..., :2], 1000), n=len(cols))
+    for a, b, c, d_ in ((0, 0, 2048, 704), (0, 712, 1360, 304), (1368, 712, 680, 304)):  # colours run on beyond the edges
+        if b: N[b - 4:b, a:a + c] = N[b, a:a + c]; N[b + d_:, a:a + c] = N[b + d_ - 1, a:a + c]
+        else: N[704:708] = N[0]
+        if a: N[b:b + d_, a - 4:a] = N[b:b + d_, a:a + 1]
+        elif b: N[b:b + d_, c:c + 4] = N[b:b + d_, c - 1:c]
+    J.update(json.load(open(f'{D}/gear.json'))); Image.fromarray((N * 255 + .5).clip(0, 255).astype(np.uint8)).save(f'{SRC}/cloth_n.webp', quality=78, method=6); json.dump(J, open(f'{SRC}/cloth.json', 'w'), separators=(',', ':')); print('cloth', *(os.path.getsize(f'{SRC}/{f}') >> 10 for f in ('cloth_n.webp', 'cloth.json')), 'KB', {k: len(v['P']) // 3 for k, v in J.items()})
+if 'signs' in todo:  # boards beside the road, front and back, and their shapes
+    J = json.load(open(f'{D}/signs.json')); W_, H_ = 1040, 640; at = dict(corner=(4, 4, 704, 352), cornerback=(4, 370, 512, 256), kmback=(530, 370, 184, 115), **{f'km{i}': (722, 4 + i * 205, 312, 195) for i in range(3)}); C = np.zeros((H_, W_, 3)); N = np.zeros((H_, W_, 3)) + (.5, .5, 1.)
+    for k, (x, y, w, h) in at.items():
+        z = np.load(f'{D}/sign_{k}.npz'); o = z['o'].astype(float).clip(0, 1)[..., None]; c = (z['c'].astype(float) * (.35 + .65 * o)).clip(0, 1); c = np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055); n = z['n'].astype(float).clip(0, 1); n[..., 1] = 1 - n[..., 1]; n[..., 2] = o[..., 0]
+        for A, v in ((C, c), (N, n)): A[y - 4:y + h + 4, x - 4:x + w + 4] = np.pad(v, ((4, 4), (4, 4), (0, 0)), 'edge')
+    Image.fromarray((C * 255 + .5).clip(0, 255).astype(np.uint8)).save(f'{SRC}/signs.webp', quality=82, method=6); Image.fromarray((N * 255 + .5).clip(0, 255).astype(np.uint8)).save(f'{SRC}/signs_n.webp', quality=66, method=6); out = {k: J[k] for k in ('stake', 'marker')}
+    def shape(T, pic=lambda k: k):  # corners where the sheet bends gently share one direction, an edge does not
+        n_ = [np.cross(np.subtract(t['p'][1], t['p'][0]), np.subtract(t['p'][2], t['p'][0])) for t in T]; u_ = lambda v: v / max(1e-12, np.linalg.norm(v)); by = {}; P, V, U, I, seen = [], [], [], [], {}; key = lambda p: tuple(np.round(p, 3))
+        for i, t in enumerate(T): [by.setdefault(key(p), []).append(i) for p in t['p']]
+        for i, t in enumerate(T):
+            x, y, w, h = at[pic(t['pic'])]; ids = []
+            for p, u in zip(t['p'], t['u']):
+                n = u_(sum(n_[j] for j in by[key(p)] if u_(n_[j]) @ u_(n_[i]) > .8)); q = ((x + .5 + min(1, max(0, u[0])) * (w - 1)) / W_, (y + .5 + min(1, max(0, u[1])) * (h - 1)) / H_); k = (*key(p), *np.round(n, 2), *np.round(q, 5))
+                if k not in seen: seen[k] = len(P) // 3; P += [round(e * 1000) for e in p]; V += [round(e * 99) for e in n]; U += [round(e * 8192) for e in q]
+                ids.append(seen[k])
+            I += ids[:3] + [ids[0], ids[2], ids[3]]
+        return dict(P=P, N=V, U=U, I=I)
+    out['corner'] = [shape(t) for t in J['corner']]; out['km'] = [shape(J['km'][0], lambda k, i=i: f'km{i}' if k == 'km' else k) for i in range(3)]; json.dump(out, open(f'{SRC}/signs.json', 'w'), separators=(',', ':')); print('signs', *(os.path.getsize(f'{SRC}/{f}') >> 10 for f in ('signs.webp', 'signs_n.webp', 'signs.json')), 'KB')
