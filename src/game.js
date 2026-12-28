@@ -12,7 +12,7 @@ import { Shadows } from './light.js';
 import { Pace } from './pace.js';
 import { setup, squeeze, sweep } from './squeeze.js';
 import { picture } from './pictures.js';
-import { Film, FINE } from './film.js';
+import { Film, FINE, MORE } from './film.js';
 import { Sound } from './sound.js';
 import { Pads } from './touch.js'; import { Screen } from './screen.js';
 import { PadMenu, firstPad, Rumble } from './gamepad.js';
@@ -34,11 +34,13 @@ const cvs = $('view'), R = new T.WebGLRenderer({ canvas: cvs, antialias: soft, c
 R.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.material.id - b.material.id || (a.object.near ?? a.z) - (b.object.near ?? b.z) || a.id - b.id); // near: see world.js; what is in front goes first and spares the work behind it
 R.debug.checkShaderErrors = /^(localhost|127\.)/.test(location.hostname); // asking for messages makes the page wait for each shader
 setup(R, /SwiftShader|Basic Render|llvmpipe/i.test(gpu));
-let ratio = 1; const setQ = () => { ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); R.setPixelRatio(ratio); pace.limits(ratio, Math.min(ratio, touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.CustomToneMapping; // see film.js
+// Fine quality puts the picture on the canvas together from smaller ones (film.js), so the canvas stays finer than what is drawn, in few steps, as each change of its size costs a picture or two.
+let ratio = 1, most = 1; const grid = () => { if (opt.q !== '1' || !film.ok) { R.setPixelRatio(ratio); return; } const c = Math.min(most, Math.ceil(ratio * MORE * 4) / 4); if (R.getPixelRatio() !== c) R.setPixelRatio(c); film.part = ratio / c; };
+const setQ = () => { most = ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); grid(); pace.limits(ratio, Math.min(ratio, opt.q === '1' && film.ok ? touch ? .6 : .5 : touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.CustomToneMapping; // see film.js
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000); sweep(scene);
-const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; R.setPixelRatio(r); size(); });
-let stale = true; const size = () => { stale = true; const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dust && (dust.m.uniforms.h.value = h * ratio * .9); };
-let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size); cvs.addEventListener('webglcontextrestored', () => { stale = true; reset(); });
+const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; grid(); size(); });
+let stale = 1; const size = () => { stale = opt.q === '1' ? 12 : 1; /* pictures to draw though the game stands still: in fine quality it takes some to make one */ const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dust && (dust.m.uniforms.h.value = h * ratio * .9); };
+let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size); cvs.addEventListener('webglcontextrestored', () => { size(); reset(); });
 
 // ---------- car ----------
 const dirt = { value: 0 }, dry_ = { value: 1 }, splash = { value: null }, car = { root: new T.Group(), body: new T.Group(), wheels: [], ghost: null }; scene.add(car.root); car.root.add(car.body);
@@ -173,7 +175,7 @@ function inside(on) { // in the driver's seat the car itself is hidden once its 
 function camera(dt) {
   const c = G.v, v = Math.hypot(c.w, c.u);
   if (G.mode === 'menu' || G.mode === 'load') { menuCam += dt * (calm ? 0 : .10); if (opt.q === '1') carDetail(true); inside(false); const wide = innerWidth > 900, a = c.yaw + Math.PI + .62 + Math.sin(menuCam) * .42, d = wide ? 6.2 : innerWidth < innerHeight ? 9.6 : 6.8; camP.set(c.x + Math.sin(a) * d, c.y + 1.35, c.z + Math.cos(a) * d); const g = st ? st.ground(camP.x, camP.z, c.hint) + .5 : 0; camP.y = Math.max(camP.y, g); cam.position.copy(camP); cam.fov = 44; v1.set(c.x, c.y + .7, c.z); cam.lookAt(v1); if (wide) cam.setViewOffset(innerWidth, innerHeight, -210, 0, innerWidth, innerHeight); else if (innerWidth > innerHeight) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .32, 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .32, innerWidth, innerHeight); cam.updateProjectionMatrix(); camInit = true; return; }
-  if (cam.view) cam.clearViewOffset(); if (opt.q === '1') carDetail(true, opt.cam === 1); inside(opt.cam === 2 && G.mode !== 'end');
+  if (camInit) film.fresh = true; if (cam.view) cam.clearViewOffset(); if (opt.q === '1') carDetail(true, opt.cam === 1); inside(opt.cam === 2 && G.mode !== 'end');
   if (opt.cam === 0 || G.mode === 'end') { const slip = v > 5 && c.w > 0 ? Math.atan2(c.u, c.w) : 0, ty = c.yaw - slip * .62; if (camInit) camYaw = ty; camYaw += Math.atan2(Math.sin(ty - camYaw), Math.cos(ty - camYaw)) * Math.min(1, dt * 6.5); const d = 5.5 + v * .022 + (G.mode === 'end' ? 2.5 : 0), sy = Math.sin(camYaw), cy = Math.cos(camYaw); v1.set(c.x + sy * d, c.y + 1.95, c.z + cy * d); const g = st.ground(v1.x, v1.z, c.hint) + 1.0; if (camInit) camP.copy(v1); camP.x = v1.x; camP.z = v1.z; camP.y += (Math.max(v1.y, g) - camP.y) * Math.min(1, dt * 7); v2.set(c.x - sy * 4.5, c.y + .95 + c.gp * 2.2, c.z - cy * 4.5); if (camInit) camL.copy(v2); camL.x = v2.x; camL.z = v2.z; camL.y += (v2.y - camL.y) * Math.min(1, dt * 9); cam.position.copy(camP); if (!calm) { shake *= 1 - 5 * dt; const s = shake * .06 + v * .00022 * (1 + (1 - c.surf) * 5); cam.position.x += (Math.random() - .5) * s; cam.position.y += (Math.random() - .5) * s; } cam.lookAt(camL); cam.fov = (innerWidth < innerHeight ? 72 : 56) + (calm ? 0 : v * .28); }
   else { const o = opt.cam === 1 ? [0, 1.32, -.65] /* before the windscreen, high enough to see the bonnet as a bonnet */ : [-.36, 1.13, -.13]; v1.set(...o).applyMatrix4(car.body.matrixWorld); cam.position.copy(v1); car.body.getWorldQuaternion(qn); eu.setFromQuaternion(qn, 'YXZ'); eu.x = eu.x * .8 - (opt.cam === 2 ? .075 : .035); eu.z *= .7; eu.y += clamp(c.steer * .12, -.1, .1); if (!calm) { shake *= 1 - 5 * dt; eu.x += (Math.random() - .5) * (shake * .01 + v * .00005); } cam.quaternion.setFromEuler(eu); cam.fov = (innerWidth < innerHeight ? 82 : 66) + (calm ? 0 : v * .14); }
   cam.updateProjectionMatrix(); camInit = false;
@@ -209,7 +211,7 @@ function tick() {
 }
 let last = 0, acc = 0, padT = 0, shown = -1; // shown: the camera of the last picture
 function frame(now) {
-  requestAnimationFrame(frame); padMenu.frame(Math.min(.1, padT ? (now - padT) / 1000 : 0)); padT = now; if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; const real = Math.min(dt, .5); if (dt > .1) dt = .1; if (G.mode === 'pause' && !G.res && !stale && shown === opt.cam) return; /* the picture stands still: rest */ draw(dt); stale = false; shown = opt.cam;
+  requestAnimationFrame(frame); padMenu.frame(Math.min(.1, padT ? (now - padT) / 1000 : 0)); padT = now; if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; const real = Math.min(dt, .5); if (dt > .1) dt = .1; if (G.mode === 'pause' && !G.res && !stale && shown === opt.cam) return; /* the picture stands still: rest */ if (shown !== opt.cam) size(); draw(dt); stale = Math.max(0, stale - 1); shown = opt.cam;
   if (G.mode === 'run') pace.frame(real); else pace.rest(); // keep it fluid on slower machines
 }
 function draw(dt, render = true) {
@@ -225,7 +227,7 @@ function draw(dt, render = true) {
   { const L = st.locate(v.x, v.z, v.hint); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
   if (render) shoot(dt);
 }
-function shoot(dt) { if (opt.q !== '1') { film.plain(scene, cam); return; } film.draw(scene, cam, { dt, car: car.root, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, t: G.t }); glow.draw(cam, look, cock.root.visible ? .4 : 1, film.out); }
+function shoot(dt) { if (opt.q !== '1') { film.plain(scene, cam); return; } film.draw(scene, cam, { dt, car: car.body, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, sun: [...look.dir, look.near ?? 0], t: G.t }, (from, u) => glow.draw(cam, look, cock.root.visible ? .4 : 1, from, u)); }
 Object.assign(G, { pads, pause, cock, shade, pace, draw, paint: shoot, film, begin, menu, opt, prepare, R, scene, cam, car });
 
 // ---------- start ----------
