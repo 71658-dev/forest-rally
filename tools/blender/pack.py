@@ -1,4 +1,4 @@
-# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|shrubs|rocks]
+# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|shrubs|bale|rocks]
 import sys, os, json
 import numpy as np
 from PIL import Image
@@ -39,6 +39,11 @@ if 'near' in todo:  # the boughs as flat pictures, and where they hang
             for sd in (('top', 'side') if s > .5 else (('top', 'side')[i % 2],)): p = P[v, sd]; o = M[:, :3] @ p['mid'] + M[:, 3]; cards.append(f3(o) + f3(M[:, 0] * p['size'][0] / 2) + f3(M[:, 1 if sd == 'top' else 2] * p['size'][1] / 2) + list(at[k, v, sd]))
         K.append(dict(c=cards, s=j['stems'], b=bark[k])); print(k, len(cards), 'cards', len(j['stems']), 'stems')
     json.dump(dict(w=W, h=Hh, k=K), open(f'{SRC}/near2.json', 'w'), separators=(',', ':'))
+if 'bale' in todo:  # front, back and top below each other, the two ends beside them; straw in the shade is darker
+    C = np.zeros((1024, 1024, 4)); N = np.zeros((1024, 1024, 3)); N[:] = (.5, .5, 1)
+    for k, x, y, w, h in (('front', 0, 0, 640, 320), ('back', 0, 336, 640, 320), ('top', 0, 672, 640, 352), ('left', 660, 0, 352, 320), ('right', 660, 336, 352, 320)):
+        p = load(f'bale_{k}', w, h); p[..., :3] *= (.42 + .58 * p[..., 6:].clip(0, 1)) * (1.32, 1.15, .92); c, n = split(p); n = n * 2 - 1; n[..., 1] *= -1; n[..., 2] = np.sqrt(np.maximum(.05, 1 - n[..., 0] ** 2 - n[..., 1] ** 2)); C[y:y + h, x:x + w] = c; N[y:y + h, x:x + w] = n * .5 + .5
+    save('bale', C, N, 78, 66, 2)
 if 'rocks' in todo:  # boulders in 3 x 2 squares, the three wall stones in a column beside them; the shade of the hollows goes into the colour
     C = np.zeros((1280, 2432, 3)); N = np.zeros((1280, 2432, 3)); G = []
     SC, SN = (np.asarray(Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scan', f)).convert('RGB').resize((1920, 1280), Image.LANCZOS)).astype(np.float32) / 255 for f in ('rock.webp', 'rock_n.webp')); SC = np.where(SC <= .04045, SC / 12.92, ((SC + .055) / 1.055) ** 2.4)

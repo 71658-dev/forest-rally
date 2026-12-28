@@ -1,12 +1,12 @@
 # Grows trees and shrubs out of single needles and leaves and takes the pictures the game shows of them.
 #   blender -b --factory-startup -P tools/blender/trees.py -- <what> <folder>
-# what: spruce birch larch rowan (seen from 8 sides, and their boughs close up) or shrubs (4 sides); spruce:far or spruce:near does one half. Then: python tools/blender/pack.py <folder>
+# what: spruce birch larch rowan (seen from 8 sides, and their boughs close up), shrubs (4 sides) or bale (a straw bale, 5 sides); spruce:far or spruce:near does one half. Then: python tools/blender/pack.py <folder>
 # Every picture is taken three times: colour, direction of the surface, and how open the spot is to the sky.
 import bpy, sys, os, math, json
 import numpy as np
 from mathutils import Matrix, Vector
 what, out = sys.argv[sys.argv.index('--') + 1:][:2]; what, _, part = what.partition(':'); os.makedirs(out, exist_ok=True)
-rng = np.random.default_rng(dict(spruce=3, birch=8, larch=5, rowan=21, shrubs=13)[what]); U = rng.uniform
+rng = np.random.default_rng(dict(spruce=3, birch=8, larch=5, rowan=21, shrubs=13, bale=17)[what]); U = rng.uniform
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src')
 nrm = lambda a: a / np.maximum(1e-9, np.linalg.norm(a, axis=-1, keepdims=True))
 
@@ -113,6 +113,27 @@ def bark_picture(kind):  # one turn of the trunk wide, 4 m high
 def basis(at, yaw, pitch, roll, s): return Matrix.Translation(at) @ Matrix.Rotation(yaw, 4, 'Z') @ Matrix.Rotation(-pitch, 4, 'Y') @ Matrix.Rotation(roll, 4, 'X') @ Matrix.Scale(s, 4)
 def hide(c, on): bpy.context.view_layer.layer_collection.children[c.name].exclude = on
 
+if what == 'bale':  # 1.05 m long, .46 high and .52 deep: slices of pressed straw, two strings around them, loose ends at the edges
+    L, D, Hb = 1.05, .52, .46; EDGE = .07; s = Shape(); half = np.array([L, D, Hb]) / 2; cut = np.sort(np.r_[-half[0], np.linspace(-half[0], half[0], 13)[1:-1] + U(-.018, .018, 11), half[0]]); lay = U(-.45, .45, (6, 13)); out_by = U(-.012, .010, (6, 13)); STR = (-.27, .27)
+    def straws(at, way, up, l, w, c, sag):  # three-sided stalks in two pieces, a little bent
+        side = nrm(np.cross(way, up)); m = at + up * sag[:, None]; a, b = at - way * l[:, None] / 2, at + way * l[:, None] / 2; w = w[:, None] / 2; top = up * w * 1.1
+        for p, q in ((a, m), (m, b)):
+            for e in (-1, 1): s.tris(np.stack([p + side * w * e, q + side * w * e, q + top, p + side * w * e, q + top, p + top], 1), np.repeat(c, 2, 0))
+    COL = np.array([(.52, .36, .13), (.62, .46, .19), (.42, .27, .085), (.70, .56, .28), (.33, .20, .06)])
+    for f, (ax, sg) in enumerate(((1, -1), (1, 1), (2, 1), (2, -1), (0, -1), (0, 1))):
+        u, v = [i for i in (0, 1, 2) if i != ax]; n = int(15500 * half[u] * half[v] * 4); at = np.zeros((n, 3)); at[:, u] = U(-half[u], half[u], n); at[:, v] = U(-half[v], half[v], n); up = np.zeros((n, 3)); up[:, ax] = sg; k = np.clip(np.searchsorted(cut, at[:, 0]) - 1, 0, 11) if ax else rng.integers(0, 12, n)
+        gap = np.minimum(at[:, 0] - cut[k], cut[k + 1] - at[:, 0]) if ax else np.full(n, .05); deep = U(0, 1, n) ** .8; clump = np.sin(at[:, u] * 23 + f * 2.1 + 2 * np.sin(at[:, v] * 17)) * .010
+        pinch = sum(np.exp(-((at[:, 0] - x) / .035) ** 2) for x in STR) * .026 if ax else 0; near = np.minimum(half[u] - np.abs(at[:, u]), half[v] - np.abs(at[:, v])); at[:, ax] = sg * (half[ax] - .004 - .032 * deep + out_by[f, k] + clump - pinch - .014 * np.exp(-(gap / .010) ** 2) - .030 * np.exp(-near / .022))
+        a = lay[f, k] + rng.normal(0, .38, n) + (np.pi / 2 if ax else U(0, 3.14, n)) + np.where(U(0, 1, n) < .22, U(-1.4, 1.4, n), 0); way = np.zeros((n, 3)); way[:, u] = np.cos(a); way[:, v] = np.sin(a); way[:, ax] = sg * rng.normal(0, .07, n); way = nrm(way); l = U(.05, .20, n); reach = near + U(0, .02, n); l = np.minimum(l, np.maximum(.035, 2 * reach + np.where(U(0, 1, n) < .10, U(0, .07, n), 0)))
+        straws(at, way, up, l, U(.0028, .0058, n), shade(COL[rng.choice(5, n, p=(.30, .28, .20, .14, .08))] * (1 - .45 * deep[:, None]), n, .14, .04), rng.normal(0, .004, n))
+        m = 150 if ax else 90; at = np.zeros((m, 3)); at[:, u] = U(-1, 1, m) * half[u]; at[:, v] = U(-1, 1, m) * half[v]; e = U(0, 1, m) < .6; at[e, v] = np.sign(at[e, v]) * half[v] * U(.9, 1, e.sum()); at[:, ax] = sg * half[ax] * .985; way = rng.normal(0, 1, (m, 3)); way[:, ax] = sg * np.abs(way[:, ax]) * .5; way = nrm(way); up = nrm(np.cross(way, rng.normal(0, 1, (m, 3)))); l = U(.05, .13, m); straws(at + way * l[:, None] * .3, way, up, l, U(.003, .0055, m), shade(COL[rng.integers(0, 4, m)], m, .12), rng.normal(0, .009, m))
+    for x in STR:  # string
+        a, b = half[1] - .012, half[2] - .012; pts = [(x, y, z) for y, z in ((-a, -b), (-a, 0), (-a, b), (0, b + .002), (a, b), (a, 0), (a, -b), (0, -b), (-a, -b))]; pts = np.concatenate([np.linspace(p, q, 9)[:-1] for p, q in zip(pts, pts[1:])] + [np.array(pts[-1:])]); pts[:, 0] += .004 * np.sin(np.arange(len(pts)) * .9); s.tube(pts, np.full(len(pts), .0045), (.62, .13, .035), 6)
+    i = half - .040; c = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]) * i; q = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]; s.tris(np.array([c[[a_, b_, c_, a_, c_, d_]] for a_, b_, c_, d_ in q]), np.tile((.13, .085, .03), (12, 1)))
+    add(s.mesh('bale'), Matrix(), sc.collection); print('GROWN bale', sum(map(len, s.P)) // 3, 'triangles', flush=True); E2 = 2 * EDGE
+    for name, right, up, back, w, h in (('front', (1, 0, 0), (0, 0, 1), (0, -1, 0), L, Hb), ('back', (-1, 0, 0), (0, 0, 1), (0, 1, 0), L, Hb), ('top', (1, 0, 0), (0, 1, 0), (0, 0, 1), L, D), ('left', (0, -1, 0), (0, 0, 1), (-1, 0, 0), D, Hb), ('right', (0, 1, 0), (0, 0, 1), (1, 0, 0), D, Hb)):
+        shoot(f'bale_{name}', right, up, back, (0, 0, 0), w + E2, h + E2, int(round((w + E2) * 1200)), int(round((h + E2) * 1200)), .05, 24)
+    print('DONE bale'); sys.exit()
 if what != 'shrubs':
     H, Wd = dict(spruce=(19., 7.4), birch=(15.5, 7.0), larch=(17.5, 7.0), rowan=(6.4, 6.6))[what]; bk = BARK[what]; img = bark_picture(what); tree = bpy.data.collections.new('tree'); sc.collection.children.link(tree)
     if what == 'spruce': L0 = 2.4; bough = [needle_bough(L0, (.040, .066, .024), (.075, .105, .034), bk, 1., h) for h in (.45, .75, 1.1)]
