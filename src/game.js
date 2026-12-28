@@ -100,7 +100,7 @@ async function loadCar() { carPart(0);
 
 // ---------- state ----------
 const G = window.__rally = { mode: 'load', t: 0, clock: 0, pen: 0, count: 0, splits: [], rec: [], best: null, noteI: 0, auto: false, c: null };
-const snd = new Sound(); snd.mute = !!store.get('mute', false); snd.load(); const pads = new Pads(touch, store.get('touch', {}), v => store.set('touch', v));
+const snd = new Sound(); snd.mute = !!store.get('mute', false); const pads = new Pads(touch, store.get('touch', {}), v => store.set('touch', v));
 const full = new Screen({ get: () => pads.set.full, set: v => { pads.set.full = v; pads.save(pads.set); pads.mark(); } }, () => pause(true)); pads.onfull = on => on ? full.enter() : full.exit(); // leaving full screen pauses: the picture just changed shape under the player's hands
 let built = '', carIn = null; const wait = ms => new Promise(r => setTimeout(r, ms));
 async function prepare() { // builds the chosen stage and light
@@ -223,7 +223,7 @@ function draw(dt, render = true) {
   if (G.mode !== 'pause') { pose(); if (G.mode === 'run' || G.mode === 'end') { effects(dt); if (!calm) rumble.feel(dt, c, scrape(c, Math.hypot(c.w, c.u)), G.mode === 'run'); } dust.go.set(-Math.sin(v.yaw) * v.w, 0, -Math.cos(v.yaw) * v.w); dust.step(dt); }
   const gh = car.ghost, g = G.best && G.best.g; if (gh) { const q = Math.max(0, G.clock - DT + acc) * 10, i = Math.floor(q), f = q - i; gh.visible = !!(g && G.mode === 'run' && g[i + 1]); if (gh.visible) { const a = g[i], b = g[i + 1]; gh.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - .02, a[2] + (b[2] - a[2]) * f); gh.rotation.y = a[3] + (b[3] - a[3]) * f; if (gh.position.distanceTo(car.root.position) < 4) gh.visible = false; } }
   car.root.updateMatrixWorld(); camera(dt || .016); skyO.position.copy(cam.position); shade.follow(v.x, v.y, v.z, v.yaw, dt);
-  world.update(G.t, v, cam.position); if (G.mode === 'run' || G.mode === 'count') { hud(); snd.engine(c.rpm, G.gas || (G.mode === 'count' && G.rev || 0), Math.hypot(c.w, c.u), scrape(c, Math.hypot(c.w, c.u)), c.air > 0, c.surf, c.shift > 0, !!look.rain); }
+  world.update(G.t, v, cam.position); if (G.mode === 'run' || G.mode === 'count') { hud(); snd.engine(c.rpm, G.gas || (G.mode === 'count' ? G.rev : c.w < -.8 && c.brk) || 0, Math.hypot(c.w, c.u), scrape(c, Math.hypot(c.w, c.u)), c.air > 0, c.surf, c.shift > 0, !!look.rain, c.gear); }
   { const L = st.locate(v.x, v.z, v.hint); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
   if (render) shoot(dt);
 }
