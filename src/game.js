@@ -12,7 +12,7 @@ import { Shadows } from './light.js';
 import { Pace } from './pace.js';
 import { setup, squeeze, sweep } from './squeeze.js';
 import { picture } from './pictures.js';
-import { Film, FINE } from './film.js';
+import { Film, FINE, MORE } from './film.js';
 import { Sound } from './sound.js';
 import { Pads } from './touch.js'; import { Screen } from './screen.js';
 import { PadMenu, firstPad, Rumble } from './gamepad.js';
@@ -34,9 +34,11 @@ const cvs = $('view'), R = new T.WebGLRenderer({ canvas: cvs, antialias: soft, c
 R.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.material.id - b.material.id || (a.object.near ?? a.z) - (b.object.near ?? b.z) || a.id - b.id); // near: see world.js; what is in front goes first and spares the work behind it
 R.debug.checkShaderErrors = /^(localhost|127\.)/.test(location.hostname); // asking for messages makes the page wait for each shader
 setup(R, /SwiftShader|Basic Render|llvmpipe/i.test(gpu));
-let ratio = 1; const setQ = () => { ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); R.setPixelRatio(ratio); pace.limits(ratio, Math.min(ratio, touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.CustomToneMapping; // see film.js
+// Fine quality puts the picture on the canvas together from smaller ones (film.js), so the canvas stays finer than what is drawn, in few steps, as each change of its size costs a picture or two.
+let ratio = 1, most = 1; const grid = () => { if (opt.q !== '1' || !film.ok) { R.setPixelRatio(ratio); return; } const c = Math.min(most, Math.ceil(ratio * MORE * 4) / 4); if (R.getPixelRatio() !== c) R.setPixelRatio(c); film.part = ratio / c; };
+const setQ = () => { most = ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); grid(); pace.limits(ratio, Math.min(ratio, opt.q === '1' && film.ok ? touch ? .6 : .5 : touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.CustomToneMapping; // see film.js
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000); sweep(scene);
-const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; R.setPixelRatio(r); size(); });
+const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; grid(); size(); });
 let stale = true; const size = () => { stale = true; const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dust && (dust.m.uniforms.h.value = h * ratio * .9); };
 let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size); cvs.addEventListener('webglcontextrestored', () => { stale = true; reset(); });
 
@@ -225,7 +227,7 @@ function draw(dt, render = true) {
   { const L = st.locate(v.x, v.z, v.hint); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
   if (render) shoot(dt);
 }
-function shoot(dt) { if (opt.q !== '1') { film.plain(scene, cam); return; } film.draw(scene, cam, { dt, car: car.root, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, t: G.t }); glow.draw(cam, look, cock.root.visible ? .4 : 1, film.out); }
+function shoot(dt) { if (opt.q !== '1') { film.plain(scene, cam); return; } film.draw(scene, cam, { dt, car: car.body, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, sun: [...look.dir, look.near ?? 0], t: G.t }, (from, u) => glow.draw(cam, look, cock.root.visible ? .4 : 1, from, u)); }
 Object.assign(G, { pads, pause, cock, shade, pace, draw, paint: shoot, film, begin, menu, opt, prepare, R, scene, cam, car });
 
 // ---------- start ----------
