@@ -1,10 +1,10 @@
-# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|shrubs|bale|rocks]
+# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|shrubs|low|bale|rocks]
 import sys, os, json
 import numpy as np
 from PIL import Image
 D = sys.argv[1]; todo = sys.argv[2:] or ['trees', 'near', 'shrubs']; SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src')
-TREES = ['spruce', 'birch', 'larch', 'rowan']; SHRUBS = ['juniper', 'willow', 'dwarfbirch', 'bare']
-GAIN = dict(spruce=(1.45, 1.75, 1.30), larch=(.78, .86, 1.1), birch=(.86, .92, 1.1), rowan=(.60, .80, 1.1), juniper=(1.25, 1.15, .55), willow=(.50, .60, .75), dwarfbirch=(.62, .72, 1.), bare=(.85, .85, .85))  # set by eye in the light of the game
+TREES = ['spruce', 'birch', 'larch', 'rowan']; LOW = ['dry', 'mixed', 'turf', 'meadowsweet', 'nettle', 'tall', 'bilberry', 'heather', 'bracken', 'seeding']; SHRUBS = ['juniper', 'willow', 'dwarfbirch', 'bare']
+GAIN = dict(spruce=(1.45, 1.75, 1.30), larch=(.78, .86, 1.1), birch=(.86, .92, 1.1), rowan=(.60, .80, 1.1), juniper=(1.25, 1.15, .55), willow=(.50, .60, .75), dwarfbirch=(.62, .72, 1.), bare=(.85, .85, .85), dry=(.80, .80, .80), mixed=(.95, 1.02, .95), turf=(.92, 1., .95), tall=(.95, 1.02, .95), seeding=(.90, .88, .85), meadowsweet=(.90, .92, .85), nettle=(.85, .85, .85), bilberry=(.75, .75, .75), heather=(.80, .72, .72), bracken=(.60, .55, .60))  # set by eye in the light of the game
 fit = lambda a, w, h: np.dstack([np.asarray(Image.fromarray(a[..., k].astype(np.float32), 'F').resize((w, h), Image.BOX)) for k in range(a.shape[2])])
 def load(name, w, h, kind=''):  # colour + cover, direction + openness, all weighted by the cover
     z = np.load(f'{D}/{name}.npz'); c = z['c'].astype(np.float32); a = np.dstack([c[..., :3] * np.asarray(GAIN.get(kind, (1, 1, 1)), np.float32), c[..., 3:], z['n'][..., :2], z['o'][..., None]]); return fit(a, w, h)
@@ -20,6 +20,7 @@ def sheet(names, views, cw, ch, cols):
     return C, N
 if 'trees' in todo: save('trees2', *sheet(TREES, 8, 288, 640, 16)); save('trees2_s', *sheet(TREES, 8, 216, 480, 16))
 if 'shrubs' in todo: save('shrubs', *sheet(SHRUBS, 4, 384, 320, 8)); save('shrubs_s', *sheet(SHRUBS, 4, 192, 160, 8))
+if 'low' in todo: save('cards', *sheet(LOW, 4, 384, 256, 8), 80, 70); save('cards_s', *sheet(LOW, 4, 192, 128, 8), 80, 70)
 if 'near' in todo:  # the boughs as flat pictures, and where they hang
     W, CW = 2048, 512; col = [1024, 1024, 0, 0]; put = []; bark = {}
     for i, k in enumerate(TREES): bark[k] = [i * 256, 0, 256, 1024]
