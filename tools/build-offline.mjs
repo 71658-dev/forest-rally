@@ -4,7 +4,6 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const bench = process.argv.includes('--bench'); // 測速頁：和 Unity 試做跑同一段路，見 tools/bench-page.js
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const at = (...p) => path.join(root, ...p);
 const text = (...p) => readFile(at(...p), 'utf8');
@@ -12,13 +11,12 @@ const b64 = async (...p) => (await readFile(at(...p))).toString('base64');
 const swap = (s, from, to) => { if (!s.includes(from)) throw new Error('index.html 找不到：' + from); return s.replace(from, () => to); };
 
 // 1. 程式：讀檔的地方改成向 OFF（內嵌素材）拿
-const source = async f => { let s = await readFile(f, 'utf8'); if (bench && f.endsWith('game.js')) s = swap(s, 'if (opt.q === undefined)', "Object.assign(opt, { stage: 'forest', time: 'dusk', assist: '1', cam: 0, q: '0' }); if (opt.q === undefined)") + await text('tools/bench-page.js'); return s; };
 const embed = {
   name: 'embed',
   setup(b) {
     b.onLoad({ filter: /[\\/]src[\\/][^\\/]+\.js$/ }, async a => ({
       loader: 'js',
-      contents: (await source(a.path)).replaceAll('fetch(', 'OFF.fetch(').replaceAll('i.src = u;', 'i.src = OFF.url(u);').replaceAll('ld.load(u)', 'ld.load(OFF.url(u))')
+      contents: (await readFile(a.path, 'utf8')).replaceAll('fetch(', 'OFF.fetch(').replaceAll('i.src = u;', 'i.src = OFF.url(u);').replaceAll('ld.load(u)', 'ld.load(OFF.url(u))')
     }));
   }
 };
@@ -31,10 +29,8 @@ for (const [family, file, weights] of [['Noto Sans TC', 'noto-sans-tc', [400, 70
   for (const w of weights) faces += `@font-face{font-family:'${family}';font-weight:${w};src:url(data:font/woff2;base64,${await b64('offline/fonts', `${file}-${w}.woff2`)})}`;
 
 // 3. 素材
-const FINE = /^(near2?(_n)?\.(webp|json)|(trees2?|cards|shrubs)(_n)?\.webp|carpaint(_n)?\.webp|people(_n)?\.(webp|json))$/; // 只有精細畫質才用到
 let data = '';
 for (const f of (await readdir(at('src'))).sort()) {
-  if (bench && FINE.test(f)) continue;
   if (/\.(webp|mp3)$/.test(f) && f !== 'load.webp' && !f.endsWith('_0.webp')) data += `<script type="text/plain" data-f="${f}">${await b64('src', f)}</script>\n`;
   if (f.endsWith('.json')) { const t = await text('src', f); if (t.includes('</')) throw new Error(f + ' 含有 </'); data += `<script type="text/plain" data-f="${f}">${t}</script>\n`; }
 }
@@ -64,6 +60,6 @@ html = swap(html, 'src="load.webp"', `src="data:image/webp;base64,${await b64('s
 html = swap(html, '<script type="module" src="game.js"></script>\n', dialog + data + helper);
 html = swap(html, '</body>', `<script>${code}</script>\n</body>`);
 await mkdir(at('dist'), { recursive: true });
-const file = at('dist', bench ? '林道拉力賽_網頁版測速.html' : '林道拉力賽_離線版.html');
+const file = at('dist', '林道拉力賽_離線版.html');
 await writeFile(file, html);
 console.log(`${file}  ${(Buffer.byteLength(html) / 1e6).toFixed(1)} MB`);

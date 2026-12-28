@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "build": "node tools/build-offline.mjs",
-    "bench": "node tools/build-offline.mjs --bench"
+    "bench": "node tools/build-bench.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

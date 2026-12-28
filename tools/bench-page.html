@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>林道拉力賽 手機測速</title>
+<style>
+html,body{margin:0;height:100%;background:#10234a;overflow:hidden}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+#box{position:fixed;inset:0;display:grid;place-content:safe center;justify-items:center;gap:9px;padding:10px;overflow:auto;background:#10234af2;color:#f6f4ee;font:700 14px/1.5 "Noto Sans TC",sans-serif;text-align:center}
+#box[hidden]{display:none}
+#say{white-space:pre-wrap}
+button{background:#ff5a1f;color:#1a0d06;border:0;padding:10px 28px;font:900 17px "Noto Sans TC",sans-serif}
+button[hidden]{display:none}
+details{font-weight:400;font-size:12px;max-width:90vw}pre{white-space:pre-wrap;text-align:left}
+</style></head><body>
+<div id="box"><div id="say">載入中</div><button id="go" hidden></button><details><summary>授權聲明</summary><pre>{LEGAL}</pre></details></div>
+{DATA}
+<script>
+// Each version of the game runs in a frame of its own, one at a time, so that the second does not carry the first one's load.
+{
+  const $ = i => document.getElementById(i), box = $('box'), say = $('say'), go = $('go'), wait = ms => new Promise(r => setTimeout(r, ms));
+  const text = n => document.querySelector('script[data-f="' + n + '"]').textContent, NAME = { old: '提速前', now: '現在' };
+  let frame = null, live = '', gpu = ''; const rows = [], more = [], log = window.__log = { rows, more, state: 'load' };
+  const show = (t, b) => { say.textContent = t; box.hidden = false; go.hidden = !b; if (b) go.textContent = b; };
+  const pressed = () => new Promise(r => { go.onclick = () => { try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('landscape')).catch(() => { }); } catch { } r(); }; });
+  async function open(v) { if (live === v) return; if (frame) { try { frame.contentWindow.__bench.close(); } catch { } frame.remove(); frame = null; await wait(1500); }
+    live = v; frame = document.createElement('iframe'); document.body.prepend(frame); const d = frame.contentDocument, w = frame.contentWindow;
+    d.open(); d.write(text('page-' + v).replaceAll('<@--', '<!--').replaceAll('<@/script', '</script').replace('/*FACES*/', () => text('faces'))); d.close();
+    for (let i = 0; !w.__bench?.ready(); i++) { await wait(250); if (i > 720 || w.__bad && i > 80) throw new Error(w.__bad || '載入太久'); }
+    gpu = w.__bench.gpu; await wait(1500); }
+  async function run(v, k) { for (let i = 0; i < 3; i++) { box.hidden = true; await wait(700); const r = await frame.contentWindow.__bench.run(k); if (!r.broken) return { v, k, ...r }; show('剛才螢幕關了或切到別的 App，這一段重跑'); while (document.hidden) await wait(300); await wait(2500); } throw new Error('一直被打斷'); }
+  const cap = r => r.top ? `（固定在 ${r.top}，可能是螢幕上限）` : '', mean = a => a.reduce((x, r) => x + r.fps, 0) / a.length;
+  const device = () => `${/Android [\d.]+; ([^;)]+)/.exec(navigator.userAgent)?.[1] || navigator.platform}　${gpu}`;
+  const first = () => '測速結果（現在上線的版本）\n' + rows.map(r => `${r.w} × ${r.h}　平均每秒 ${r.fps.toFixed(1)} 張　最慢 1%：${r.low.toFixed(1)} 張${cap(r)}`).join('\n');
+  function second() { const o = more.filter(r => r.v === 'old'), n = more.filter(r => r.v === 'now'), a = mean(o), b = mean(n), p = (b / a - 1) * 100, noise = Math.max(...[o, n].map(l => Math.abs(l[0].fps - l[1].fps) / mean(l))) * 100;
+    const say = o.concat(n).every(r => r.top) && Math.abs(p) < 2 ? '兩版都固定在同一個速度，看不出差別' : Math.abs(p) <= Math.max(2, noise) ? '差別在誤差內' : `現在的版本${p > 0 ? '快' : '慢'} ${Math.abs(p).toFixed(0)}%`;
+    return `\n\n${say}　（${o[0].w} × ${o[0].h}）\n` + [['old', o], ['now', n]].map(([v, l]) => `${NAME[v]}：${l.map(r => r.fps.toFixed(1)).join('、')} 張`).join('\n'); }
+  (async () => {
+    show('載入中，約需半分鐘'); await wait(50); await open('now'); log.state = 'ready';
+    for (; ;) {
+      show('林道拉力賽 手機測速\n手機轉成橫向，約 1 分鐘，車會自己開\n螢幕快變暗時點一下，別讓它關掉', '開始測速'); await pressed();
+      rows.length = more.length = 0; log.state = 'run'; await wait(500); for (const k of [.5, .75, 1]) rows.push(await run('now', k));
+      show(first() + '\n' + device(), '再和提速前比較（約 2 分鐘）'); log.state = 'first'; await pressed(); log.state = 'compare';
+      const k = rows[2].top ? 1.5 : 1; for (const v of ['now', 'old', 'old', 'now']) { if (live !== v) show(`正在換成${NAME[v]}的版本`); await open(v); more.push(await run(v, k)); } // old and new lie evenly around the middle, so a phone getting warm slows both alike
+      show(first() + second() + '\n' + device(), '重新測一次'); log.state = 'done'; await pressed(); show('載入中'); await open('now');
+    }
+  })().catch(e => { log.state = 'error'; show('測速沒有完成：' + e.message + '\n請把這個畫面截圖給我'); });
+}
+</script>
+</body></html>
