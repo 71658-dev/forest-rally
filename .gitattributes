@@ -6,6 +6,9 @@
 *.png   binary
 *.jpg   binary
 *.glb   binary
+*.blend binary
+*.zip   binary
+*.ttf   binary
 *.woff2 binary
 *.mp3   binary
 
