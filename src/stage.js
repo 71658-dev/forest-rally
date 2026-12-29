@@ -93,29 +93,27 @@ export function buildStage(id) {
   const roadY = (a, t, off) => { const y0 = Y[a] + (Y[a + 1] - Y[a]) * t, b = bank(a) + (bank(a + 1) - bank(a)) * t; const o = Math.max(-W - 1, Math.min(W + 1, off)); return y0 + b * o - .045 * (o / W) * (o / W); };
 
   // coarse elevation field for the far landscape
-  const far = (px, pz) => { let a = 0, w = 0; for (let k = 0; k < co.length; k++) { const i = co[k], dx = px - X[i], dz = pz - Z[i], q = 1 / Math.pow(dx * dx + dz * dz + 900, 1.6); a += q * Y[i]; w += q; } return a / w; };
-  function surface(px, pz, L = locate(px, pz), fhOverride) {      // full analytic height
+  // x^-1.6, read from a table by the bits of the number: right to a millionth, and the way there is worked out for every point of the terrain and every 36 m of road.
+  const FL = new Float32Array(1), FI = new Uint32Array(FL.buffer), POW = new Float64Array((16 << 10) + 1); for (let k = 0; k < POW.length; k++) { FI[0] = ((k << 13) + (136 << 23)) >>> 0; POW[k] = FL[0] ** -1.6; }
+  const far = (px, pz) => { let a = 0, w = 0; for (let k = 0; k < co.length; k++) { const i = co[k], dx = px - X[i], dz = pz - Z[i]; FL[0] = dx * dx + dz * dz + 900; const b = FI[0] - (136 << 23), e = b >> 13, t = (b & 8191) / 8192, q = POW[e] + (POW[e + 1] - POW[e]) * t; a += q * Y[i]; w += q; } return a / w; };
+  function surface(px, pz, L = locate(px, pz)) {      // full analytic height
     const ao = Math.abs(L.off), dd = L.d > ao + .5 ? L.d : ao;
     if (dd < W + .5) return roadY(L.a, L.t, L.off);
     let sy = 0, sw = 0; if (L.d < 42) around(px, pz, 40, i => { const dx = px - X[i], dz = pz - Z[i], q = dx * dx + dz * dz + .5, w = 1 / (q * q); sy += w * Y[i]; sw += w; });
-    const near = dd < W + 3 ? roadY(L.a, L.t, L.off) : 0, fh = fhOverride !== undefined ? fhOverride : far(px, pz), idw = sw ? sy / sw : fh, yr = dd < W + 3 ? near + (idw - near) * ss(W + .5, W + 3, dd) : idw;
+    const near = dd < W + 3 ? roadY(L.a, L.t, L.off) : 0, fh = far(px, pz), idw = sw ? sy / sw : fh, yr = dd < W + 3 ? near + (idw - near) * ss(W + .5, W + 3, dd) : idw;
     const o = dd - W, ditch = -.34 * Math.exp(-(((o - 1.7) / .75) ** 2)), bumps = fbm(px * .16, pz * .16, 3) * 1.1 * ss(1, 7, o), side = ss(2, 9, o) * (.5 + 1.6 * fbm(px * .02 + 40, pz * .02, 2));
     const base = fh + fbm(px * .0075, pz * .0075, 4) * def.hills * 2.4 * ss(18, 120, dd);
     return yr + (base - yr) * ss(5, 40, dd) + ditch + bumps + side;
   }
 
-  // terrain grid: far() is smooth at 30 m radius, so compute it at 4x coarser spacing and bilinearly interpolate
+  // terrain grid
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < N; i++) { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); z0 = Math.min(z0, Z[i]); z1 = Math.max(z1, Z[i]); }
   const M = 190, D = 5; x0 -= M; z0 -= M; const nx = Math.ceil((x1 + M - x0) / D) + 1, nz = Math.ceil((z1 + M - z0) / D) + 1;
-  const FS = 4, fnx = Math.ceil((nx - 1) / FS) + 1, fnz = Math.ceil((nz - 1) / FS) + 1, FG = new Float32Array(fnx * fnz);
-  for (let j = 0; j < fnz; j++) for (let i = 0; i < fnx; i++) FG[j * fnx + i] = far(x0 + i * FS * D, z0 + j * FS * D);
   const HH = new Float32Array(nx * nz), DD = new Float32Array(nx * nz), _L = { i: 0, a: 0, t: 0, s: 0, off: 0, d: 0, th: 0 };
   for (let j = 0; j < nz; j++) {
-    const fj = j / FS, j0 = fj | 0, j1 = j0 + 1 < fnz ? j0 + 1 : j0, bj = fj - j0, r0 = j0 * fnx, r1 = j1 * fnx, pz = z0 + j * D;
+    const pz = z0 + j * D;
     for (let i = 0; i < nx; i++) {
-      const fi = i / FS, i0 = fi | 0, i1 = i0 + 1 < fnx ? i0 + 1 : i0, bi_ = fi - i0;
-      const fh = (FG[r0 + i0] * (1 - bi_) + FG[r0 + i1] * bi_) * (1 - bj) + (FG[r1 + i0] * (1 - bi_) + FG[r1 + i1] * bi_) * bj;
-      const px = x0 + i * D, L = locate(px, pz, -1, _L); HH[j * nx + i] = surface(px, pz, L, fh); DD[j * nx + i] = L.d;
+      const px = x0 + i * D, L = locate(px, pz, -1, _L); HH[j * nx + i] = surface(px, pz, L); DD[j * nx + i] = L.d;
     }
   }
   const gridY = (px, pz) => { const u = Math.max(0, Math.min(nx - 1.001, (px - x0) / D)), v = Math.max(0, Math.min(nz - 1.001, (pz - z0) / D)), i = u | 0, j = v | 0, a = u - i, b = v - j, q = j * nx + i;
