@@ -1,7 +1,7 @@
 // A gamepad outside of driving: moves through the menus, presses buttons, pauses. Steering and pedals are read in game.js.
 const REPEAT = [.38, .14], hidden = e => !e.offsetParent && getComputedStyle(e).position !== 'fixed'; // seconds before a held direction repeats, and between repeats
 
-export function firstPad() { try { return [...navigator.getGamepads()].find(p => p && p.connected) || null; } catch { return null; } }
+export function firstPad() { try { const g = navigator.getGamepads(); if (!g) return null; for (let i = 0; i < g.length; i++) { const p = g[i]; if (p && p.connected) return p; } return null; } catch { return null; } }
 
 // The gamepad shakes with the car: landings, blows, sliding tyres and rough ground. Only while the player drives with it.
 export class Rumble {

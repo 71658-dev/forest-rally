@@ -38,7 +38,7 @@ export class Glow {
       for(int i=0;i<32;i++){vec2 o=(p-s.xy)*vec2(asp,1.);vec2 e=step(vec2(0.),p)*step(p,vec2(1.));c+=texture2D(t,p).rgb*w*exp(-dot(o,o)*5.)*e.x*e.y;w*=.97;p+=d;}gl_FragColor=vec4(c/21.*s.z,1.);}`);
   }
   fit() { const { x, y } = this.R.getDrawingBufferSize(this.size); if (this.w === x && this.h === y) return; this.free(); this.w = x; this.h = y;
-    const rt = q => new T.WebGLRenderTarget(Math.max(1, Math.ceil(x / q)), Math.max(1, Math.ceil(y / q)), { type: T.HalfFloatType, depthBuffer: false }); this.lv = [4, 8, 16, 32].map(rt); this.ray = rt(4); }
+    const rt = q => new T.WebGLRenderTarget(Math.max(1, Math.ceil(x / q)), Math.max(1, Math.ceil(y / q)), { type: T.HalfFloatType, depthBuffer: false }); this.lv = [4, 8, 16, 32].map(rt); this.ray = rt(8); }
   free() { this.lv?.forEach(r => r.dispose()); this.ray?.dispose(); this.w = 0; }
   compile(rt) { const R = this.R; return [this.bright, this.down, this.up, this.rays].map(m => { this.quad.material = m; R.setRenderTarget(rt); return R.compileAsync(this.scene, this.cam); }); } // ahead of the first picture
   pass(m, to, src) { if (src) { m.uniforms.t.value = src; const i = src.image; m.uniforms.p?.value.set(1 / i.width, 1 / i.height); } this.quad.material = m; this.R.setRenderTarget(to); this.R.render(this.scene, this.cam); }
@@ -47,7 +47,7 @@ export class Glow {
     this.bright.uniforms.k.value = look.glow[0]; this.pass(this.bright, lv[0], from); for (let i = 1; i < lv.length; i++) this.pass(this.down, lv[i], lv[i - 1].texture);
     // the sun's place on the screen; the shafts fade out as it leaves the picture
     s.set(...look.dir).normalize().transformDirection(cam.matrixWorldInverse); const front = -s.z; let k = 0; if (front > .05) { s.applyMatrix4(cam.projectionMatrix); const out = Math.max(Math.abs(s.x), Math.abs(s.y)); k = 1 - Math.min(1, Math.max(0, (out - .9) / .7)); s.set(s.x / 2 + .5, s.y / 2 + .5, 0); }
-    s.z = k * k * (3 - 2 * k); if (s.z > 0) { this.rays.uniforms.asp.value = this.w / this.h; this.pass(this.rays, this.ray, lv[1].texture); u.uG.value.set(...look.shaft.map(x => x * amount), a); } else u.uG.value.set(0, 0, 0, a);
+    s.z = k * k * (3 - 2 * k); const sh = look.shaft; if (s.z > 0 && (sh[0] > 0 || sh[1] > 0 || sh[2] > 0)) { this.rays.uniforms.asp.value = this.w / this.h; this.pass(this.rays, this.ray, lv[1].texture); u.uG.value.set(sh[0] * amount, sh[1] * amount, sh[2] * amount, a); } else u.uG.value.set(0, 0, 0, a);
     for (let i = lv.length - 1; i > 0; i--) this.pass(this.up, lv[i - 1], lv[i].texture);
     u.tG.value = lv[0].texture; u.tR.value = this.ray.texture; R.autoClear = auto;
   }

@@ -56,10 +56,14 @@ export function buildCrowd({ root, groups, hq }) {
 
   const Q = new Float32Array(NB * 4), X = new Float32Array(NB * 3), hp = new Float32Array(3), S = 1 / 32767;
   const sample = (ci, fr, w) => { // add clip pose with weight w (first call w = 1 clears)
-    const c = D.clips[ci], f = ((fr % c.n) + c.n) % c.n, i = Math.floor(f), j = (i + 1) % c.n, k = f - i, a = i * NB * 4, b = j * NB * 4, q = c.q;
-    for (let n = 0; n < NB; n++) { const o = n * 4; let d = 0; const v = [0, 0, 0, 0]; for (let e = 0; e < 4; e++) d += q[a + o + e] * q[b + o + e]; const sg = d < 0 ? -1 : 1; for (let e = 0; e < 4; e++) v[e] = (q[a + o + e] * (1 - k) + q[b + o + e] * k * sg) * S;
-      if (w >= 1) for (let e = 0; e < 4; e++) Q[o + e] = v[e]; else { let g = 0; for (let e = 0; e < 4; e++) g += v[e] * Q[o + e]; const s2 = g < 0 ? -w : w; for (let e = 0; e < 4; e++) Q[o + e] = Q[o + e] * (1 - w) + v[e] * s2; } }
-    for (let e = 0; e < 3; e++) { const h = (c.h[i * 3 + e] * (1 - k) + c.h[j * 3 + e] * k) / 8192; hp[e] = w >= 1 ? h : hp[e] * (1 - w) + h * w; } };
+    const c = D.clips[ci], f = ((fr % c.n) + c.n) % c.n, i = Math.floor(f), j = (i + 1) % c.n, k = f - i, k1 = 1 - k, a = i * NB * 4, b = j * NB * 4, q = c.q;
+    for (let n = 0; n < NB; n++) { const o = n * 4, ao = a + o, bo = b + o;
+      const a0 = q[ao], a1 = q[ao + 1], a2 = q[ao + 2], a3 = q[ao + 3], b0 = q[bo], b1 = q[bo + 1], b2 = q[bo + 2], b3 = q[bo + 3];
+      const ks = (a0 * b0 + a1 * b1 + a2 * b2 + a3 * b3 < 0 ? -k : k);
+      const v0 = (a0 * k1 + b0 * ks) * S, v1 = (a1 * k1 + b1 * ks) * S, v2 = (a2 * k1 + b2 * ks) * S, v3 = (a3 * k1 + b3 * ks) * S;
+      if (w >= 1) { Q[o] = v0; Q[o + 1] = v1; Q[o + 2] = v2; Q[o + 3] = v3; }
+      else { const w1 = 1 - w, s2 = (v0 * Q[o] + v1 * Q[o + 1] + v2 * Q[o + 2] + v3 * Q[o + 3] < 0 ? -w : w); Q[o] = Q[o] * w1 + v0 * s2; Q[o + 1] = Q[o + 1] * w1 + v1 * s2; Q[o + 2] = Q[o + 2] * w1 + v2 * s2; Q[o + 3] = Q[o + 3] * w1 + v3 * s2; } }
+    for (let e = 0; e < 3; e++) { const h = (c.h[i * 3 + e] * k1 + c.h[j * 3 + e] * k) / 8192; hp[e] = w >= 1 ? h : hp[e] * (1 - w) + h * w; } };
   const HIP = [.895, .919], par = D.par;
   const person = (g, k, t, dt, car) => { const p = g.P[k], a = p.a, dx = car.x - g.cx - p.x, dz = car.z - g.cz - p.z, d = Math.hypot(dx, dz), on = p.keen && d < 48 + p.lag * 2;
     p.w = Math.max(0, Math.min(1, p.w + (on ? dt * 2.2 : -dt * 1.1)));
