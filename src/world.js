@@ -13,10 +13,11 @@ import { FINE, brief } from './film.js';
 import { DOME } from './light.js';
 
 export const LOOK = {
-  dusk: { sun: 0xffc48e, sunI: 4.8, dir: [-.70, .30, -.45], fog: 0xcfa888, fogD: .0034, amb: [0xb6c6dc, 0x7a6348, 1.55], env: .95, exp: .98, near: .55, dust: [.78, .62, .46], sky: .62, tint: [1.08, .99, .92],
+  dusk: { sun: 0xffc48e, sunI: 11, leaf: .58, dir: [-.70, .30, -.45], fog: 0xcfa888, fogD: .0034, amb: [0xb6c6dc, 0x7a6348, .85], env: .58, exp: .98, near: .55, dust: [.78, .62, .46], sky: .62, tint: [1.08, .99, .92],
     haze: [.96, .80, .61, .0019], cabin: 4, glow: [.80, .16], shaft: [.62, .46, .30] },
   night: { sun: 0xa8c0ea, sunI: 1.2, dir: [.45, .50, -.4], fog: 0x0f1a30, fogD: .0060, amb: [0x4a689c, 0x222a38, 1.0], env: .30, exp: 1.3, near: .35, dust: [.17, .17, .19], sky: .42, tint: [.85, .97, 1.15],
     haze: [.16, .23, .36, .0022], cabin: 1.9, glow: [.42, .42], shaft: [.30, .40, .60] },
+  // leaf: part of the sun that plants get. They stand in each other's shade, which is not worked out for them
   // near: how dark the shadows of small things close by are (film.js)
   // cloud: colour of a closed cloud cover, and how closed; rise: how far up the sky the haze of the horizon reaches, and how thick;
   // far: nothing can be seen beyond, so nothing is drawn there; bank: how much the fog thins and thickens along the way
@@ -46,7 +47,7 @@ export async function loadAssets(hq) {
 
 // Rear lights: x and z of the point between them, and the way the back of the car looks; how bright they are
 export const TAIL = { value: new T.Vector4(1e6, 0, 0, 1) }, TAILS = { value: 0 };
-const TIME = { value: 0 }, SUN = { value: new T.Vector3() }, SUNC = { value: new T.Color() };
+const TIME = { value: 0 }, SUN = { value: new T.Vector3() }, SUNC = { value: new T.Color() }, LEAF = { value: 1 };
 function groundMaterial(hq, wet, terrain = false) { const N = hq ? 1024 : 512, logN = Math.log2(N);
   const m = new T.MeshStandardMaterial({ roughness: .96, metalness: 0 }); m.defines[terrain ? 'MATTE' : 'DOME'] = ''; if (!hq) m.defines.PLAIN = '';
   m.onBeforeCompile = s => { s.uniforms.tA = { value: A.alb }; s.uniforms.tN = { value: A.nrm }; Object.assign(s.uniforms, { uTail: TAIL, uTailI: TAILS, tDome: DOME }); if (wet && !terrain) Object.assign(s.uniforms, WET.uniforms(TIME));
@@ -125,7 +126,7 @@ export function sky(look, scene) {
       ${night ? NIGHT : ''}void main(){vec3 k=normalize(d);float az=atan(k.x,-k.z)-atan(s.x,-s.z),v=.5-asin(clamp(k.y,-1.,1.))/3.14159265;
       vec2 tu=vec2(su+az/6.2831853,1.-min(v,.518)/.529);vec3 c=${night ? 'dark(tu)' : 'texture2D(t,tu).rgb'};c=pow(c,vec3(1.6));c=c/(1.-c*.86)*e*tint;${night ? 'c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,.62)+stars(k);' : ''}float m=max(dot(k,s),0.),q=dot(c,vec3(.3,.6,.1));c=mix(c,cl.rgb*(.62+.8*q/(q+.45)),cl.w);c+=sc*(pow(m,2600.)*14.+pow(m,90.)*.30+pow(m,9.)*.06)*gl;
       c=mix(c,mix(h,hz.rgb,pow(m,4.)*hz.w),smoothstep(ri.x,-.015,k.y)*ri.y);gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
-  SUN.value.copy(d); SUNC.value.set(look.sun).multiplyScalar(look.sunI); const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; scene.add(o); return o;
+  SUN.value.copy(d); LEAF.value = look.leaf ?? 1; SUNC.value.set(look.sun).multiplyScalar(look.sunI * LEAF.value); const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; scene.add(o); return o;
 }
 
 // Loose stones around the camera: a few dozen of each shape are drawn at a time, those farther off with fewer corners, and none that would be smaller than a point on the screen.
@@ -163,7 +164,7 @@ export function buildWorld(st, look, scene, hq) {
   const hit = new Map(), hk = (a, b) => a * 73856093 ^ b * 19349663, addHit = (x, z, R) => { const k = hk(Math.floor(x / 8), Math.floor(z / 8)); (hit.get(k) || hit.set(k, []).get(k)).push([x, z, R]); };
   const crowd = []; let cn = 0; for (const n of st.notes) if (!n.jump && n.lvl <= 3 && cn < 7 && n.s > st.start + 90 && n.s < st.finish - 40) { crowd.push({ i: Math.round((n.s + n.len * .55) / 2), side: n.dir }); cn++; } crowd.push({ i: Math.round((st.finish + 12) / 2), side: 1 }, { i: Math.round((st.start + 10) / 2), side: -1 }, { i: Math.round((st.start + 14) / 2), side: 1 });
   const cz = crowd.map(c => { const o = c.side * (W + 7.5); return [st.X[c.i] + Math.cos(st.T[c.i]) * o, st.Z[c.i] - Math.sin(st.T[c.i]) * o]; });
-  const env = { A, TIME, SUN, SUNC }, sites = landmarks(st, cz), veg = buildPlants({ env, st, root, lods, hq, r, addHit, cz, hk, glades: sites.flatMap(s => s.clear) }); let boulders;
+  const env = { A, TIME, SUN, SUNC, LEAF }, sites = landmarks(st, cz), veg = buildPlants({ env, st, root, lods, hq, r, addHit, cz, hk, glades: sites.flatMap(s => s.clear) }); let boulders;
   { // rocks: mossy boulders off the road, loose stones along its edges
     const geo = rockShapes(A, hq), mt = rockMaterial(A, new T.Color(1.5, 1.42, 1.32)), mp = new T.MeshStandardMaterial({ map: A.rock, roughness: .95, color: new T.Color(1.55, 1.4, 1.2) }), chip = (k, fine) => { const g = new T.IcosahedronGeometry(1, fine), p = g.attributes.position; for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); const q = 1 + .75 * st.fbm(V.x * 1.1 + k * 7, V.y * 1.1 + V.z * 1.7 + k, 2); p.setXYZ(i, V.x * q * 1.15, V.y * q * .72, V.z * q); } g.computeVertexNormals(); return g; }; boulders = geo.slice(); const sets = Array.from({ length: 10 }, () => []);
     for (let i = 0; i < 300; i++) { const s = Math.floor(r() * (st.N - 1)), o = (r() < .5 ? -1 : 1) * (W + 1.9 + r() * 15), x = st.X[s] + Math.cos(st.T[s]) * o, z = st.Z[s] - Math.sin(st.T[s]) * o, R = .10 + r() ** 4 * .75, L = st.locate(x, z, s); if (L.d < W + 1.3 + R * 1.5) continue; sets[Math.floor(r() * 6)].push([x, st.ground(x, z, s) - R * .22, z, R]); if (R > .30) addHit(x, z, R * 1.05); }
@@ -195,7 +196,7 @@ export function buildWorld(st, look, scene, hq) {
 }
 
 // ---- dust and stones ----
-export const stripMaterials = () => plantMaterial({ TIME, SUN, SUNC }, A.tr, A.trn, 16, 4, 8, 2, false, false);
+export const stripMaterials = () => plantMaterial({ TIME, SUN, SUNC, LEAF }, A.tr, A.trn, 16, 4, 8, 2, false, false);
 export class Dust {
   constructor(scene, n = 420) { this.n = n; this.k = 0; this.dirty = false; this.P = new Float32Array(n * 3).fill(-999); this.V = new Float32Array(n * 3); this.A = new Float32Array(n * 3); this.L = new Float32Array(n * 3); // A: size, alpha, kind (0 dust, 1 stone, 2 drop of water)
     const g = this.g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(this.P, 3).setUsage(T.DynamicDrawUsage)); g.setAttribute('aA', new T.BufferAttribute(this.A, 3).setUsage(T.DynamicDrawUsage)); g.setAttribute('aV', new T.BufferAttribute(this.V, 3).setUsage(T.DynamicDrawUsage)); this.go = new T.Vector3(); // go: how the camera moves
