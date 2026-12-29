@@ -43,6 +43,9 @@ for (const k of ['standard', 'physical', 'lambert', 'phong', 'shadow']) if (T.Sh
 function maps(ls) { const a = ls[0].shadow.matrix.elements; ls.slice(1).forEach((l, k) => { const b = l.shadow.matrix.elements; for (let i = 0; i < 3; i++) { let c = i; for (const q of [i + 4, i + 8]) if (Math.abs(a[q]) > Math.abs(a[c])) c = q; const f = a[c] ? b[c] / a[c] : 0; MAPS[k * 6 + i] = f; MAPS[k * 6 + 3 + i] = b[12 + i] - f * a[12 + i]; } }); }
 swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma unroll_loop_end/, `
   vec3 lampLight=reflectedLight.directDiffuse; // what the headlights gave, for plants that treat it apart from the sun
+  #if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )
+  IncidentLight spot0=directLight;
+  #endif
   DirectionalLight directionalLight=directionalLights[0]; getDirectionalLightInfo(directionalLight,directLight);
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3
   if(receiveShadow) directLight.color*=sunSeen();
@@ -115,7 +118,7 @@ export class Shadows {
     this.R = R;
     const lamp = (half, near, far, normalBias, bias) => { const l = new T.DirectionalLight(0xffffff, 0); l.castShadow = true; Object.assign(l.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near, far }); l.shadow.camera.updateProjectionMatrix(); l.shadow.normalBias = normalBias; l.shadow.bias = bias; scene.add(l, l.target); return l; };
     this.sun = lamp(NEAR, 1, 190, .035, -.0004); this.next = this.sun.clone(); /* never in the scene, only its map is used */ this.far = lamp(1, 1, 10, 0, 0); this.car = lamp(CAR, 1, 14, .03, -.003); // the sun comes first: it is the only one that gives light
-    this.dir = new T.Vector3(0, 1, 0); this.right = new T.Vector3(); this.up = new T.Vector3(); this.at = new T.Vector3(1e9, 0, 0); this.was = new T.Vector3(); this.go = new T.Vector3(); this.lot = LOTS; this.lots = []; this.some = new T.Group(); this.todo = 0; this.age = 0; this.trees = new T.Group(); this.root = null; this.mid = new T.Vector3(); this.old = null; this.fit = false; this.rects = []; /* mid: middle of the map in the making */ this.stale = true; this.shape = null; this.v = new T.Vector3();
+    this.dir = new T.Vector3(0, 1, 0); this.right = new T.Vector3(); this.up = new T.Vector3(); this.at = new T.Vector3(1e9, 0, 0); this.was = new T.Vector3(); this.go = new T.Vector3(); this.lot = LOTS; this.lots = []; this.some = new T.Group(); this.todo = 0; this.age = 0; this.trees = new T.Group(); this.root = null; this.mid = new T.Vector3(); this.old = null; this.fit = false; this.rects = []; /* mid: middle of the map in the making */ this.stale = true; this.shape = null; this.v = new T.Vector3(); this._sc = new T.Vector4(); this._q = new T.Vector3(); this._carDirty = true;
     this.install(scene); R.domElement.addEventListener('webglcontextrestored', () => { this.install(scene); this.reset(); }); // three.js starts over with a shadowMap of its own then, and the maps are empty
   }
   // Takes the place of the drawing of shadows in three.js.
@@ -125,20 +128,20 @@ export class Shadows {
       if (this.cold) { this.cold = false; const all = this.kinds(), was = all.map(m => [m.visible, m.frustumCulled]); for (const m of all) { m.visible = true; m.frustumCulled = false; } this.some.children = all; draw(this.next, this.some, cam); all.forEach((m, i) => [m.visible, m.frustumCulled] = was[i]); } // the new map is wiped before it is used
       if (this.stale) { const seen = this.trees.children.map(m => m.visible); this.trees.children.forEach(m => m.visible = true); draw(this.far, this.trees, cam); this.trees.children.forEach((m, i) => m.visible = seen[i]); this.stale = false; }
       if (this.todo > 0 && this.lot < LOTS) { this.part(R, () => draw(this.next, this.some, cam)); this.todo = 0; }
-      if (this.shape) { for (const m of this.shape.children) m.matrixWorld.copy(m.userData.like.matrixWorld); draw(this.car, this.shape, cam); } maps([this.sun, this.far, this.car]); };
+      if (this.shape) { let moved = this._carDirty; for (const m of this.shape.children) { const a = m.matrixWorld.elements, b = m.userData.like.matrixWorld.elements; if (!moved) for (let i = 0; i < 16; i++) if (a[i] !== b[i]) { moved = true; break; } if (moved) m.matrixWorld.copy(m.userData.like.matrixWorld); } if (moved) { draw(this.car, this.shape, cam); this._carDirty = false; } } maps([this.sun, this.far, this.car]); };
   }
   // One of each kind of thing that throws a shadow. Drawn once behind the loading picture, so that no shader has to be built while driving.
   kinds() { const by = new Map(); for (const m of [...this.root.children, ...this.stones.map(s => s.mesh), ...this.lots.map(l => l.trees)]) if (m.castShadow && m.material) { const { side, shadowSide, alphaTest, map } = m.material, k = [m.customDepthMaterial?.uuid, side, shadowSide, alphaTest > 0, alphaTest > 0 && !!map, m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, !!m.geometry.morphAttributes?.position].join(); if (!by.has(k)) by.set(k, m); } return [...by.values()]; }
   size(hq) { for (const [l, n] of [[this.sun, hq ? 2048 : 1024], [this.far, hq ? 4096 : 2048], [this.car, hq ? 1024 : 512]]) if (l.shadow.mapSize.x !== n || !l.shadow.map) for (const { shadow: s } of l === this.sun ? [l, this.next] : [l]) { s.mapSize.set(n, n); s.map?.dispose(); s.map = new DepthMap(this.R, n); } this.reset(); }
-  reset() { this.stale = true; this.fit = false; this.at.x = 1e9; this.lot = LOTS; }
+  reset() { this.stale = true; this.fit = false; this.at.x = 1e9; this.lot = LOTS; this._carDirty = true; }
   // Shares out what throws a shadow on the new map over the pictures to come: the same number of trees for each, those nearest to the sun first, as they hide the rest.
   share() {
     const { x, y, z } = this.mid, c = this.right, u = this.up, s = this.dir, { P, S, n } = this.wood, own = [], { rects } = this, all = !this.old; // rects: the parts to be drawn, as middle and half size in metres
     const wanted = (a, b, d, r) => Math.abs(a) < NEAR + r && Math.abs(b) < NEAR + r && Math.abs(d) < 95 + r && (all || rects.some(q => Math.abs(a - q[0]) < q[2] + r && Math.abs(b - q[1]) < q[3] + r));
     for (let i = 0; i < n; i++) { const k = i * 4, t = S[k] / 2, r = t + S[k + 1] / 2 + 1, a = P[k] - x, b = P[k + 1] + t - y, d = P[k + 2] - z; if (wanted(a * c.x + b * c.y + d * c.z, a * u.x + b * u.y + d * u.z, a * s.x + b * s.y + d * s.z, r)) own.push(k); }
-    this.lots.forEach((l, j) => { const a = Math.floor(own.length * j / LOTS), b = Math.floor(own.length * (j + 1) / LOTS), { iP, iS } = l.trees.geometry.attributes; for (let i = a; i < b; i++) for (let e = 0; e < 4; e++) { iP.array[(i - a) * 4 + e] = P[own[i] + e]; iS.array[(i - a) * 4 + e] = S[own[i] + e]; } iP.needsUpdate = iS.needsUpdate = true; l.trees.geometry.instanceCount = b - a; l.all = [l.trees]; });
+    this.lots.forEach((l, j) => { const a = Math.floor(own.length * j / LOTS), b = Math.floor(own.length * (j + 1) / LOTS), cnt = b - a, { iP, iS } = l.trees.geometry.attributes; for (let i = a; i < b; i++) { const d4 = (i - a) * 4, s4 = own[i]; iP.array[d4] = P[s4]; iP.array[d4 + 1] = P[s4 + 1]; iP.array[d4 + 2] = P[s4 + 2]; iP.array[d4 + 3] = P[s4 + 3]; iS.array[d4] = S[s4]; iS.array[d4 + 1] = S[s4 + 1]; iS.array[d4 + 2] = S[s4 + 2]; iS.array[d4 + 3] = S[s4 + 3]; } l.trees.geometry.instanceCount = cnt; if (cnt > 0) { iP.clearUpdateRanges(); iP.addUpdateRange(0, cnt * 4); iP.needsUpdate = true; iS.clearUpdateRanges(); iS.addUpdateRange(0, cnt * 4); iS.needsUpdate = true; } l.all = cnt > 0 ? [l.trees] : []; });
     const rest = [], v = this.v; for (const m of this.root.children) { if (!m.castShadow || !m.visible || m.geometry.attributes.iP || this.solid.has(m)) continue; const b = m.boundingSphere || m.geometry.boundingSphere; if (b) { v.copy(b.center).applyMatrix4(m.matrixWorld).sub(this.mid); if (!wanted(v.dot(c), v.dot(u), v.dot(s), 1 + b.radius)) continue; } rest.push([m, (m.geometry.index || m.geometry.attributes.position).count * (m.count ?? 1)]); }
-    for (const { list, mesh } of this.stones) { let k = 0; for (const p of list) { v.copy(p.c).sub(this.mid); if (wanted(v.dot(c), v.dot(u), v.dot(s), p.r)) mesh.instanceMatrix.array.set(p.m, k++ * 16); } mesh.count = k; mesh.instanceMatrix.needsUpdate = true; if (k) rest.push([mesh, (mesh.geometry.index || mesh.geometry.attributes.position).count * k]); }
+    for (const { list, mesh } of this.stones) { let k = 0; for (const p of list) { v.copy(p.c).sub(this.mid); if (wanted(v.dot(c), v.dot(u), v.dot(s), p.r)) mesh.instanceMatrix.array.set(p.m, k++ * 16); } mesh.count = k; if (k) { mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, k * 16); mesh.instanceMatrix.needsUpdate = true; rest.push([mesh, (mesh.geometry.index || mesh.geometry.attributes.position).count * k]); } }
     const load = this.lots.map(() => 0); for (const [m, n] of rest.sort((a, b) => b[1] - a[1])) { const j = load.indexOf(Math.min(...load)); load[j] += n; this.lots[j].all.push(m); } // the heaviest first, each to the lot with the least so far
   }
   // All trees of the stage in one list, and a mesh for each lot that is filled from it.
@@ -162,7 +165,7 @@ export class Shadows {
   // Drawing is then kept to one of the parts that are new.
   wipe(R, [a, b, h, k], first) {
     const g = R.getContext(), s = R.state, n = this.sun.shadow.mapSize.x, at = q => Math.min(n, Math.max(0, q)), px = q => (q / NEAR + 1) * n / 2, x = at(Math.floor(px(a - h))), y = at(Math.floor(px(b - k)));
-    s.setScissorTest(true); s.scissor(new T.Vector4(x, y, at(Math.ceil(px(a + h))) - x, at(Math.ceil(px(b + k))) - y)); if (first) { s.buffers.depth.setMask(true); g.clear(g.DEPTH_BUFFER_BIT); }
+    s.setScissorTest(true); s.scissor(this._sc.set(x, y, at(Math.ceil(px(a + h))) - x, at(Math.ceil(px(b + k))) - y)); if (first) { s.buffers.depth.setMask(true); g.clear(g.DEPTH_BUFFER_BIT); }
   }
   // Draws the lots that are due, and puts the new map to use once it is whole.
   part(R, draw) {
@@ -183,15 +186,16 @@ export class Shadows {
     if (jump) { this.at.copy(v); this.begin(); this.todo = LOTS; }
     else if (this.lot < LOTS) this.todo += Math.max(1, Math.ceil(d * LOTS / 6)); // done within 6 m, however few pictures there are
     else { go.multiplyScalar(d ? Math.min(LOTS, 6 / d) : 0); const run = go.length(), far = v.add(go).distanceTo(this.at) > GO; // v: where the car will be when the map is whole
-      if (far || this.age > (this.people() ? .5 : 2)) { // the second case keeps the shadows of waving people moving
-        if (far) { this.at.copy(v); if (run > .1) this.at.addScaledVector(go, (GO - 1) / run); } this.begin(far || this.people()); this.todo = 1; } }
+      const ppl = this.people();
+      if (far || (ppl && this.age > .5)) { // the second case keeps the shadows of waving people moving
+        if (far) { this.at.copy(v); if (run > .1) this.at.addScaledVector(go, (GO - 1) / run); } this.begin(far || ppl); this.todo = 1; } }
     this.car.target.position.set(x, y + .6, z); this.car.position.copy(this.car.target.position).addScaledVector(this.dir, 7);
   }
   begin(carry) { // whole texels, so that edges do not crawl
     const { next: l, v, right, up, dir, mid, rects } = this, n = l.shadow.mapSize.x, px = 2 * NEAR / n; v.copy(this.at); const far = mid.dot(dir) - v.dot(dir), old = this.old = carry && this.fit && this.sun.shadow.map && Math.abs(far) < 20; if (old) v.addScaledVector(dir, far); /* along the light the map stays where it was, as its depths do; it reaches far beyond what is needed */
     for (const a of [right, up]) { const d = v.dot(a); v.addScaledVector(a, Math.round(d / px) * px - d); } this.fit = false; rects.length = 0;
     if (old) { const [x, y] = this.moved = [right, up].map(a => Math.round((v.dot(a) - mid.dot(a)) / px)), strip = q => [Math.sign(q) * (NEAR - Math.abs(q) * px / 2), Math.abs(q) * px / 2]; if (x) { const [m, h] = strip(x); rects.push([m, 0, h, NEAR]); } if (y) { const [m, h] = strip(y); rects.push([0, m, NEAR, h]); }
-      for (const m of this.root.children) if (m.userData.people) { const b = m.geometry.boundingSphere, q = new T.Vector3().copy(b.center).add(m.position).sub(v); rects.push([q.dot(right), q.dot(up), b.radius, b.radius]); } } // people wave: their places are drawn again
+      for (const m of this.root.children) if (m.userData.people) { const b = m.geometry.boundingSphere, q = this._q.copy(b.center).add(m.position).sub(v); rects.push([q.dot(right), q.dot(up), b.radius, b.radius]); } } // people wave: their places are drawn again
     mid.copy(v);
     for (const o of [l, this.sun]) { o.target.position.copy(v); o.position.copy(v).addScaledVector(this.dir, 95); } l.updateMatrixWorld(); l.target.updateMatrixWorld(); this.lot = 0; this.age = 0;
   }

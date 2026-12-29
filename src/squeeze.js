@@ -12,7 +12,7 @@ vec4 p[16]; int ix[16]; vec4 a, b; // the pixels, the step chosen for each, both
 void load(){ ivec2 z=textureSize(tS,uL)-1, c=(ivec2(gl_FragCoord.xy)+uO)*4; for(int i=0;i<16;i++){ vec4 k=texelFetch(tS,min(c+ivec2(i&3,i>>2),z),uL); if(uG) k.rgb=mix(k.rgb*12.92,1.055*pow(max(k.rgb,vec3(1e-6)),vec3(1./2.4))-.055,step(.0031308,k.rgb)); p[i]=k*255.; } }
 uvec4 at(uint v,int k){ uvec4 r=uvec4(0u); int w=k>>5,s=k&31; r[w]=v<<s; if(s>0&&w<3) r[w+1]=v>>(32-s); return r; } // written without tricks: with all four parts worked out at once, the driver of Intel UHD 770 drew nothing at all and gave no error
 void line(){ // the straight line through the colours of the block that fits them best
-  vec4 m=vec4(0.),lo=vec4(255.),hi=vec4(0.); for(int i=0;i<16;i++){ m+=p[i]; lo=min(lo,p[i]); hi=max(hi,p[i]); } m/=16.;
+  vec4 m=vec4(0.); for(int i=0;i<16;i++) m+=p[i]; m/=16.;
   mat4 C=mat4(0.); for(int i=0;i<16;i++){ vec4 d=p[i]-m; C+=outerProduct(d,d); }
   vec4 g=vec4(C[0][0],C[1][1],C[2][2],C[3][3]), v=g.x>=max(g.y,max(g.z,g.w))?C[0]:g.y>=max(g.z,g.w)?C[1]:g.z>=g.w?C[2]:C[3];
   for(int i=0;i<8;i++){ v=C*v; v/=max(1e-9,max(max(abs(v.x),abs(v.y)),max(abs(v.z),abs(v.w)))); } float l=dot(v,v); v=l>1e-9?v/sqrt(l):vec4(.5);
