@@ -11,10 +11,10 @@ const PW = 372e3, FMAX = 12400, BRK = 16500, SUB = 4;          // engine, most f
 const torque = e => e < .6 ? 1 - (.6 - e) * (.6 - e) * 3 : 1 - (e - .6) * (e - .6) * 1.1; // engine pull over engine speed
 const shape = s => Math.sin(1.42 * Math.atan(7.6 * s)) / s;    // grip over slip, a soft peak as on gravel
 
-export function newCar(st) { const c = { x: 0, y: 0, z: 0, yaw: 0, w: 0, u: 0, r: 0, vy: 0, steer: 0, inp: 0, gas: 0, brk: 0, boost: 0, gear: 1, rpm: .2, shift: 0, air: 0, hint: 0, Y: 0, P: 0, Q: 0, p: 0, q: 0, gp: 0, gr: 0, sus: 0, pitch: 0, roll: 0, ax: 0, ay: 0, slipR: 0, slipF: 0, scrub: 0, off: 0, s: 0, surf: 1, hit: 0, land: 0, grip: 1,
+export function newCar(st) { const c = { x: 0, y: 0, z: 0, yaw: 0, w: 0, u: 0, r: 0, vy: 0, steer: 0, inp: 0, gas: 0, brk: 0, boost: 0, gear: 1, rpm: .2, shift: 0, air: 0, hint: 0, Y: 0, P: 0, Q: 0, p: 0, q: 0, gp: 0, gr: 0, sus: 0, pitch: 0, roll: 0, ax: 0, ay: 0, slipR: 0, slipF: 0, scrub: 0, off: 0, dist: 0, s: 0, surf: 1, hit: 0, land: 0, grip: 1,
   b0: 0, b1: 0, b2: 0, b3: 0, s0: 0, s1: 0, s2: 0, s3: 0, h: new Float64Array(4), dh: new Float64Array(4), ext: new Float64Array(4), om: new Float64Array(4), sx: new Float64Array(4) }; place(c, st, st.start - 6); return c; }
 export function place(c, st, s) {
-  const i = clamp(Math.round(s / 2), 0, st.N - 2); c.x = st.X[i]; c.z = st.Z[i]; c.yaw = st.T[i]; c.hint = i; c.w = c.u = c.r = c.vy = c.p = c.q = c.steer = c.inp = c.gas = c.brk = c.boost = c.ax = c.ay = c.air = c.shift = c.slipR = c.slipF = c.scrub = 0; c.gear = 1; c.s = i * 2; c.off = 0; c.surf = 1;
+  const i = clamp(Math.round(s / 2), 0, st.N - 2); c.x = st.X[i]; c.z = st.Z[i]; c.yaw = st.T[i]; c.hint = i; c.w = c.u = c.r = c.vy = c.p = c.q = c.steer = c.inp = c.gas = c.brk = c.boost = c.ax = c.ay = c.air = c.shift = c.slipR = c.slipF = c.scrub = 0; c.gear = 1; c.s = i * 2; c.off = 0; c.dist = 0; c.surf = 1;
   c.dh.fill(0); c.om.fill(0); c.sx.fill(0); c.ext.fill(0); heights(c, st, c.h, 1); const h = c.h; c.P = (h[0] + h[1] - h[2] - h[3]) / 2 / L; c.Q = (h[1] + h[3] - h[0] - h[2]) / 2 / (2 * WR[1]); c.Y = (h[0] + h[1] + h[2] + h[3]) / 4 - c.P * (WF[0] + WF[2]) / 2; shown(c);
 }
 // ground under the four wheels, with the unevenness of a gravel road that is too small for the terrain
@@ -28,7 +28,7 @@ function shown(c) {
 // ctl: {steer -1..1 (+ left), gas 0..1, brake 0..1, hand bool}; assist 0..1
 export function step(c, st, ctl, dt, assist = 1, trees = null) {
   const v = Math.hypot(c.w, c.u), fwd = c.w >= -.3, beta = v > 4 && c.w > 1 ? Math.atan2(c.u, c.w) : 0;
-  const Lc = st.locate(c.x, c.z, c.hint); c.hint = Lc.i; c.off = Lc.off; c.s = Lc.s; const turn = c.yaw - Lc.th, ct = Math.cos(turn), sT = Math.sin(turn);
+  const Lc = st.locate(c.x, c.z, c.hint, _L); c.hint = Lc.i; c.off = Lc.off; c.dist = Lc.d; c.s = Lc.s; const turn = c.yaw - Lc.th, ct = Math.cos(turn), sT = Math.sin(turn);
   // steering: quick hands, less lock at speed; the front wheels turn themselves towards where the car is going, as on a real one
   const rate = ctl.steer * c.inp < 0 ? 7 : Math.abs(ctl.steer) > Math.abs(c.inp) ? 3.4 / (1 + v * .022) : 6.5; c.inp += clamp(ctl.steer - c.inp, -rate * dt, rate * dt);
   const lock = .50 / (1 + Math.max(0, v - 6) * .055); let along = 0;
@@ -80,15 +80,24 @@ export function step(c, st, ctl, dt, assist = 1, trees = null) {
   c.hit = 0; if (trees) crash(c, trees);
   shown(c);
 }
-const H1 = new Float64Array(4), RD = new Float64Array(4), MU = new Float64Array(4);
+const H1 = new Float64Array(4), RD = new Float64Array(4), MU = new Float64Array(4), _L = { i: 0, a: 0, t: 0, s: 0, off: 0, d: 0, th: 0 }, BUMPERS = [1.35, .05, -1.25];
+let _c = null, _sy = 0, _cy = 0, _f = 0, _px = 0, _pz = 0;
+function hitTree(tx, tz, tr) {
+  const c = _c, ex = _px - tx, ez = _pz - tz, R = tr + .88, d2 = ex * ex + ez * ez; if (d2 >= R * R || d2 < 1e-8) return;
+  const d = Math.sqrt(d2), nx = ex / d, nz = ez / d; c.x += nx * (R - d); c.z += nz * (R - d);
+  const nf = -_sy * nx - _cy * nz, nr = _cy * nx - _sy * nz, lf = _f - .88 * nf, lr = -.88 * nr;
+  const vn = (c.w + c.r * lr) * nf + (c.u - c.r * lf) * nr; if (vn >= 0) return;
+  const armN = nf * lr - nr * lf, J = -vn * (vn < -2 ? 1.22 : 1) / (1 / M + armN * armN / IZ);
+  c.w += nf * J / M; c.u += nr * J / M; c.r += armN * J / IZ;
+  const tf = -nr, tr_ = nf, armT = tf * lr - tr_ * lf, vt = (c.w + c.r * lr) * tf + (c.u - c.r * lf) * tr_, Jt = clamp(-vt / (1 / M + armT * armT / IZ), -.38 * J, .38 * J);
+  c.w += tf * Jt / M; c.u += tr_ * Jt / M; c.r += armT * Jt / IZ;
+  c.r = clamp(c.r, -4.5, 4.5); c.p -= nf * J * .22 / IP; c.q -= nr * J * .16 / IR; c.hit = Math.max(c.hit, -vn);
+}
 
 // Trees, rocks and posts: a push at the spot that was struck, so that a glancing blow turns the car and a square one stops it.
 function crash(c, trees) {
-  for (const f of [1.35, .05, -1.25]) { const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), px = c.x - sy * f, pz = c.z - cy * f; trees(px, pz, (tx, tz, tr) => {
-    const ex = px - tx, ez = pz - tz, d = Math.hypot(ex, ez), R = tr + .88; if (d >= R || d < 1e-4) return; const nx = ex / d, nz = ez / d; c.x += nx * (R - d); c.z += nz * (R - d);
-    const nf = -sy * nx - cy * nz, nr = cy * nx - sy * nz, lf = f - .88 * nf, lr = -.88 * nr, push = (af, ar, J) => { c.w += af * J / M; c.u += ar * J / M; c.r += (af * lr - ar * lf) * J / IZ; }, give = (af, ar) => 1 / M + (af * lr - ar * lf) ** 2 / IZ, speed = (af, ar) => (c.w + c.r * lr) * af + (c.u - c.r * lf) * ar;
-    const vn = speed(nf, nr); if (vn >= 0) return; const J = -vn * (vn < -2 ? 1.22 : 1) / give(nf, nr); push(nf, nr, J); const vt = speed(-nr, nf); push(-nr, nf, clamp(-vt / give(-nr, nf), -.38 * J, .38 * J)); // springs back a little, and scrapes
-    c.r = clamp(c.r, -4.5, 4.5); c.p -= nf * J * .22 / IP; c.q -= nr * J * .16 / IR; c.hit = Math.max(c.hit, -vn); }); }
+  _c = c; _sy = Math.sin(c.yaw); _cy = Math.cos(c.yaw);
+  for (let i = 0; i < 3; i++) { _f = BUMPERS[i]; _px = c.x - _sy * _f; _pz = c.z - _cy * _f; trees(_px, _pz, hitTree); }
 }
 
 // speed each metre can be taken at, for the pace car and the medal times

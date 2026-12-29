@@ -14,7 +14,7 @@ export const WET = {
   // gW: how much water stands here
   pools: 'gW=road*smoothstep(.0,.13,damp-gH*.46); gN.xy*=(1.-.35*road)*(1.-gW); c*=mix(mix(.70,.46,road),.34,gW);',
   rough: 'float roughnessFactor=mix(mix(.86,.36,road),.04,gW);',
-  ripples: hq => `if(gW>.3&&length(vViewPosition)<${hq ? 24 : 12}.){ vec2 q=ring(vW*3.1,1.5)${hq ? '+ring(vW*4.7+.37,1.9)' : ''}; q*=.16*gW*smoothstep(${hq ? 24 : 12}.,4.,length(vViewPosition)); normal=normalize(normal+gT*q.x+gB*q.y); }`,
+  ripples: hq => `if(gW>.3&&vDist<${hq ? 24 : 12}.){ vec2 q=ring(vW*3.1,1.5)${hq ? '+ring(vW*4.7+.37,1.9)' : ''}; q*=.16*gW*smoothstep(${hq ? 24 : 12}.,4.,vDist); normal=normalize(normal+gT*q.x+gB*q.y); }`,
   reflect: '#include <lights_fragment_maps>\nmaterial.specularColor=vec3(mix(.07,.24,gW)); /* a little more mirror than real water, to read at speed */ if(gW>.05) radiance=mix(radiance,forest(radiance,inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix)),gW);',
   uniforms: TIME => ({ uT: TIME, uStrip: mirror.uStrip })
 };

@@ -72,9 +72,9 @@ window.loadFailed = t => { const l = document.getElementById('load'); l.hidden =
 #speed{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));text-align:right}
 #kmh{font-weight:800;font-size:clamp(54px,10vw,92px);line-height:.82;font-variant-numeric:tabular-nums}
 #unit{font-weight:700;font-size:18px}
-#rpm{width:clamp(130px,22vw,210px);height:9px;background:#0006;margin:8px 0 0 auto}#rpm i{display:block;height:100%;width:0;background:var(--wh)}
+#rpm{width:clamp(130px,22vw,210px);height:9px;background:#0006;margin:8px 0 0 auto}#rpm i{display:block;height:100%;width:100%;background:var(--wh);transform:scaleX(0);transform-origin:0 50%;will-change:transform}
 #prog{position:absolute;left:max(18px,env(safe-area-inset-left));top:50%;height:min(44vh,300px);width:5px;background:#0005;transform:translateY(-50%)}
-#prog i{position:absolute;left:0;bottom:0;width:100%;background:var(--wh);height:0}#prog b{position:absolute;left:-4px;width:13px;height:3px;background:var(--or)}
+#prog i{position:absolute;left:0;bottom:0;width:100%;height:100%;background:var(--wh);transform:scaleY(0);transform-origin:50% 100%;will-change:transform}#prog b{position:absolute;left:-4px;width:13px;height:3px;background:var(--or)}
 #msg{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font-weight:800;font-size:clamp(64px,15vw,150px);line-height:1;text-align:center;white-space:nowrap}
 #msg.s{font-size:clamp(24px,5vw,40px)}
 #top{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;gap:6px;pointer-events:auto}

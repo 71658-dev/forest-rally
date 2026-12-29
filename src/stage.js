@@ -57,22 +57,45 @@ export function buildStage(id) {
   const around = (px, pz, r, f) => { const m = Math.ceil(r / C), cx = Math.floor(px / C), cz = Math.floor(pz / C); for (let a = -m; a <= m; a++) for (let b = -m; b <= m; b++) { const l = grid.get(key(cx + a, cz + b)); if (l) for (const i of l) f(i); } };
 
   // nearest point on the centreline: {i, t, s, off (+ right), d}
-  function locate(px, pz, hint = -1) {
-    let bi = -1, bd = 1e18; const tst = i => { const dx = px - X[i], dz = pz - Z[i], q = dx * dx + dz * dz; if (q < bd) { bd = q; bi = i; } };
-    if (hint >= 0) { for (let i = Math.max(0, hint - 14); i <= Math.min(N - 1, hint + 14); i++) tst(i); }
-    else { around(px, pz, 40, tst); if (bi < 0) for (let i = 0; i < N; i += 3) tst(i); }
-    const j = Math.min(N - 2, Math.max(0, bi)), seg = q => { const a = Math.max(0, Math.min(N - 2, q)), dx = X[a + 1] - X[a], dz = Z[a + 1] - Z[a], t = ((px - X[a]) * dx + (pz - Z[a]) * dz) / (dx * dx + dz * dz); return [a, t]; };
-    let [a, t] = seg(j); if (t < 0 && j > 0) [a, t] = seg(j - 1); t = Math.min(1, Math.max(0, t));
-    const cx = X[a] + (X[a + 1] - X[a]) * t, cz = Z[a] + (Z[a + 1] - Z[a]) * t, th = T[a] + (T[a + 1] - T[a]) * t;
-    const off = (px - cx) * Math.cos(th) - (pz - cz) * Math.sin(th);
-    return { i: bi, a, t, s: (a + t) * STEP, off, d: Math.hypot(px - cx, pz - cz), th };
+  const co = []; for (let i = 0; i < N; i += 18) co.push(i);
+  function locate(px, pz, hint = -1, out = null) {
+    let bi = -1, bd = 1e18;
+    if (hint >= 0) {
+      const i0 = hint > 14 ? hint - 14 : 0, i1 = hint + 14 < N ? hint + 14 : N - 1;
+      for (let i = i0; i <= i1; i++) { const dx = px - X[i], dz = pz - Z[i], q = dx * dx + dz * dz; if (q < bd) { bd = q; bi = i; } }
+    } else {
+      const cx = Math.floor(px / C), cz = Math.floor(pz / C);
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+        const l = grid.get(key(cx + a, cz + b)); if (!l) continue;
+        for (let k = 0; k < l.length; k++) { const i = l[k], dx = px - X[i], dz = pz - Z[i], q = dx * dx + dz * dz; if (q < bd) { bd = q; bi = i; } }
+      }
+      if (bi < 0) {
+        let cb = 1e18, ci = 0;
+        for (let k = 0; k < co.length; k++) { const i = co[k], dx = px - X[i], dz = pz - Z[i], q = dx * dx + dz * dz; if (q < cb) { cb = q; ci = i; } }
+        const thr = (Math.sqrt(cb) + 36) ** 2;
+        for (let k = 0; k < co.length; k++) { const c0 = co[k], cdx = px - X[c0], cdz = pz - Z[c0]; if (cdx * cdx + cdz * cdz > thr) continue;
+          const j0 = c0 > 18 ? c0 - 18 : 0, j1 = c0 + 18 < N ? c0 + 18 : N - 1;
+          for (let i = j0; i <= j1; i += 3) { const dx = px - X[i], dz = pz - Z[i], q = dx * dx + dz * dz; if (q < bd) { bd = q; bi = i; } }
+        }
+        if (bi < 0) bi = ci;
+      }
+    }
+    const j = bi < 0 ? 0 : bi > N - 2 ? N - 2 : bi;
+    let a = j, dx = X[a + 1] - X[a], dz = Z[a + 1] - Z[a], t = ((px - X[a]) * dx + (pz - Z[a]) * dz) / (dx * dx + dz * dz);
+    if (t < 0 && j > 0) { a = j - 1; dx = X[a + 1] - X[a]; dz = Z[a + 1] - Z[a]; t = ((px - X[a]) * dx + (pz - Z[a]) * dz) / (dx * dx + dz * dz); }
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const cx = X[a] + dx * t, cz = Z[a] + dz * t, th = T[a] + (T[a + 1] - T[a]) * t;
+    const off = (px - cx) * Math.cos(th) - (pz - cz) * Math.sin(th), d = Math.hypot(px - cx, pz - cz), s_ = (a + t) * STEP;
+    if (out) { out.i = bi; out.a = a; out.t = t; out.s = s_; out.off = off; out.d = d; out.th = th; return out; }
+    return { i: bi, a, t, s: s_, off, d, th };
   }
   const bank = i => Math.max(-.075, Math.min(.075, k[i] * 2.2));
   const roadY = (a, t, off) => { const y0 = Y[a] + (Y[a + 1] - Y[a]) * t, b = bank(a) + (bank(a + 1) - bank(a)) * t; const o = Math.max(-W - 1, Math.min(W + 1, off)); return y0 + b * o - .045 * (o / W) * (o / W); };
 
   // coarse elevation field for the far landscape
-  const co = []; for (let i = 0; i < N; i += 18) co.push(i);
-  const far = (px, pz) => { let a = 0, w = 0; for (const i of co) { const dx = px - X[i], dz = pz - Z[i], q = 1 / Math.pow(dx * dx + dz * dz + 900, 1.6); a += q * Y[i]; w += q; } return a / w; };
+  // x^-1.6, read from a table by the bits of the number: right to a millionth, and the way there is worked out for every point of the terrain and every 36 m of road.
+  const FL = new Float32Array(1), FI = new Uint32Array(FL.buffer), POW = new Float64Array((16 << 10) + 1); for (let k = 0; k < POW.length; k++) { FI[0] = ((k << 13) + (136 << 23)) >>> 0; POW[k] = FL[0] ** -1.6; }
+  const far = (px, pz) => { let a = 0, w = 0; for (let k = 0; k < co.length; k++) { const i = co[k], dx = px - X[i], dz = pz - Z[i]; FL[0] = dx * dx + dz * dz + 900; const b = FI[0] - (136 << 23), e = b >> 13, t = (b & 8191) / 8192, q = POW[e] + (POW[e + 1] - POW[e]) * t; a += q * Y[i]; w += q; } return a / w; };
   function surface(px, pz, L = locate(px, pz)) {      // full analytic height
     const ao = Math.abs(L.off), dd = L.d > ao + .5 ? L.d : ao;
     if (dd < W + .5) return roadY(L.a, L.t, L.off);
@@ -86,13 +109,18 @@ export function buildStage(id) {
   // terrain grid
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < N; i++) { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); z0 = Math.min(z0, Z[i]); z1 = Math.max(z1, Z[i]); }
   const M = 190, D = 5; x0 -= M; z0 -= M; const nx = Math.ceil((x1 + M - x0) / D) + 1, nz = Math.ceil((z1 + M - z0) / D) + 1;
-  const HH = new Float32Array(nx * nz), DD = new Float32Array(nx * nz);
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const px = x0 + i * D, pz = z0 + j * D, L = locate(px, pz); HH[j * nx + i] = surface(px, pz, L); DD[j * nx + i] = L.d; }
+  const HH = new Float32Array(nx * nz), DD = new Float32Array(nx * nz), _L = { i: 0, a: 0, t: 0, s: 0, off: 0, d: 0, th: 0 };
+  for (let j = 0; j < nz; j++) {
+    const pz = z0 + j * D;
+    for (let i = 0; i < nx; i++) {
+      const px = x0 + i * D, L = locate(px, pz, -1, _L); HH[j * nx + i] = surface(px, pz, L); DD[j * nx + i] = L.d;
+    }
+  }
   const gridY = (px, pz) => { const u = Math.max(0, Math.min(nx - 1.001, (px - x0) / D)), v = Math.max(0, Math.min(nz - 1.001, (pz - z0) / D)), i = u | 0, j = v | 0, a = u - i, b = v - j, q = j * nx + i;
     // same diagonal as the mesh triangles
     return a + b <= 1 ? HH[q] + (HH[q + 1] - HH[q]) * a + (HH[q + nx] - HH[q]) * b : HH[q + nx + 1] + (HH[q + nx] - HH[q + nx + 1]) * (1 - a) + (HH[q + 1] - HH[q + nx + 1]) * (1 - b); };
   const EDGE = W + 5.5;
-  const ground = (px, pz, hint = -1) => { const L = locate(px, pz, hint); if (L.d > EDGE) return gridY(px, pz); if (L.d < W + 3.5) return surface(px, pz, L); const f = ss(W + 3.5, EDGE, L.d); return surface(px, pz, L) * (1 - f) + gridY(px, pz) * f; };
+  const ground = (px, pz, hint = -1) => { const L = locate(px, pz, hint, _L); if (L.d > EDGE) return gridY(px, pz); if (L.d < W + 3.5) return surface(px, pz, L); const f = ss(W + 3.5, EDGE, L.d); return surface(px, pz, L) * (1 - f) + gridY(px, pz) * f; };
   // half width of the gravel to look at: the road does not stop at a line, it runs out into the forest floor over the last metres at both ends
   const wide = s => W * Math.sqrt(Math.max(0, Math.min(1, Math.min(s - 3, len - 5 - s) / 20)));
   return { id, def, N, wide, X, Y, Z, T, K: k, len, start, finish, notes, crest, locate, ground, surface, gridY, bank, fbm, EDGE, grid: { x0, z0, nx, nz, D, H: HH, dist: DD } };

@@ -3,7 +3,7 @@ import { makeEngine } from './engine.js';
 const THREAD = `registerProcessor('engine', class extends AudioWorkletProcessor { constructor() { super(); this.e = (${makeEngine})(sampleRate); this.rest = 0; this.port.onmessage = m => { if (m.data.rest) this.rest ||= 1; else { this.rest = 0; this.e.set(m.data); } }; } process(_, o) { if (this.rest && this.rest++ > 250) return true; this.e.render(o[0][0]); return true; } });`; // silent in menus: nothing to work out
 const LOUD = 2; // engine against gravel and wind
 export class Sound {
-  constructor() { this.mute = false; this.a = null; this.eng = null; }
+  constructor() { this.mute = false; this.a = null; this.eng = null; this._p = new Float64Array(6).fill(-1); this._m = { rpm: 0, gas: 0, v: 0, gear: 1, shift: false }; }
   async engineOn() {
     const a = this.a; if (a.audioWorklet && window.AudioWorkletNode) { const u = URL.createObjectURL(new Blob([THREAD], { type: 'text/javascript' })); try { await a.audioWorklet.addModule(u); const n = new AudioWorkletNode(a, 'engine', { numberOfInputs: 0, outputChannelCount: [1] }); n.connect(this.eg); this.eng = m => n.port.postMessage(m); return; } catch (e) { console.warn('engine thread', e); } finally { URL.revokeObjectURL(u); } }
     const e = makeEngine(a.sampleRate), n = this.node = a.createScriptProcessor(1024, 0, 1); let rest = false; n.onaudioprocess = v => { const o = v.outputBuffer.getChannelData(0); if (rest) o.fill(0); else e.render(o); }; n.connect(this.eg); this.eng = m => { rest = !!m.rest; if (!rest) e.set(m); }; // older browsers: on the main thread
@@ -18,13 +18,20 @@ export class Sound {
     } catch { this.a = null; }
   }
   set(p, v, t = .05) { p.setTargetAtTime(v, this.a.currentTime, t); }
+  setIf(i, p, v, t) { if (Math.abs(v - this._p[i]) > 1e-4) { this._p[i] = v; p.setTargetAtTime(v, this.a.currentTime, t); } }
   setMute(m) { this.mute = m; if (this.a) this.set(this.out.gain, m ? 0 : .75, .02); if (m) try { speechSynthesis.cancel(); } catch { } }
-  engine(rpm, gas, v, slide, air, surf, shift, rain, gear) { if (!this.a) return; this.set(this.ra[0].gain, rain ? .035 + Math.min(.03, v * .0008) : 0, .2); if (this.eng) { this.eng({ rpm, gas: +gas, v, gear, shift }); this.set(this.eg.gain, LOUD, .03); }
-    const q = air ? 0 : Math.min(1, v / 32); this.set(this.gr[0].gain, q * (surf > .5 ? .26 : .15), .06); this.set(this.gr[1].frequency, 500 + v * 24, .1); this.set(this.sl[0].gain, air ? 0 : Math.min(.24, slide * .030), .06); this.set(this.wi[0].gain, Math.min(.20, v * v * .00011), .1); }
-  burst(len, f, g, at = 0) { if (!this.a) return; const a = this.a, t = a.currentTime + at, s = a.createBufferSource(), b = a.createBiquadFilter(), q = a.createGain(); s.buffer = this.nb; b.type = 'lowpass'; b.frequency.value = f; q.gain.setValueAtTime(g, t); q.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(b).connect(q).connect(this.out); s.start(t, Math.random()); s.stop(t + len + .02); }
+  engine(rpm, gas, v, slide, air, surf, shift, rain, gear) { if (!this.a) return;
+    this.setIf(0, this.ra[0].gain, rain ? .035 + Math.min(.03, v * .0008) : 0, .2);
+    if (this.eng) { const m = this._m; m.rpm = rpm; m.gas = +gas; m.v = v; m.gear = gear; m.shift = shift; this.eng(m); this.setIf(1, this.eg.gain, LOUD, .03); }
+    const q = air ? 0 : Math.min(1, v / 32);
+    this.setIf(2, this.gr[0].gain, q * (surf > .5 ? .26 : .15), .06);
+    this.setIf(3, this.gr[1].frequency, 500 + v * 24, .1);
+    this.setIf(4, this.sl[0].gain, air ? 0 : Math.min(.24, slide * .030), .06);
+    this.setIf(5, this.wi[0].gain, Math.min(.20, v * v * .00011), .1); }
+  burst(len, f, g, at = 0) { if (!this.a) return; const a = this.a, t = a.currentTime + at, s = a.createBufferSource(), b = a.createBiquadFilter(), q = a.createGain(); s.buffer = this.nb; b.type = 'lowpass'; b.frequency.value = f; q.gain.setValueAtTime(g, t); q.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(b).connect(q).connect(this.out); s.onended = () => { s.disconnect(); b.disconnect(); q.disconnect(); }; s.start(t, Math.random()); s.stop(t + len + .02); }
   thud(g, hard) { this.burst(hard ? .35 : .28, hard ? 900 : 260, Math.min(1.1, g * 1.4)); }
-  beep(f, len) { if (!this.a) return; const a = this.a, t = a.currentTime, o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.10, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(this.out); o.start(t); o.stop(t + len); }
+  beep(f, len) { if (!this.a) return; const a = this.a, t = a.currentTime, o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.10, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(this.out); o.onended = () => { o.disconnect(); g.disconnect(); }; o.start(t); o.stop(t + len); }
   horn() { [523, 659, 784].forEach((f, i) => setTimeout(() => this.beep(f, .35), i * 130)); }
-  idle() { if (this.a) { this.eng?.({ rest: 1 }); for (const g of [this.eg, this.gr[0], this.sl[0], this.wi[0], this.ra[0]]) this.set(g.gain, 0, .08); } try { speechSynthesis.cancel(); } catch { } }
+  idle() { if (this.a) { this._p.fill(-1); this.eng?.({ rest: 1 }); for (const g of [this.eg, this.gr[0], this.sl[0], this.wi[0], this.ra[0]]) this.set(g.gain, 0, .08); } try { speechSynthesis.cancel(); } catch { } }
   speak(t) { if (this.mute) return; try { const s = window.speechSynthesis; if (!s) return; const u = new SpeechSynthesisUtterance(t), v = s.getVoices(); u.lang = 'zh-TW'; u.voice = v.find(x => /zh[-_](TW|Hant)/i.test(x.lang)) || v.find(x => /^zh/i.test(x.lang)) || null; if (v.length && !u.voice) return; u.rate = 1.35; u.volume = 1; s.cancel(); s.speak(u); } catch { } }
 }
