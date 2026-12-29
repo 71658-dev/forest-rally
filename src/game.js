@@ -9,7 +9,7 @@ import { haze, Glow, treeStrip, mirror, inPaint } from './air.js';
 import { TREE } from './plants.js';
 import { Cockpit } from './cockpit.js';
 import { Shadows, surround } from './light.js';
-import { Pace } from './pace.js';
+import { Pace } from './pace.js'; import { Meter } from './meter.js';
 import { setup, squeeze, sweep } from './squeeze.js';
 import { picture } from './pictures.js';
 import { Film, FINE, MORE } from './film.js';
@@ -36,9 +36,10 @@ R.debug.checkShaderErrors = /^(localhost|127\.)/.test(location.hostname); // ask
 setup(R, /SwiftShader|Basic Render|llvmpipe/i.test(gpu));
 // Fine quality puts the picture on the canvas together from smaller ones (film.js), so the canvas stays finer than what is drawn, in few steps, as each change of its size costs a picture or two.
 let ratio = 1, most = 1; const grid = () => { if (opt.q !== '1' || !film.ok) { R.setPixelRatio(ratio); return; } const c = Math.min(most, Math.round(ratio * MORE * 8) / 8); if (R.getPixelRatio() !== c) R.setPixelRatio(c); film.part = ratio / c; };
-const setQ = () => { most = ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); grid(); pace.limits(ratio, Math.min(ratio, opt.q === '1' && film.ok ? touch ? .6 : .5 : touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.CustomToneMapping; // see film.js
+// A tablet or phone may have a chip for its whole screen or hardly for half of it: it starts in between, climbs if the chip has time to spare (pace.js), and next time starts where it got to.
+const setQ = () => { const d = devicePixelRatio || 1, hq = opt.q === '1', fine = hq && film.ok; most = Math.min(d, touch ? 2 : hq ? 1.75 : 1); ratio = touch ? Math.min(most, store.get('sharp' + opt.q, 1.35)) : most; grid(); pace.limits(most, Math.min(most, fine ? touch ? .6 : .5 : touch ? .75 : .6), ratio, touch ? 1.35 : most); shade.size(opt.q === '1'); MAT.paint.clearcoat = opt.q === '1' ? .8 : 0; MAT.paint.roughness = opt.q === '1' ? 1 : .75; }; R.toneMapping = T.CustomToneMapping; // see film.js
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000); sweep(scene);
-const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; grid(); size(); });
+const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; grid(); size(); if (touch) store.set('sharp' + opt.q, +r.toFixed(3)); }), meter = new Meter(() => `${Math.round(innerWidth * ratio)}x${Math.round(innerHeight * ratio)} / ${innerWidth}x${innerHeight} @${devicePixelRatio} · ${opt.q === '1' ? '精細' : '流暢'} · ${gpu}`);
 let stale = 1; const size = () => { stale = opt.q === '1' ? 12 : 1; /* pictures to draw though the game stands still: in fine quality it takes some to make one */ const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dust && (dust.m.uniforms.h.value = h * ratio * .9); };
 let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size); cvs.addEventListener('webglcontextrestored', () => { size(); reset(); });
 
@@ -238,7 +239,7 @@ let last = 0, acc = 0, padT = 0, shown = -1; // shown: the camera of the last pi
 const _wayL = { i: 0, a: 0, t: 0, s: 0, off: 0, d: 0, th: 0 };
 function frame(now) {
   requestAnimationFrame(frame); curPad = firstPad(); padMenu.frame(Math.min(.1, padT ? (now - padT) / 1000 : 0)); padT = now; if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; const real = Math.min(dt, .5); if (dt > .1) dt = .1; if (G.mode === 'pause' && !G.res && !stale && shown === opt.cam) return; /* the picture stands still: rest */ if (shown !== opt.cam) size(); draw(dt); stale = Math.max(0, stale - 1); shown = opt.cam;
-  if (G.mode === 'run') pace.frame(real); else pace.rest(); // keep it fluid on slower machines
+  if (G.mode === 'run') { pace.frame(real); meter.frame(real); } else pace.rest(); // keep it fluid on slower machines
 }
 function draw(dt, render = true) {
   const c = G.c; G.t += dt; G.land = G.hit = 0; if (G.res > 0) countIn(dt); const th = G.mode !== 'count' && !(G.res > 0); if (th !== pThint) { pThint = th; H_THINT.hidden = th; }
