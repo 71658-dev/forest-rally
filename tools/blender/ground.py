@@ -1,6 +1,6 @@
 # The two faces of the road, modelled in Blender and pressed into pictures the ground is drawn with (LAYER in src/world.js):
 # dry earth, packed hard, cracked by the sun and strewn with stones, and wet mud, cut up by wheels and full of hollows for the water.
-#   python tools/blender/ground.py [dry|wet]      (needs bpy from pip, numpy and Pillow; about a minute each)      then: python tools/starters.py
+#   python tools/blender/ground.py [dry|wet|felt]      (needs bpy from pip, numpy and Pillow; about a minute each)      then: python tools/starters.py
 # A picture is S metres wide and long, goes on without a seam along the road, and has the wheel tracks where the game has them.
 import bpy, sys, os, functools
 import numpy as np
@@ -91,4 +91,19 @@ def make(kind):
     g = c @ (.3, .6, .1); lo, hi = np.quantile(z, (.01, .99)); z = ((z - lo) / (hi - lo)).clip(0, 1); c = c * (.35 + .65 * ao ** 1.3)[..., None]; c = np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 0) ** (1 / 2.4) - .055).clip(0, 1)
     way = way / np.maximum(1e-6, np.linalg.norm(way, axis=-1, keepdims=True)); b = (z ** .8 * (.45 + .55 * ao)); b = b if kind == 'wet' else .30 + .62 * b
     to8 = lambda a: Image.fromarray((a.clip(0, 1) * 255 + .5).astype(np.uint8), 'RGB'); name = dict(dry='dry', wet='wetmud')[kind]; to8(c).save(f'{SRC}/{name}.webp', quality=82, method=6); to8(np.dstack([way[..., 0] * .5 + .5, -way[..., 1] * .5 + .5, b])).save(f'{SRC}/{name}_n.webp', quality=78, method=6); print(name, 'mean colour', (c.mean((0, 1)) * 255).round(), 'height', b.mean().round(2), np.quantile(b, (.1, .5, .9)).round(2), flush=True)
-for kind in sys.argv[1:] or ['dry', 'wet']: make(kind)
+def felt():  # the same shapes as the wheels feel them (src/bumps.js): 64 x 64 heights, spread over the patch where a tyre touches the ground
+    import base64
+    t = (np.arange(256) + .5) * S / 256; x, y = np.meshgrid(t, t); fx = np.fft.fftfreq(256, S / 256); soft = np.exp(-2 * (np.pi * .075) ** 2 * (fx[:, None] ** 2 + fx[None] ** 2)); o = []
+    for shape in (dry, wet): h = np.fft.ifft2(np.fft.fft2(shape(x, y)[0]) * soft).real.reshape(64, 4, 64, 4).mean((1, 3)); h -= h.mean(); lo, hi = h.min(), h.max(); print('felt', shape.__name__, lo.round(3), hi.round(3)); o.append(f"[{lo:.4f}, {hi:.4f}, '{base64.b64encode(((h - lo) / (hi - lo) * 255 + .5).astype(np.uint8).tobytes()).decode()}']")
+    open(f'{SRC}/bumps.js', 'w').write(f"""// Made by tools/blender/ground.py: how high the dry and the muddy road stand, {S} m wide and long, 64 x 64 spots each, as the wheels feel them.
+const S = {S}, N = 64, MID = .494, load = ([lo, hi, s]) => Float32Array.from(atob(s), c => lo + (hi - lo) * c.charCodeAt(0) / 255);
+const DRY = load({o[0]}), MUD = load({o[1]});
+const at = (H, u, v) => {{ u = (u - Math.floor(u)) * N - .5; v = (v - Math.floor(v)) * N - .5; const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, i0 = i & 63, i1 = i + 1 & 63, j0 = (j & 63) * N, j1 = (j + 1 & 63) * N; return (H[j0 + i0] * (1 - a) + H[j0 + i1] * a) * (1 - b) + (H[j1 + i0] * (1 - a) + H[j1 + i1] * a) * b; }};
+// off: metres to the right of the middle of the road, s: metres along it, wet: 0 dry to 1 mud
+export const bump = (off, s, wet) => {{ const u = MID + off / S, v = s / S; return (wet < 1 ? at(DRY, u, v) * (1 - wet) : 0) + (wet > 0 ? at(MUD, u, v) * wet : 0); }};
+// the same height as the ground pictures have it, 0 to 1 (their blue channel): water stands where it is low
+const low = (H, u, v) => {{ const [a, b] = H === MUD ? [{o[1].split(',')[0][1:]}, {o[1].split(',')[1]}] : [{o[0].split(',')[0][1:]}, {o[0].split(',')[1]}]; return Math.max(0, (at(H, u, v) - a) / (b - a)); }};
+export const lowness = (off, s, wet) => {{ const u = MID + off / S, v = s / S; return (.30 + .56 * low(DRY, u, v) ** .8) * (1 - wet) + .92 * low(MUD, u, v) ** .8 * wet; }};
+""")
+felt()
+for kind in sys.argv[1:] or ['dry', 'wet']: kind == 'felt' or make(kind)

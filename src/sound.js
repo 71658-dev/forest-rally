@@ -29,6 +29,7 @@ export class Sound {
     this.setIf(4, this.sl[0].gain, air ? 0 : Math.min(.24, slide * .030), .06);
     this.setIf(5, this.wi[0].gain, Math.min(.20, v * v * .00011), .1); }
   burst(len, f, g, at = 0) { if (!this.a) return; const a = this.a, t = a.currentTime + at, s = a.createBufferSource(), b = a.createBiquadFilter(), q = a.createGain(); s.buffer = this.nb; b.type = 'lowpass'; b.frequency.value = f; q.gain.setValueAtTime(g, t); q.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(b).connect(q).connect(this.out); s.onended = () => { s.disconnect(); b.disconnect(); q.disconnect(); }; s.start(t, Math.random()); s.stop(t + len + .02); }
+  splash(g) { const t = performance.now(); if (t - (this._w || 0) < 90) return; this._w = t; this.burst(.30 + .2 * g, 1500 + 900 * g, .05 + .20 * g); }
   thud(g, hard) { this.burst(hard ? .35 : .28, hard ? 900 : 260, Math.min(1.1, g * 1.4)); }
   beep(f, len) { if (!this.a) return; const a = this.a, t = a.currentTime, o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.10, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(this.out); o.onended = () => { o.disconnect(); g.disconnect(); }; o.start(t); o.stop(t + len); }
   horn() { [523, 659, 784].forEach((f, i) => setTimeout(() => this.beep(f, .35), i * 130)); }
