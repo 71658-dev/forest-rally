@@ -39,6 +39,6 @@ export function rain({ root, up, TIME, look, hq }) {
     fragmentShader: 'uniform vec3 uC; uniform float uF; varying float a; varying float y; void main(){ if(uF>.5&&a*sin(y*3.1416)<.06) discard; gl_FragColor=vec4(uC,mix(a*.42*sin(y*3.1416),pow(max(0.,a*.42*sin(y*3.1416)),.68),uF));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
   const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 6; root.add(o);
   o.onBeforeRender = (R, s, cam) => { m.uniforms.uPx.value = (FINE.value ? 1.5 : 1) /* fine quality has one sample per point: a thinner line would have gaps */ / ((R.getRenderTarget() || R.domElement).height * cam.projectionMatrix.elements[5]); };
-  up.push((t, car, cam) => { const dt = t - at; at = t; if (dt > 0) { v.subVectors(cam, eye).divideScalar(dt); if (v.length() > 90) v.set(0, 0, 0); vel.lerp(v, Math.min(1, dt * 12)); } eye.copy(cam);
-    v.set(car.x - cam.x, 0, car.z - cam.z); if (v.length() < 2.2) v.set(-Math.sin(car.yaw), 0, -Math.cos(car.yaw)); mid.copy(cam).addScaledVector(v.normalize(), 9); });
+  up.push((t, car, cam, eyes) => { const dt = t - at; at = t; if (dt > 0) { v.subVectors(cam, eye).divideScalar(dt); if (v.length() > 90) v.set(0, 0, 0); vel.lerp(v, Math.min(1, dt * 12)); } eye.copy(cam);
+    if (eyes) v.copy(eyes.look); else v.set(car.x - cam.x, 0, car.z - cam.z); if (v.length() < 2.2 && !eyes) v.set(-Math.sin(car.yaw), 0, -Math.cos(car.yaw)); mid.copy(cam).addScaledVector(v.normalize(), 9); });
 }
