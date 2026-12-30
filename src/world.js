@@ -137,10 +137,10 @@ export function sky(look, scene) {
 function pebbles(root, geo, mat, list) {
   const NEAR = 14, FAR = 78, C = 26, cell = new Map(), key = (a, b) => a * 100003 + b, set = geo.map((g, i) => { const m = new T.InstancedMesh(g, mat, i ? 260 : 110); m.setColorAt(0, new T.Color()); m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor.setUsage(T.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; root.add(m); return m; });
   for (const p of list) { const k = key(Math.floor(p.x / C), Math.floor(p.z / C)); (cell.get(k) || cell.set(k, []).get(k)).push(p); }
-  let lx = 1e9, lz = 0, la = 0; const n = [0, 0]; return (t, car, cam) => {
-    let ux = car.x - cam.x, uz = car.z - cam.z, l = Math.hypot(ux, uz); if (l < 2.2) { ux = -Math.sin(car.yaw); uz = -Math.cos(car.yaw); l = 1; } ux /= l; uz /= l; const an = Math.atan2(ux, uz); if (Math.hypot(cam.x - lx, cam.z - lz) < .7 && Math.abs(an - la) < .08) return; lx = cam.x; lz = cam.z; la = an;
+  let lx = 1e9, lz = 0, la = 0; const n = [0, 0]; return (t, car, cam, eye) => { const lean = eye ? eye.lean : 0;
+    let ux = eye ? eye.look.x : car.x - cam.x, uz = eye ? eye.look.z : car.z - cam.z, l = Math.hypot(ux, uz); if (l < 2.2 && !eye) { ux = -Math.sin(car.yaw); uz = -Math.cos(car.yaw); l = 1; } ux /= l; uz /= l; const an = Math.atan2(ux, uz); if (Math.hypot(cam.x - lx, cam.z - lz) < .7 && Math.abs(an - la) < .08) return; lx = cam.x; lz = cam.z; la = an;
     n[0] = n[1] = 0; const a = Math.floor(cam.x / C), b = Math.floor(cam.z / C); for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const cl = cell.get(key(a + i, b + j)); if (!cl) continue; for (let u = 0; u < cl.length; u++) { const p = cl[u];
-      const dx = p.x - cam.x, dz = p.z - cam.z; if (dx * ux + dz * uz < -4) continue; const d = Math.hypot(dx, dz, 1), s = Math.min(1, (p.R / d - .0004) / .0002, (FAR - d) / 14); if (s <= 0) continue;
+      const dx = p.x - cam.x, dz = p.z - cam.z; if (dx * ux + dz * uz < -4 - lean) continue; const d = Math.hypot(dx, dz, 1), s = Math.min(1, (p.R / d - .0004) / .0002, (FAR - d) / 14); if (s <= 0) continue;
       const w = d < NEAR ? 0 : 1, m = set[w], q = n[w]; if (q >= m.instanceMatrix.count) continue; n[w]++; const A = m.instanceMatrix.array, o = q * 16, pm = p.m; for (let e = 0; e < 12; e++) A[o + e] = pm[e] * s; A[o + 12] = pm[12]; A[o + 13] = pm[13]; A[o + 14] = pm[14]; A[o + 15] = pm[15]; const c = m.instanceColor.array, q3 = q * 3; c[q3] = p.b; c[q3 + 1] = p.b * .97; c[q3 + 2] = p.b * .93; } }
     for (let w = 0; w < 2; w++) { const m = set[w], c = n[w]; m.count = c; m.visible = c > 0; if (c > 0) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, c * 16); m.instanceMatrix.needsUpdate = true; m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, c * 3); m.instanceColor.needsUpdate = true; } } };
 }
@@ -195,7 +195,8 @@ export function buildWorld(st, look, scene, hq) {
   root.updateMatrixWorld(true); root.updateMatrixWorld = () => { }; // nothing in here changes its place, so the hundreds of matrices are worked out once
   const lodList = lods.map(([m, d]) => { const s = m.boundingSphere || m.geometry.boundingSphere, md = Math.min(d, cut); return [m, s, md, md === Infinity ? Infinity : (md + s.radius) ** 2]; });
   return { root, near,
-    update(t, c, cam) { TIME.value = t; const cx = cam.x, cy = cam.y, cz = cam.z; for (let i = 0; i < lodList.length; i++) { const e = lodList[i], m = e[0], sc = e[1].center, dx = sc.x - cx, dy = sc.y - cy, dz = sc.z - cz, d2 = dx * dx + dy * dy + dz * dz; if (d2 >= e[3]) { m.visible = false; continue; } m.near = Math.sqrt(d2) - e[1].radius; m.visible = m.near < e[2]; } for (let i = 0; i < up.length; i++) up[i](t, c, cam); veg(c, cam); },
+    update(t, c, cam, eye) { TIME.value = t; // eye: a camera that looks where it likes (watch.js), else it looks at the car
+      const cx = cam.x, cy = cam.y, cz = cam.z; for (let i = 0; i < lodList.length; i++) { const e = lodList[i], m = e[0], sc = e[1].center, dx = sc.x - cx, dy = sc.y - cy, dz = sc.z - cz, d2 = dx * dx + dy * dy + dz * dz; if (d2 >= e[3]) { m.visible = false; continue; } m.near = Math.sqrt(d2) - e[1].radius; m.visible = m.near < e[2]; } for (let i = 0; i < up.length; i++) up[i](t, c, cam, eye); veg(c, cam, eye); },
     dispose() { scene.remove(root); root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); gm.dispose(); tm.dispose(); } };
 }
 

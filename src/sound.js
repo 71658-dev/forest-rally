@@ -3,7 +3,7 @@ import { makeEngine } from './engine.js';
 const THREAD = `registerProcessor('engine', class extends AudioWorkletProcessor { constructor() { super(); this.e = (${makeEngine})(sampleRate); this.rest = 0; this.port.onmessage = m => { if (m.data.rest) this.rest ||= 1; else { this.rest = 0; this.e.set(m.data); } }; } process(_, o) { if (this.rest && this.rest++ > 250) return true; this.e.render(o[0][0]); return true; } });`; // silent in menus: nothing to work out
 const LOUD = 2; // engine against gravel and wind
 export class Sound {
-  constructor() { this.mute = false; this.a = null; this.eng = null; this._p = new Float64Array(6).fill(-1); this._m = { rpm: 0, gas: 0, v: 0, gear: 1, shift: false }; }
+  constructor() { this.mute = false; this.near = 1; /* less when the car is heard from afar */ this.a = null; this.eng = null; this._p = new Float64Array(6).fill(-1); this._m = { rpm: 0, gas: 0, v: 0, gear: 1, shift: false }; }
   async engineOn() {
     const a = this.a; if (a.audioWorklet && window.AudioWorkletNode) { const u = URL.createObjectURL(new Blob([THREAD], { type: 'text/javascript' })); try { await a.audioWorklet.addModule(u); const n = new AudioWorkletNode(a, 'engine', { numberOfInputs: 0, outputChannelCount: [1] }); n.connect(this.eg); this.eng = m => n.port.postMessage(m); return; } catch (e) { console.warn('engine thread', e); } finally { URL.revokeObjectURL(u); } }
     const e = makeEngine(a.sampleRate), n = this.node = a.createScriptProcessor(1024, 0, 1); let rest = false; n.onaudioprocess = v => { const o = v.outputBuffer.getChannelData(0); if (rest) o.fill(0); else e.render(o); }; n.connect(this.eg); this.eng = m => { rest = !!m.rest; if (!rest) e.set(m); }; // older browsers: on the main thread
@@ -22,12 +22,12 @@ export class Sound {
   setMute(m) { this.mute = m; if (this.a) this.set(this.out.gain, m ? 0 : .75, .02); if (m) try { speechSynthesis.cancel(); } catch { } }
   engine(rpm, gas, v, slide, air, surf, shift, rain, gear, mud = 0) { if (!this.a) return;
     this.setIf(0, this.ra[0].gain, rain ? .035 + Math.min(.03, v * .0008) : air ? 0 : mud * Math.min(.03, v * .0010), .2); // water thrown up by the tyres
-    if (this.eng) { const m = this._m; m.rpm = rpm; m.gas = +gas; m.v = v; m.gear = gear; m.shift = shift; this.eng(m); this.setIf(1, this.eg.gain, LOUD, .03); }
-    const q = air ? 0 : Math.min(1, v / 32);
+    if (this.eng) { const m = this._m; m.rpm = rpm; m.gas = +gas; m.v = v; m.gear = gear; m.shift = shift; this.eng(m); this.setIf(1, this.eg.gain, LOUD * this.near, .03); }
+    const q = air ? 0 : Math.min(1, v / 32) * this.near;
     this.setIf(2, this.gr[0].gain, q * (surf > .5 ? .26 : .15) * (1 - .30 * mud), .06);
     this.setIf(3, this.gr[1].frequency, (500 + v * 24) * (1 - .45 * mud), .1);
-    this.setIf(4, this.sl[0].gain, air ? 0 : Math.min(.24, slide * .030), .06);
-    this.setIf(5, this.wi[0].gain, Math.min(.20, v * v * .00011), .1); }
+    this.setIf(4, this.sl[0].gain, air ? 0 : Math.min(.24, slide * .030) * this.near, .06);
+    this.setIf(5, this.wi[0].gain, Math.min(.20, v * v * .00011) * this.near, .1); }
   burst(len, f, g, at = 0) { if (!this.a) return; const a = this.a, t = a.currentTime + at, s = a.createBufferSource(), b = a.createBiquadFilter(), q = a.createGain(); s.buffer = this.nb; b.type = 'lowpass'; b.frequency.value = f; q.gain.setValueAtTime(g, t); q.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(b).connect(q).connect(this.out); s.onended = () => { s.disconnect(); b.disconnect(); q.disconnect(); }; s.start(t, Math.random()); s.stop(t + len + .02); }
   splash(g) { const t = performance.now(); if (t - (this._w || 0) < 90) return; this._w = t; this.burst(.30 + .2 * g, 1500 + 900 * g, .05 + .20 * g); }
   thud(g, hard) { this.burst(hard ? .35 : .28, hard ? 900 : 260, Math.min(1.1, g * 1.4)); }

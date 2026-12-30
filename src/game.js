@@ -16,6 +16,7 @@ import { picture } from './pictures.js';
 import { Film, FINE, MORE } from './film.js';
 import { Sound } from './sound.js';
 import { Pads } from './touch.js'; import { Screen } from './screen.js';
+import { Watch, VIEWS } from './watch.js';
 import { PadMenu, firstPad, Rumble } from './gamepad.js';
 import { go as finer, hold, reset } from './detail.js';
 import { track, get, carPart, tell, cover, uncover, fail } from './loading.js';
@@ -67,7 +68,7 @@ const skin = {}; function dress(hq) { // the painted shell has pictures: colours
   return Promise.all([pic(hq ? 'carpaint.webp' : 'carpaint_s.webp', true), pic('carpaint_r.webp'), pic('mud.webp'), hq && pic('carpaint_n.webp')]).then(([a, b, m, n]) => { splash.value = cock.mud.value = m; MAT.paint.map = a; MAT.paint.roughnessMap = b; MAT.paint.normalMap = n || null; MAT.paint.needsUpdate = true; });
 }
 MAT.glass.onBeforeCompile = inPaint; const glow = new Glow(R), film = new Film(R);
-const beam = new T.SpotLight(0xfff0d8, 0, 190, .8, 1, 1.12); beam.position.set(0, .74, -2.05); beam.target.position.set(0, -.30, -30); car.body.add(beam, beam.target); // both headlights and the lamps between them, in one
+const BEAM = 1500, beam = new T.SpotLight(0xfff0d8, 0, 190, .8, 1, 1.12); beam.position.set(0, .74, -2.05); beam.target.position.set(0, -.30, -30); car.body.add(beam, beam.target); // both headlights and the lamps between them, in one
 // The car has three sets of triangles, joined from the same points: all of them (menu and bonnet view in fine quality), about half (car_low.json: the same in
 // smooth quality), and about a quarter (car_far.json: while driving with the car some metres ahead, where the difference is less than a point on the screen).
 const less = {}; async function loadLess() { await Promise.all([['low', 'car_low.json'], ['far', 'car_far.json']].map(async ([k, u]) => { if (less[k]) return;
@@ -97,6 +98,12 @@ async function loadCar() { carPart(0);
       vertexShader: 'attribute vec3 aB;uniform float uA,uR;varying vec2 v,w;varying float k;void main(){float a=uR*(1.+aB.z)*2.3+aB.z*2.1,s=aB.y*(1.6-.5*uA);w=position.xy*2.;v=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy;k=aB.z;vec4 p=modelViewMatrix*vec4(0.,0.,aB.x*(1.4-.4*uA),1.);p.xy+=position.xy*s*1.5;gl_Position=projectionMatrix*p;}',
       fragmentShader: 'uniform sampler2D t;uniform float uA,uF;varying vec2 v,w;varying float k;void main(){float r=length(w);vec3 c=texture2D(t,vec2(.56+.09*k,.5)+v*vec2(.26,.62)).rgb;c*=c*2.2;float f=smoothstep(1.,.25,r+.55*(1.-c.r));c=c*f+vec3(1.,.62,.26)*exp(-r*r*11.)*(.9-.38*k);gl_FragColor=vec4(c*uA*1.5,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\ngl_FragColor.rgb*=1.-.68*uF;}' }));
     m.position.set(0, .384, 1.98); m.frustumCulled = false; m.renderOrder = 6; m.visible = false; car.body.add(m); car.fm = { set opacity(a) { m.visible = a > .01; un.uA.value = a; }, turn: a => un.uR.value = a }; }
+  { // the headlights as they shine into the eye of someone in front of the car: only seen when the car drives alone (watch.js)
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-.65, .67, -2.0, .65, .67, -2.0], 3)); const un = { uF: FINE, uA: { value: 1 }, h: { value: 600 } }, m = car.flare = new T.Points(g, new T.ShaderMaterial({ uniforms: un, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      vertexShader: 'uniform float uA,h;varying float a;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vec3 e=normalize(-p.xyz),f=normalize((modelViewMatrix*vec4(0.,-.03,-1.,0.)).xyz);float k=max(0.,dot(e,f));a=uA*(k*k*k*.30+.70*pow(k,24.));if(a<.004){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}p.xyz+=e*.14;gl_Position=projectionMatrix*p;gl_PointSize=clamp((.5+1.5*a)*h*.5*projectionMatrix[1][1]/-p.z,6.,h*.5);}',
+      fragmentShader: 'uniform float uF;varying float a;void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);if(r>1.)discard;gl_FragColor=vec4((vec3(1.,.96,.88)*exp(-r*70.)*5.+vec3(1.,.86,.66)*(exp(-r*14.)*.5+.10*(1.-r)*(1.-r)))*a,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\ngl_FragColor.rgb*=1.-.68*uF;}' }));
+    m.frustumCulled = false; m.renderOrder = 6; m.visible = false; m.onBeforeRender = R => { un.h.value = (R.getRenderTarget() || R.domElement).height; }; car.body.add(m);
+  }
   { // how much of the sky the car hides from the ground under and around it: rays from every spot against five boxes, one half worked out and the other mirrored
     const w = 48, h = 96, W = 3.4, H = 6, RAYS = 128, box = [[-.92, .17, -2.1, .92, .85, 2.05], [-.68, .85, -1.1, .68, 1.42, 1.7], ...car.wheels.map(o => [o.x - .11, 0, o.z - .22, o.x + .11, .6, o.z + .22])], dir = Array.from({ length: RAYS }, (_, i) => { const r = Math.sqrt((i + .5) / RAYS), a = i * 2.399963; return [Math.cos(a) * r, Math.sqrt(1 - r * r), Math.sin(a) * r]; });
     const e = document.createElement('canvas'); e.width = w; e.height = h; const g = e.getContext('2d'), d = g.createImageData(w, h);
@@ -111,18 +118,18 @@ async function loadCar() { carPart(0);
 // ---------- state ----------
 const G = window.__rally = { mode: 'load', t: 0, clock: 0, pen: 0, count: 0, splits: [], rec: [], best: null, noteI: 0, auto: false, c: null };
 const snd = new Sound(); snd.mute = !!store.get('mute', false); const pads = new Pads(touch, store.get('touch', {}), v => store.set('touch', v));
-const full = new Screen({ get: () => pads.set.full, set: v => { pads.set.full = v; pads.save(pads.set); pads.mark(); } }, () => pause(true)); pads.onfull = on => on ? full.enter() : full.exit(); // leaving full screen pauses: the picture just changed shape under the player's hands
+const full = new Screen({ get: () => pads.set.full, set: v => { pads.set.full = v; pads.save(pads.set); pads.mark(); } }, () => { if (!G.watch) pause(true); }); pads.onfull = on => on ? full.enter() : full.exit(); // leaving full screen pauses: the picture just changed shape under the player's hands
 let built = '', carIn = null; const wait = ms => new Promise(r => setTimeout(r, ms));
 async function prepare() { // builds the chosen stage and light
-  const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = true; go.textContent = '載入中'; await wait(40);
+  const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = $('auto').disabled = true; go.textContent = '載入中'; await wait(40);
   setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); let next = st; await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar(), opt.q === '1' || loadLess(), wait(0).then(() => { if (st?.id !== opt.stage) next = buildStage(opt.stage); }) /* the way itself needs no pictures */]); carDetail(opt.q === '1', 'menu'); if (opt.q === '1') loadLess().catch(() => { }); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; st = next; plan = speedPlan(st, 7.2 * (look.grip || 1)); if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
   dry_.value = look.rain ? 0 : 1; skyO = sky(look, scene); if (look.hills !== false) skyO.add(ridges(st, look, pictures().hills)); haze(look); strip?.dispose(); strip = treeStrip(R, stripMaterials(), look, TREE, rng(7)); mirror.uStrip.value = strip.texture; mirror.uLit.value.setScalar(1); if (opt.q !== '1') { glow.free(); film.free(); } scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
   { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : look.rain ? 0x24231f : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); envT?.dispose(); envT = e; surround(R, e); scene.environment = e.texture; scene.environmentIntensity = look.env; f.geometry.dispose(); f.material.dispose(); p.dispose(); }
-  const night = opt.time === 'night', lamps = opt.time !== 'dusk'; FINE.value = opt.q === '1' && film.ok ? 1 : 0; beam.intensity = night ? 1500 : 0; beam.visible = night; MAT.lamp.emissiveIntensity = lamps ? 5 : 1.8; MAT.proj.emissiveIntensity = lamps ? 6 : .1;
+  const night = opt.time === 'night', lamps = opt.time !== 'dusk'; FINE.value = opt.q === '1' && film.ok ? 1 : 0; beam.intensity = night ? BEAM : 0; beam.visible = night; MAT.lamp.emissiveIntensity = lamps ? 5 : 1.8; MAT.proj.emissiveIntensity = lamps ? 6 : .1;
   world = buildWorld(st, look, scene, opt.q === '1'); shade.stage(world.root, st, look.dir, opt.time === 'night' ? .022 : 0); dust ||= new Dust(scene, touch ? 260 : 520); spray ||= new Spray(scene, touch ? 170 : 300); { const [a, b, k] = look.dust; spray.c.setRGB(a * .40, b * .36 + a * .02, k * .32 + a * .03).multiplyScalar(opt.time === 'night' ? .55 : 1); spray.clear(); } // muddy water under the light of this weather
   tracks ||= new Tracks(scene); dust.m.uniforms.c.value.setRGB(...look.dust); dust.m.uniforms.uW.value = look.rain ? .95 : .66; /* thin mist before a grey day needs no more weight */ dust.clear(); tracks.clear(); size();
   await shaders();
-  tell('打開車燈，準備出發', .95); await wait(60); built = key; G.st = st; G.c = fresh(); G.c.x0 = 0; loadBest(); go.disabled = false; go.textContent = '出發'; menuCam = 0;
+  tell('打開車燈，準備出發', .95); await wait(60); built = key; G.st = st; G.c = fresh(); G.c.x0 = 0; loadBest(); go.disabled = $('auto').disabled = false; go.textContent = '出發'; menuCam = 0;
 }
 // Has the graphics driver build all shaders of the stage, side by side where it can. Left to the picture that first needs one, that picture would come late.
 async function shaders() {
@@ -136,8 +143,9 @@ async function open() { cover(!built); hold(); try { await prepare(); menu(); dr
 function show(id) { for (const k of ['menu', 'pause', 'end']) $(k).hidden = k !== id; $('hud').hidden = id === 'menu' || id === 'end'; pads.clear(); padsUI(); size(); }
 function padsUI() { $('touch').hidden = !pads.on; document.body.classList.toggle('touch', pads.on); } pads.onswitch = padsUI;
 function begin() { if (!st || !world) return; snd.start(); full.start(); store.set('opt', opt); G.c = fresh(); G.mode = 'count'; G.count = 3.6; G.clock = G.pen = 0; G.splits = []; G.rec = []; G.noteI = 0; G.spoke = -1; dirt.value = 0; spray.clear(); dust.clear(); tracks.clear(); camV.set(0, 0, 0); camInit = true; $('split').textContent = ''; show(''); cvs.focus(); hud(true); }
-function menu() { G.mode = 'menu'; G.c = fresh(); place(G.c, st, st.start + 15); dirt.value = .1; snd.idle(); show('menu'); }
+function menu() { unwatch(); G.mode = 'menu'; G.c = fresh(); place(G.c, st, st.start + 15); dirt.value = .1; snd.idle(); show('menu'); }
 function pause(on) { // works at any moment of a run, also while counting back in
+  if (G.watch) { freeze(on); return; }
   if (on && (G.mode === 'run' || G.mode === 'count' || G.res > 0)) { if (G.mode !== 'pause') G.back = G.mode; G.mode = 'pause'; G.res = 0; $('msg').textContent = ''; $('ptxt').textContent = `${st.def.name}　已跑 ${fmt(G.clock + G.pen)}`; show('pause'); snd.idle(); $('pgo').focus(); }
   else if (!on && G.mode === 'pause' && !G.res) { show(''); cvs.focus(); last = 0; snd.start(); if (pads.on && G.back === 'run') { G.res = 3 * BEAT; flash('3', BEAT, true); snd.beep(440, .12); } else G.mode = G.back; }
 }
@@ -151,22 +159,45 @@ function finish() {
   if (!G.auto && (!old || total < old.t)) { G.best = { t: total, sp: G.splits, g: G.rec }; store.set(bkey(), G.best); menuUI(); } setTimeout(() => { if (G.mode === 'end') { show('end'); $('ego').focus(); } }, 1500);
 }
 
+// ---------- self-driving, to enjoy the view (watch.js) ----------
+// A run without a clock: no record, no medal and no ghost, and nothing of the player's settings changes. After the finish it starts anew by itself.
+const eyes = new Watch(cvs, { tap: () => awake(document.body.classList.contains('quiet')), use: () => awake(true) }); let quiet = 0, tipT = 0, slowT = 0, lock = null;
+function ride() { if (!st || !world) return; snd.start(); full.start(); G.watch = true; document.body.classList.add('watch'); eyes.stage(st, world.near); eyes.sight = look.fogD > .02 ? 44 : 1e9; car.flare.visible = opt.time !== 'dusk'; car.flare.material.uniforms.uA.value = opt.time === 'night' ? 1 : .7; eyes.pick(0, true); eyes.start(); off(st.start - 6); show(''); $('msg').textContent = ''; flashT = 0; $('split').textContent = ''; $('veil').classList.remove('on'); chips(); freeze(false); tip(); awake(true); stayOn(); cvs.focus(); }
+function off(s) { G.c = fresh(); place(G.c, st, Math.max(st.start - 6, s)); G.mode = 'run'; G.gone = G.dark = slowT = lost = acc = 0; was.c = null; G.clock = G.pen = 0; G.splits = []; G.rec = []; if (s < st.start) dirt.value = 0; spray.clear(); dust.clear(); tracks.clear(); eyes.cut = true; eyes.spot = null; }
+function unwatch() { if (!G.watch) return; G.watch = G.still = false; eyes.stop(); car.flare.visible = false; if (beam.visible) beam.intensity = BEAM; document.body.classList.remove('watch', 'quiet', 'still'); snd.near = 1; $('veil').classList.remove('on'); lock?.release?.().catch?.(() => { }); lock = null; }
+function freeze(on) { G.still = on; document.body.classList.toggle('still', on); const b = $('bpau'); b.querySelector('span').textContent = on ? '繼續' : '暫停'; b.setAttribute('aria-label', on ? '繼續' : '暫停'); b.querySelector('path').setAttribute('d', on ? 'M4 2l12 7-12 7z' : 'M3 2h4v14H3zM11 2h4v14h-4z'); if (on) snd.idle(); else if (G.watch) { snd.start(); last = 0; } if (G.watch) awake(true); }
+function awake(on) { quiet = on ? 4.5 : 0; document.body.classList.toggle('quiet', !on); } // the buttons go after a while, a touch brings them back
+function tip() { const e = $('whint'); e.textContent = pads.on ? '單指拖曳轉動視角，雙指開合拉近或拉遠' : curPad ? '搖桿轉動視角，RT 拉近、LT 拉遠，Y 換視角' : '按住滑鼠拖曳轉動視角，滾輪拉近或拉遠'; tipT = 7; e.hidden = false; }
+const view = i => { eyes.pick(i, false); chips(); awake(true); stale = 1; };
+function chips() { const b = $('wviews'); if (!b.children.length) VIEWS.forEach((v, i) => { const e = document.createElement('button'); e.textContent = v.name; e.onclick = () => { view(i); cvs.focus(); }; b.append(e); }); [...b.children].forEach((e, i) => e.setAttribute('aria-pressed', i === eyes.view)); }
+async function stayOn() { try { const l = await navigator.wakeLock?.request('screen'); if (G.watch) lock = l; else l?.release(); } catch { } } // nobody touches the screen for minutes: it should not go dark
+document.addEventListener('visibilitychange', () => { if (!document.hidden && G.watch) stayOn(); });
+function watching(dt) { // called for each picture
+  if (quiet > 0 && (quiet -= dt) <= 0 && !document.body.classList.contains('pad')) awake(false); if (tipT > 0 && (tipT -= dt) <= 0) $('whint').hidden = true;
+  { const p = curPad, dead = v => Math.abs(v || 0) > .14 ? v : 0, b = i => p?.buttons[i]?.value || 0, x = (K.r ? 1 : 0) - (K.l ? 1 : 0) + (p ? dead(p.axes[0]) + dead(p.axes[2]) + b(15) - b(14) : 0), y = (K.g ? 1 : 0) - (K.b ? 1 : 0) + (p ? -dead(p.axes[1]) - dead(p.axes[3]) + b(12) - b(13) : 0), z = (K.in ? 1 : 0) - (K.out ? 1 : 0) + b(7) - b(6); if (x || y || z) eyes.steer(-clamp(x, -1, 1), clamp(y, -1, 1), clamp(z, -1, 1), dt); }
+  if (G.still) return; const c = G.c; slowT = G.gone ? 0 : Math.abs(c.w) < 1 ? slowT + dt : 0; if (c.s >= st.finish) G.gone += dt || .001;
+  if (!G.dark && (G.gone > 2.6 || slowT > 4)) { G.dark = .001; $('veil').classList.add('on'); } // through black to the start, or on from here if the car hangs somewhere
+  if (G.dark && (G.dark += dt) > .75) { off(G.gone ? st.start - 6 : c.s + 4); $('veil').classList.remove('on'); }
+}
+
 // ---------- input ----------
 const K = {}, map = { ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', Space: 'h' };
-addEventListener('keydown', e => { const k = map[e.code]; if (k && (G.mode === 'run' || G.mode === 'count')) { K[k] = 1; pads.use(false); e.preventDefault(); return; } if (e.repeat) return; if (e.code === 'KeyC') camNext(); else if (e.code === 'KeyR') rescue(); else if (e.code === 'KeyM') muteT(); else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey) full.toggle(); else if (e.code === 'KeyP' || e.code === 'Escape') pause(G.mode !== 'pause' || G.res > 0); });
-addEventListener('keyup', e => { const k = map[e.code]; if (k) K[k] = 0; }); addEventListener('blur', () => { for (const k in K) K[k] = 0; pads.clear(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
-matchMedia('(orientation:portrait)').addEventListener('change', () => { if (pads.on && !full.ours()) pause(true); }); // the picture just changed shape under the player's hands
+const ZOOM = { Equal: 'in', NumpadAdd: 'in', KeyE: 'in', Minus: 'out', NumpadSubtract: 'out', KeyQ: 'out' };
+function watchKey(e, k) { awake(true); if (k === 'h') { if (e.target.closest?.('button')) return true; if (!e.repeat) freeze(!G.still); } else if (k || ZOOM[e.code]) K[k || ZOOM[e.code]] = 1; else if (/^(Digit|Numpad)[1-9]$/.test(e.code) && VIEWS[e.code.slice(-1) - 1]) view(e.code.slice(-1) - 1); else if (e.code === 'KeyC') view(eyes.view + 1); else return e.code === 'KeyR'; e.preventDefault(); return true; }
+addEventListener('keydown', e => { const k = map[e.code]; if (G.watch && !e.ctrlKey && !e.metaKey && !e.altKey && watchKey(e, k)) return; if (k && (G.mode === 'run' || G.mode === 'count')) { K[k] = 1; pads.use(false); e.preventDefault(); return; } if (e.repeat) return; if (e.code === 'KeyC') camNext(); else if (e.code === 'KeyR') rescue(); else if (e.code === 'KeyM') muteT(); else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey) full.toggle(); else if (e.code === 'KeyP' || e.code === 'Escape') pause(paused()); });
+addEventListener('keyup', e => { const k = map[e.code] || ZOOM[e.code]; if (k) K[k] = 0; }); addEventListener('blur', () => { for (const k in K) K[k] = 0; pads.clear(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+matchMedia('(orientation:portrait)').addEventListener('change', () => { if (pads.on && !full.ours() && !G.watch) pause(true); }); // the picture just changed shape under the player's hands
 let curPad = null; const ctlOut = { steer: 0, gas: 0, brake: 0, hand: false };
 function control() { const t = pads.v; let s = (K.l ? 1 : 0) - (K.r ? 1 : 0) || t.steer, gas = K.g ? 1 : t.gas, brake = K.b ? 1 : t.brake, hand = !!K.h || t.hand; const p = curPad; if (p) { const a = p.axes[0] || 0; if (Math.abs(a) > .2 || p.buttons[7]?.value > .2 || p.buttons[6]?.value > .2) rumble.used = 1; if (s || gas || brake) rumble.used = 0; if (Math.abs(a) > .1) s = -Math.sign(a) * ((Math.abs(a) - .1) / .9) ** 1.3; gas = Math.max(gas, p.buttons[7]?.value || 0); brake = Math.max(brake, p.buttons[6]?.value || 0); hand ||= padMenu.hand(p); if ((p.buttons[7]?.value || 0) > .3) pads.use(false); } ctlOut.steer = s; ctlOut.gas = gas; ctlOut.brake = brake; ctlOut.hand = hand; return ctlOut; }
-const rumble = new Rumble();
+const rumble = new Rumble(), paused = () => G.watch ? !G.still : G.mode !== 'pause' || G.res > 0; // what the pause key asks for
 const camNext = () => { opt.cam = (opt.cam + 1) % 3; store.set('opt', opt); camInit = true; };
 const muteT = () => { snd.setMute(!snd.mute); store.set('mute', snd.mute); $('pmu').textContent = snd.mute ? '開啟聲音' : '關閉聲音'; };
-$('bcam').onclick = camNext; $('bres').onclick = rescue; $('bpau').onclick = () => pause(true); $('pgo').onclick = () => { full.start(); pause(false); }; $('pre').onclick = $('ego').onclick = begin; $('pme').onclick = $('eme').onclick = menu; $('pmu').onclick = muteT; $('pmu').textContent = snd.mute ? '開啟聲音' : '關閉聲音'; $('go').onclick = begin;
+$('bcam').onclick = camNext; $('bres').onclick = rescue; $('bpau').onclick = () => pause(paused()); $('bquit').onclick = menu; $('auto').onclick = ride; $('pgo').onclick = () => { full.start(); pause(false); }; $('pre').onclick = $('ego').onclick = begin; $('pme').onclick = $('eme').onclick = menu; $('pmu').onclick = muteT; $('pmu').textContent = snd.mute ? '開啟聲音' : '關閉聲音'; $('go').onclick = begin;
 $('enx').onclick = async () => { opt.stage = opt.stage === 'forest' ? 'mountain' : 'forest'; menuUI(); show('menu'); G.mode = 'load'; await open(); };
 function menuUI() { const b = $('pstage'); b.textContent = ''; for (const id in STAGES) { const e = document.createElement('button'), s = document.createElement('strong'), rec = store.get(bkey(id), null); e.id = 's-' + id; s.textContent = STAGES[id].name; e.append(s, STAGES[id].sub, document.createElement('br'), rec ? `最佳 ${fmt(rec.t)}` : `金牌 ${fmt(medals(id)[0])}`); e.setAttribute('aria-pressed', opt.stage === id); e.onclick = () => pickO('stage', id); b.append(e); } for (const [w, k] of [['ptime', 'time'], ['passist', 'assist'], ['pq', 'q']]) for (const e of $(w).children) { e.setAttribute('aria-pressed', opt[k] === e.dataset.v); e.onclick = () => pickO(k, e.dataset.v); } }
 let busy = Promise.resolve(); function pickO(k, v) { if (G.mode !== 'menu' || opt[k] === v) return; opt[k] = v; store.set('opt', opt); menuUI(); if (k === 'assist') return; G.mode = 'load'; busy = busy.then(open); }
 
-const padMenu = new PadMenu(() => $('tset').open ? $('tset') : ['menu', 'pause', 'end'].map($).find(e => !e.hidden) || null, { pause: () => pause(G.mode !== 'pause' || G.res > 0), camera: camNext, rescue, back(box, start) {
+const padMenu = new PadMenu(() => $('tset').open ? $('tset') : ['menu', 'pause', 'end'].map($).find(e => !e.hidden) || null, { pause: () => pause(paused()), camera: () => G.watch ? view(eyes.view + 1) : camNext(), rescue: () => G.watch || rescue(), leave: () => { if (G.watch) menu(); }, back(box, start) {
   if (box.id === 'tset') box.close(); else if (box.id === 'pause') pause(false); else if (start) box.querySelector('.go:not(:disabled)')?.click(); else if (box.id === 'end') menu(); } });
 
 // ---------- pace notes ----------
@@ -205,6 +236,7 @@ function inside(on) { // in the driver's seat the car itself is hidden once its 
   if (full) cock.update(car.body, look, HA, G.v.steer * 4.2, { gear: G.c.w < -.5 ? 'R' : G.c.gear, kmh: Math.round(Math.hypot(G.c.w, G.c.u) * 3.6), rpm: clamp(G.c.rpm, 0, 1), time: fmt(G.clock + G.pen), left: Math.max(0, Math.round((st.finish - G.c.s) / 10) * 10) }, G.t);
 }
 function camera(dt) {
+  if (G.watch) { if (cam.view) cam.clearViewOffset(); carDetail(opt.q === '1', 'menu'); inside(VIEWS[eyes.view].id === 'in'); if (eyes.place(G.v, car.body, cam, dt, innerWidth < innerHeight)) film.fresh = true; if (beam.visible) { const c = G.v, k = clamp(-(Math.sin(c.yaw) * (cam.position.x - c.x) + Math.cos(c.yaw) * (cam.position.z - c.z)) / 26, 0, 1); beam.intensity = BEAM * (1 - .78 * k); } /* made for the driver's eye; to someone standing in it, the road would be plain white */ cam.updateProjectionMatrix(); camInit = true; return; }
   const c = G.v, v = Math.hypot(c.w, c.u);
   if (G.mode === 'menu' || G.mode === 'load') { menuCam += dt * (calm ? 0 : .10); carDetail(opt.q === '1', 'menu'); inside(false); const wide = innerWidth > 900, a = c.yaw + Math.PI + .62 + Math.sin(menuCam) * .42, d = wide ? 6.2 : innerWidth < innerHeight ? 9.6 : 6.8; camP.set(c.x + Math.sin(a) * d, c.y + 1.35, c.z + Math.cos(a) * d); const g = st ? st.ground(camP.x, camP.z, c.hint) + .5 : 0; camP.y = Math.max(camP.y, g); cam.position.copy(camP); cam.fov = 44; v1.set(c.x, c.y + .7, c.z); cam.lookAt(v1); if (wide) cam.setViewOffset(innerWidth, innerHeight, -210, 0, innerWidth, innerHeight); else if (innerWidth > innerHeight) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .32, 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .32, innerWidth, innerHeight); cam.updateProjectionMatrix(); camInit = true; return; }
   { const k = calm ? 0 : 1 - Math.exp(-dt * 5); if (camInit) push.f = push.s = 0; push.f += (clamp(c.ax, -22, 12) - push.f) * k; push.s += (clamp(c.ay, -13, 13) - push.s) * k; } const rough = calm ? 0 : v * .00055 * (c.air > 0 ? .2 : 1 + (1 - c.surf) * 2.5);
@@ -237,10 +269,10 @@ const MOVES = ['x', 'y', 'z', 'yaw', 'w', 'u', 'steer', 'gp', 'gr', 'sus', 'pitc
 function keep(c) { was.c = c; for (const k of MOVES) was[k] = c[k]; }
 function between(c, f) { Object.assign(seen, c); if (was.c === c && Math.hypot(c.x - was.x, c.z - was.z) < 2) for (const k of MOVES) seen[k] = was[k] + (c[k] - was[k]) * f; return seen; } // not after a jump to another place
 function tick() {
-  const c = G.c, run = G.mode === 'run'; let u = G.mode === 'count' ? { steer: 0, gas: 0, brake: 0, hand: false } : G.mode === 'end' ? { steer: robot(c, st, plan).steer, gas: 0, brake: c.w > 1 ? .8 : 0, hand: false } : G.auto ? robot(c, st, plan) : control();
+  const c = G.c, run = G.mode === 'run'; let u = G.mode === 'count' ? { steer: 0, gas: 0, brake: 0, hand: false } : G.mode === 'end' || (G.watch && c.s >= st.finish) ? { steer: robot(c, st, plan).steer, gas: 0, brake: c.w > 1 ? G.watch ? .7 : .8 : 0, hand: false } : G.auto || G.watch ? robot(c, st, plan) : control();
   G.gas = u.gas; G.brk = u.brake > 0 && c.w > .5; G.hand = u.hand; if (G.mode === 'count') { G.rev = control().gas; c.rpm += (.2 + .52 * G.rev - c.rpm) * .06; return; }
-  let landed = 0, hit = 0; step(c, st, u, DT, G.auto ? 1 : +opt.assist, world.near); landed = c.land; hit = c.hit; G.land = Math.max(G.land || 0, landed); G.hit = Math.max(G.hit || 0, hit);
-  if (!run) return; const before = G.clock; G.clock += DT; if (Math.floor(G.clock * 10) > Math.floor(before * 10) && G.rec.length < 3000) G.rec.push([+c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3)]);
+  let landed = 0, hit = 0; step(c, st, u, DT, G.auto || G.watch ? 1 : +opt.assist, world.near); landed = c.land; hit = c.hit; G.land = Math.max(G.land || 0, landed); G.hit = Math.max(G.hit || 0, hit);
+  if (!run || G.watch) return; const before = G.clock; G.clock += DT; if (Math.floor(G.clock * 10) > Math.floor(before * 10) && G.rec.length < 3000) G.rec.push([+c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3)]);
   const p = (c.s - st.start) / (st.finish - st.start), k = G.splits.length; if (k < 2 && p >= (k + 1) / 3) { const t = G.clock + G.pen; G.splits.push(t); const b = G.best && G.best.sp[k]; $('split').textContent = b ? sgn(t - b) : fmt(t); $('split').className = b ? (t < b ? 'dn' : 'up') : ''; snd.beep(b && t > b ? 520 : 880, .16); setTimeout(() => $('split').textContent = '', 3500); }
   if (Math.abs(c.off) > 34 || c.dist > 45) { lost += DT; if (lost > .6) { lost = 0; rescue(); } } else lost = 0;
   if (c.s >= st.finish) finish();
@@ -248,24 +280,24 @@ function tick() {
 let last = 0, acc = 0, padT = 0, shown = -1; // shown: the camera of the last picture
 const _wayL = { i: 0, a: 0, t: 0, s: 0, off: 0, d: 0, th: 0 };
 function frame(now) {
-  requestAnimationFrame(frame); curPad = firstPad(); padMenu.frame(Math.min(.1, padT ? (now - padT) / 1000 : 0)); padT = now; if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; const real = Math.min(dt, .5); if (dt > .1) dt = .1; if (G.mode === 'pause' && !G.res && !stale && shown === opt.cam) return; /* the picture stands still: rest */ if (shown !== opt.cam) size(); draw(dt); stale = Math.max(0, stale - 1); shown = opt.cam;
-  if (G.mode === 'run') pace.frame(real); else pace.rest(); // keep it fluid on slower machines
+  requestAnimationFrame(frame); curPad = firstPad(); padMenu.frame(Math.min(.1, padT ? (now - padT) / 1000 : 0)); padT = now; if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; const real = Math.min(dt, .5); if (dt > .1) dt = .1; if (G.mode === 'pause' && !G.res && !stale && shown === opt.cam) return; /* the picture stands still: rest */ if (G.watch) { watching(real); if (G.still) { if (eyes.busy) stale = opt.q === '1' ? 12 : 1; if (!stale && shown === opt.cam) return; } } if (shown !== opt.cam) size(); draw(dt); stale = Math.max(0, stale - 1); shown = opt.cam;
+  if (G.mode === 'run' && !G.still) pace.frame(real); else pace.rest(); // keep it fluid on slower machines
 }
 function draw(dt, render = true) {
-  const c = G.c; G.t += dt; G.land = G.hit = 0; if (G.res > 0) countIn(dt); const th = G.mode !== 'count' && !(G.res > 0); if (th !== pThint) { pThint = th; H_THINT.hidden = th; }
+  const c = G.c, still = G.watch && G.still; if (!still) G.t += dt; G.land = G.hit = 0; if (G.res > 0) countIn(dt); const th = G.mode !== 'count' && !(G.res > 0); if (th !== pThint) { pThint = th; H_THINT.hidden = th; }
   if (G.mode === 'count') { const b = Math.ceil(G.count - .001); G.count -= dt; const a = Math.ceil(G.count - .001); if (G.count > 3) { } else if (a !== b || b > 3) { if (a >= 1 && a <= 3) { flash(String(a), 1.1, true); snd.beep(440, .18); } } if (G.count <= 0) { G.mode = 'run'; flash('GO', .9, true); snd.beep(880, .5); } }
-  if (G.mode === 'run' || G.mode === 'count' || G.mode === 'end') { acc += dt; let n = 0; while (acc >= DT && n < 14) { keep(c); tick(); acc -= DT; n++; } if (n >= 14) acc = 0; c.land = G.land; c.hit = G.hit; }
+  if (!still && (G.mode === 'run' || G.mode === 'count' || G.mode === 'end')) { acc += dt; let n = 0; while (acc >= DT && n < 14) { keep(c); tick(); acc -= DT; n++; } if (n >= 14) acc = 0; c.land = G.land; c.hit = G.hit; }
   const v = G.v = between(c, clamp(acc / DT, 0, 1));
   if (flashT > 0 && (flashT -= dt) <= 0) H_MSG.textContent = '';
-  if (G.mode !== 'pause') { pose(); if (G.mode === 'run' || G.mode === 'end') { effects(dt); if (!calm) rumble.feel(dt, c, scrape(c, Math.hypot(c.w, c.u)), G.mode === 'run'); } dust.go.set(-Math.sin(v.yaw) * v.w, 0, -Math.cos(v.yaw) * v.w); spray.go.copy(dust.go); dust.step(dt); spray.step(dt); }
-  const gh = car.ghost, g = G.best && G.best.g; if (gh) { const q = Math.max(0, G.clock - DT + acc) * 10, i = Math.floor(q), f = q - i; gh.visible = !!(g && G.mode === 'run' && g[i + 1]); if (gh.visible) { const a = g[i], b = g[i + 1]; gh.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - .02, a[2] + (b[2] - a[2]) * f); gh.rotation.y = a[3] + (b[3] - a[3]) * f; if (gh.position.distanceTo(car.root.position) < 4) gh.visible = false; } }
+  if (G.mode !== 'pause' && !still) { pose(); if (G.mode === 'run' || G.mode === 'end') { effects(dt); if (!calm) rumble.feel(dt, c, scrape(c, Math.hypot(c.w, c.u)), G.mode === 'run' && !G.watch); } if (G.watch) dust.go.copy(eyes.go); else dust.go.set(-Math.sin(v.yaw) * v.w, 0, -Math.cos(v.yaw) * v.w); spray.go.copy(dust.go); dust.step(dt); spray.step(dt); }
+  const gh = car.ghost, g = G.best && G.best.g; if (gh) { const q = Math.max(0, G.clock - DT + acc) * 10, i = Math.floor(q), f = q - i; gh.visible = !!(g && G.mode === 'run' && !G.watch && g[i + 1]); if (gh.visible) { const a = g[i], b = g[i + 1]; gh.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - .02, a[2] + (b[2] - a[2]) * f); gh.rotation.y = a[3] + (b[3] - a[3]) * f; if (gh.position.distanceTo(car.root.position) < 4) gh.visible = false; } }
   car.root.updateMatrixWorld(); camera(dt || .016); skyO.position.copy(cam.position); shade.follow(v.x, v.y, v.z, v.yaw, dt);
-  world.update(G.t, v, cam.position); if (G.mode === 'run' || G.mode === 'count') { hud(); snd.engine(c.rpm, G.gas || (G.mode === 'count' ? G.rev : c.w < -.8 && c.brk) || 0, Math.hypot(c.w, c.u), scrape(c, Math.hypot(c.w, c.u)), c.air > 0, c.surf, c.shift > 0, !!look.rain, c.gear, c.wet); }
+  world.update(G.t, v, cam.position, G.watch ? eyes : null); if (G.watch) snd.near = 1 / (1 + Math.max(0, eyes.far - 8) / 16); if (!still && (G.mode === 'run' || G.mode === 'count')) { if (!G.watch) hud(); snd.engine(c.rpm, G.gas || (G.mode === 'count' ? G.rev : c.w < -.8 && c.brk) || 0, Math.hypot(c.w, c.u), scrape(c, Math.hypot(c.w, c.u)), c.air > 0, c.surf, c.shift > 0, !!look.rain, c.gear, c.wet); }
   { const L = st.locate(v.x, v.z, v.hint, _wayL); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
   if (render) shoot(dt);
 }
 function shoot(dt) { if (opt.q !== '1') { film.plain(scene, cam); return; } film.draw(scene, cam, { dt, car: car.body, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, sun: [...look.dir, look.near ?? 0], t: G.t }, (from, u) => glow.draw(cam, look, cock.root.visible ? .4 : 1, from, u)); }
-Object.assign(G, { surround, pads, pause, cock, shade, pace, draw, paint: shoot, film, begin, menu, opt, prepare, R, scene, cam, car, spray: () => spray, water });
+Object.assign(G, { eyes, ride, surround, pads, pause, cock, shade, pace, draw, paint: shoot, film, begin, menu, opt, prepare, R, scene, cam, car, spray: () => spray, water });
 
 // ---------- start ----------
 menuUI(); show('menu'); size(); requestAnimationFrame(frame);

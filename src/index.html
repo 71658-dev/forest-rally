@@ -101,6 +101,14 @@ window.loadFailed = t => { const l = document.getElementById('load'); l.hidden =
 #thint{position:absolute;left:50%;top:30%;transform:translateX(-50%);padding:5px 14px;background:var(--navy);font-weight:700;font-size:16px;white-space:nowrap;text-shadow:none}
 body:not(.touch) #thint{display:none}
 @media(min-width:740px) and (min-height:700px){#touch{--h:min(calc(230px*var(--k)),34vh);--w:min(calc(112px*var(--k)),16vw);bottom:max(7vh,env(safe-area-inset-bottom))}#tsteer{width:min(calc(280px*var(--k)),36vw);height:calc(124px*var(--k));--tr:min(calc(118px*var(--k)),15.1vw)}} /* tablets are held further up */
+body.watch :is(#clock,#notes,#prog,#speed,#touch,#thint,#msg,#bcam,#bres),body:not(.watch) :is(#bquit,#wviews,#whint){display:none!important}
+body.watch #view{cursor:grab}body.watch #view:active{cursor:grabbing}
+#wviews{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto;max-width:calc(100% - 24px)}
+#wviews button{flex:1 1 auto;padding:0 clamp(7px,2.2vw,18px);background:#10234acc;font-size:clamp(14px,2.2vw,16px);white-space:nowrap}
+#wviews button[aria-pressed=true]{background:var(--wh);color:var(--navy);text-shadow:none}
+#whint{position:absolute;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 60px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 28px);padding:6px 14px;background:#10234ab8;font:700 16px/1.45 'Noto Sans TC',sans-serif;text-align:center;text-shadow:none}
+#top,#wviews{transition:opacity .35s}body.quiet :is(#top,#wviews):not(:focus-within){opacity:0}body.quiet :is(#top,#wviews),body.quiet :is(#top,#wviews) *{pointer-events:none}
+#veil{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s}#veil.on{opacity:1}
 .touch #prog{top:max(14px,env(safe-area-inset-top));height:min(34vh,220px);transform:none}
 .touch #speed{bottom:auto;right:max(16px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 54px)}.touch #kmh{font-size:48px}.touch #rpm{width:90px}
 @media(orientation:landscape){.touch #speed{left:calc(max(18px,env(safe-area-inset-left)) + 24px);right:auto;top:max(14px,env(safe-area-inset-top));text-align:left}.touch #rpm{margin-left:0}#thint{top:calc(max(10px,env(safe-area-inset-top)) + 52px)}}
@@ -108,18 +116,21 @@ body:not(.touch) #thint{display:none}
 @media(max-width:560px){.touch #notes{top:150px}#top button{padding:0 10px;font-size:14px}#top #bpau,#top .full{padding:0 13px}#bpau span{display:none}#clock{left:max(30px,env(safe-area-inset-left));transform:none;text-align:left}#split{margin-left:0}}
 @media(max-width:380px){#top{gap:4px}#top button{padding:0 7px}#top #bpau,#top .full{padding:0 12px}.touch #time{font-size:28px;padding:3px 8px 5px}}
 </style>
+<div id="veil"></div>
 <div id="hud" hidden>
   <div id="clock"><div id="time">0:00.00</div><div id="split" aria-live="polite"></div></div>
   <div id="notes"></div>
   <div id="prog" aria-hidden="true"><i></i></div>
   <div id="msg" aria-live="assertive"></div>
   <div id="speed"><div id="kmh">0</div><div id="unit"><span id="gear">1</span> 檔　km/h</div><div id="rpm"><i></i></div></div>
-  <div id="top"><button id="bcam">視角</button><button id="bres">回賽道</button><button id="bpau" aria-label="暫停"><svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg><span>暫停</span></button><button class="full" aria-label="全螢幕"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M2 7V2h5M16 7V2h-5M2 11v5h5M16 11v5h-5"/></svg></button></div>
+  <div id="top"><button id="bcam">視角</button><button id="bres">回賽道</button><button id="bquit">主選單</button><button id="bpau" aria-label="暫停"><svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg><span>暫停</span></button><button class="full" aria-label="全螢幕"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M2 7V2h5M16 7V2h-5M2 11v5h5M16 11v5h-5"/></svg></button></div>
   <div id="touch" hidden>
     <div id="tsteer" data-p="steer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M15 4 7 12l8 8"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m9 4 8 8-8 8"/></svg></div>
     <div id="tped"><div id="tcol"><div id="thand" data-p="hand">手煞車</div><div id="tbrake" data-p="brake"><i></i><span class="tick"></span><b>煞車</b><output></output></div></div><div id="tgas" data-p="gas"><i></i><span class="tick"></span><b>油門</b><output></output></div></div>
   </div>
   <div id="thint" hidden></div>
+  <div id="whint" role="status" hidden></div>
+  <div id="wviews" role="group" aria-label="視角"></div>
 </div>
 
 <style>
@@ -148,11 +159,11 @@ kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin
 #fhelp{max-width:min(420px,100vw - 24px);padding:20px 22px;border:0;background:var(--navy);color:inherit}#fhelp::backdrop{background:#0a1730b8}#fhelp h2{margin:0 0 8px;font-weight:900;font-size:26px;line-height:1.1}
 #ebtn{position:sticky;bottom:0;background:var(--navy);box-shadow:0 0 0 6px var(--navy)}
 .touch .keys,body:not(.touch) .topen{display:none}
-#gorow{display:flex;gap:8px;margin-top:6px}#gorow .go{margin:0;flex:1}.touch #gorow{position:sticky;bottom:0;flex:none;background:var(--navy);box-shadow:0 0 0 6px var(--navy)}
+#gorow{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}#gorow .go{margin:0;flex:1}#auto{flex:1 0 100%;min-height:50px;font-size:18px}#auto span{margin-left:10px;font-weight:400;font-size:14px;opacity:.88}#auto:disabled{opacity:.6;cursor:progress}.touch #gorow{position:sticky;bottom:0;flex:none;background:var(--navy);box-shadow:0 0 0 6px var(--navy)}
 #tset{width:min(640px,100vw - 24px);max-height:calc(100% - 16px);margin:auto;padding:20px 22px;border:0;overflow:auto;background:var(--navy);color:inherit;touch-action:pan-y}#tset::backdrop{background:#0a1730b8}
 #tset h2{margin:0 0 10px;font-weight:900;font-size:26px;line-height:1.1}#tset h3{margin:0 0 5px;font-size:15px;font-weight:700}
 #tset .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 18px}#tset .pick{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr;margin:0}#tok{position:sticky;bottom:0;margin-top:14px;box-shadow:0 0 0 6px var(--navy)}
-@media(max-height:620px){.sheet{padding-top:14px;padding-bottom:12px}.keys,#menu p{display:none}#menu h1{font-size:28px;margin-bottom:8px}.pick{gap:6px;margin-bottom:6px}.pick button{padding:6px 12px}.go{min-height:48px;margin-top:2px}}
+@media(max-height:620px){#gorow{flex-wrap:nowrap}#auto{flex:0 0 auto;min-height:48px}#gorow .topen{order:1}#auto{font-size:16px}#auto span{display:none}.sheet{padding-top:14px;padding-bottom:12px}.keys,#menu p{display:none}#menu h1{font-size:28px;margin-bottom:8px}.pick{gap:6px;margin-bottom:6px}.pick button{padding:6px 12px}.go{min-height:48px;margin-top:2px}}
 @media(max-height:520px){#ehead{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}#ehead h2{font-size:22px}#ehead .res{font-size:42px;margin:0}#medal{padding:2px 10px;font-size:14px}.sheet table{margin:4px 0 8px}#end td{padding:1px 0;font-size:14px}#end td+td{font-size:16px}#end .row{margin-top:6px}}
 @media(max-height:380px){#menu h1{position:absolute;clip-path:inset(50%)}}@media(max-height:480px){#tset{padding:12px 20px 14px}#tset h2{font-size:20px;margin-bottom:4px}#tset .set{gap:6px 18px}#tset h3{margin-bottom:2px}#tok{min-height:46px;margin-top:10px}}
 @media(orientation:portrait) and (max-width:899px){.sheet{width:100%}}
@@ -167,7 +178,7 @@ kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin
     <div class="pick sm" id="ptime"><button data-v="dusk">傍晚</button><button data-v="night">夜間</button><button data-v="fog">晨霧</button><button data-v="rain">雨天</button></div>
     <div class="pick sm" id="passist"><button data-v="1">輔助駕駛</button><button data-v="0">純手動甩尾</button></div>
     <div class="pick sm" id="pq"><button data-v="0">流暢畫質</button><button data-v="1">精細畫質</button></div>
-    <div id="gorow"><button class="go" id="go" disabled>載入賽車中</button><button class="alt topen">觸控設定</button></div>
+    <div id="gorow"><button class="go" id="go" disabled>載入賽車中</button><button class="alt topen">觸控設定</button><button class="alt" id="auto" disabled>自動駕駛<span>車子自己跑，你自由轉動視角</span></button></div>
     <p class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>或<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>駕駛　<kbd>空白鍵</kbd>手煞車　<kbd>C</kbd>視角　<kbd>R</kbd>回賽道　<kbd>P</kbd>暫停　<kbd>M</kbd>靜音　<kbd>F</kbd>全螢幕<br>手把：<kbd>A</kbd>選擇、手煞車　<kbd>Y</kbd>視角　<kbd>Back</kbd>回賽道　<kbd>Start</kbd>暫停<br>實景掃描素材：Poly Haven（CC0）<br>觀眾：Microsoft Rocketbox（<a href="LICENSE-rocketbox.txt" style="color:inherit">MIT 授權</a>）</p>
   </div>
 </div>
@@ -208,6 +219,7 @@ kbd{font:700 13px/1 var(--num);border:1px solid #ffffff66;padding:2px 6px;margin
 <link rel="modulepreload" href="stage.js">
 <link rel="modulepreload" href="touch.js">
 <link rel="modulepreload" href="trackside.js">
+<link rel="modulepreload" href="watch.js">
 <link rel="modulepreload" href="weather.js">
 <link rel="modulepreload" href="world.js">
 <script>window.early={};for(const u of 'car.json road_0.webp road_n_0.webp stones_0.webp stones_n_0.webp moss_0.webp moss_n_0.webp leaves_0.webp leaves_n_0.webp dry_0.webp dry_n_0.webp floor_0.webp floor_n_0.webp wetmud_0.webp wetmud_n_0.webp props.webp rock_0.webp rock_n_0.webp grain.webp bale_0.webp bale_n_0.webp house_0.webp house_n_0.webp timber_0.webp timber_n_0.webp cloth_n_0.webp signs_0.webp signs_n_0.webp trees_0.webp trees_n_0.webp trees2_0.webp trees2_n_0.webp'.split(' '))(early[u]=fetch(u)).catch(()=>{});</script>

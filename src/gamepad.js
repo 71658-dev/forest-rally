@@ -14,7 +14,7 @@ export class Rumble {
 }
 
 export class PadMenu {
-  // on: { pause, camera, rescue, back } ; layer(): the open sheet or dialog, or null while driving
+  // on: { pause, camera, rescue, leave, back } ; layer(): the open sheet or dialog, or null while driving
   constructor(layer, on) { this.layer = layer; this.on = on; this.down = {}; this.dir = ''; this.wait = 0; this.at = null; this.armed = true; addEventListener('pointerdown', () => this.mark(false), true); addEventListener('keydown', () => this.mark(false), true); }
   mark(v) { document.body.classList.toggle('pad', v); }
   // Buttons that were held when driving began or went on do not count until they are let go.
@@ -23,7 +23,7 @@ export class PadMenu {
     const p = firstPad(); if (!p) { this.down = {}; this.dir = ''; return; }
     const hit = i => { const d = !!p.buttons[i]?.pressed, was = this.down[i]; this.down[i] = d; return d && !was; };
     const ok = hit(0), back = hit(1), cam = hit(3), view = hit(8), start = hit(9), box = this.layer();
-    if (!box) { this.dir = ''; if (start) this.on.pause(); else if (cam) this.on.camera(); else if (view) this.on.rescue(); return; }
+    if (!box) { this.dir = ''; if (start) this.on.pause(); else if (cam) this.on.camera(); else if (view) this.on.rescue(); else if (back) this.on.leave(); return; }
     const x = p.axes[0] || 0, y = p.axes[1] || 0, b = i => p.buttons[i]?.pressed, dir = b(12) || y < -.6 ? 'up' : b(13) || y > .6 ? 'down' : b(14) || x < -.6 ? 'left' : b(15) || x > .6 ? 'right' : '';
     let move = false; if (dir !== this.dir) { this.dir = dir; this.wait = REPEAT[0]; move = !!dir; } else if (dir && (this.wait -= dt) <= 0) { this.wait = REPEAT[1]; move = true; }
     if (!move && !ok && !back && !start) return;
