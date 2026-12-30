@@ -23,7 +23,7 @@
 | 工具 | 負責的部分 |
 |---|---|
 | **Claude** | 遊戲設計、全部程式、車輛物理、賽段、畫面與介面、測試，以及操作 Blender 建模 |
-| **Gemini** | 概念圖，以及天空、星空、遠山、林地、灌木、泥濺、路面胎痕、沙塵、排氣管火焰的貼圖 |
+| **Gemini** | 概念圖，以及天空、星空、遠山、林地、灌木、泥濺、沙塵、排氣管火焰的貼圖 |
 | **Blender** | 製作 27 號賽車的 3D 模型，約 350 萬面，再減面成遊戲版本；雲杉、白樺、落葉松、花楸與四種灌木，由一根根針葉和葉片長成，再算成貼圖；充氣拱門、布條與旗子的皺褶由布料模擬算出 |
 
 森林與地面的實景素材、觀眾模型、引擎錄音、3D 程式庫和字型來自開放授權的專案，列在[素材授權](#素材授權)。
@@ -100,6 +100,7 @@ npm run build   # 重新產生離線版
 ### 天氣
 
 - **晨霧**：能見度低，要靠副駕報路。霧的濃淡會沿路變化。
+- **乾地與濕地**：每條賽道都有乾土和濕泥的路段，濕泥抓地力少 13%，水窪會映出天空和樹，車輪甩起的是泥水，不是沙塵。
 - **雨天**：路面較滑，抓地力少 12%，所以獎牌標準放寬 3 秒，最佳紀錄也和乾地分開。車輪會甩起水花，車內視角有雨刷。
 
 ### 手把
@@ -154,6 +155,7 @@ npm run build   # 重新產生離線版
 | `tools/blender/` | 樹木與灌木的產生程式：`trees.py` 用 Blender 長出植物並拍照，`pack.py` 合成遊戲貼圖 |
 | `tools/blender/car.py`、`tools/car-model.mjs` | 算出賽車的角落陰影、板件接縫與螺絲：先用 `car-model.mjs` 拆出模型，由 `car.py` 在 Blender 烘焙，再合回 `car.json` |
 | `tools/car-far.mjs` | 由 `car.json` 算出開車時用的精簡模型 `car_far.json`（約四分之一的三角形），賽車模型改過後要重跑 |
+| `tools/blender/ground.py` | 用 Blender 做出賽道的兩種路面：乾土（裂紋、碎石、淺胎痕）與濕泥（深胎痕、擠起的泥、積水的凹洞），拍成 `dry*` 與 `wetmud*` |
 | `tools/blender/cloth.py`、`gear.py`、`signs.py` | 用 Blender 模擬拱門、布條與旗子的皺褶，製作鼓風機、桿子、路牌與標竿，再由 `pack.py` 合成 |
 | `tools/starters.py` | 產生一開始用的小貼圖（`*_0.webp`），相關貼圖改過後要重跑 |
 
@@ -163,12 +165,13 @@ npm run build   # 重新產生離線版
 
 - 地面、植物與岩石：[Poly Haven](https://polyhaven.com)，CC0
 - 草叢與矮植物（`cards*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`）
+- 賽道的乾土與濕泥（`dry*`、`wetmud*`）：由 Claude 以 Blender 製作（`tools/blender/ground.py`），細沙粒取自 Poly Haven 的掃描（CC0）
 - 小木屋與瞭望台（`house*`、`homes.json`）：由 Claude 以 Blender 製作（`tools/blender/houses.py`）
 - 原木堆、倒木與樹樁（`timber*`）：由 Claude 以 Blender 製作（`tools/blender/timber.py`）
 - 拱門、布條、旗子、路牌與標竿（`cloth*`、`signs*`）：由 Claude 以 Blender 製作（`tools/blender/cloth.py`、`gear.py`、`signs.py`）
 - 稻草捆（`bale*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`）
 - 大石頭的裂縫、石粒（`grain.webp`）與石牆的石塊：由 Claude 以 Blender 製作（`tools/blender/rocks.py`），大石頭以 Poly Haven 的掃描為底
-- 天空、遠山、林地地面、泥濺、路面胎痕、沙塵與排氣管火焰（`sky_*`、`hills`、`floor*`、`mud`、`ruts*`、`dust`、`flame`）：以 Gemini 生成
+- 天空、遠山、林地地面、泥濺、沙塵與排氣管火焰（`sky_*`、`hills`、`floor*`、`mud`、`dust`、`flame`）：以 Gemini 生成
 - 賽車（`car.json`、`carpaint*`、`cockpit*`、`hands.json`）：由 Claude 操作 Blender 製作，角落陰影與板件接縫由 `tools/blender/car.py` 烘焙，車上的品牌與人名皆為虛構
 - 所有的樹與灌木（`trees*`、`near*`、`shrubs*`）：由 Claude 以 Blender 製作，樹皮紋理取自 `bark.webp`（Poly Haven，CC0）
 - 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT

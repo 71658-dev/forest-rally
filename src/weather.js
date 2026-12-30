@@ -7,16 +7,19 @@ import { mirror } from './air.js';
 // Changes the ground shader of world.js: everything darker and smoother, water standing in the wheel tracks and hollows.
 // The water shows the sky from the environment map and the forest from the strip of trees that the car paint uses too.
 export const WET = {
-  pars: hq => `uniform sampler2D uStrip; uniform float uT; float gN2;
+  dark: { value: .84 }, // how dark mud is; by night it is drawn brighter than it is, so that the road can still be seen
+  pars: hq => `uniform sampler2D uStrip; uniform vec3 uLit; uniform float uT,uMud; float gN2;
     vec2 ring(vec2 p,float r){ vec2 i=floor(p); vec3 h=fract(sin(vec3(dot(i,vec2(12.98,78.23)),dot(i,vec2(39.35,11.13)),dot(i,vec2(73.16,52.24))))*43758.55); float t=fract(uT*r+h.z); vec2 d=fract(p)-.3-.4*h.xy; float l=length(d), w=(l-t*.42)*26.; return d/(l+.01)*sin(w)*exp(-w*w*.12)*(1.-t)*(1.-t); }
     vec3 forest(vec3 sky,vec3 r){ float side=r.x*vR.y-r.z*vR.z, along=-r.x*vR.z-r.z*vR.y, far=(9.-sign(side)*vG.y)/max(abs(side),.02), h=far*max(r.y,0.);
-      vec2 u=vec2((vR.x+along*far)/64.+step(0.,side)*.37,clamp(h/20.,.02,.98)); vec4 k=textureLod(uStrip,u,clamp(log2(far*.12),0.,5.)); k.a*=smoothstep(1.,.85,h/20.); return mix(sky,k.rgb/max(k.a,.25),min(.8,k.a)); }`,
+      vec2 u=vec2((vR.x+along*far)/64.+step(0.,side)*.37,clamp(h/20.,.02,.98)); vec4 k=textureLod(uStrip,u,clamp(log2(far*.12),0.,5.)); k.a*=smoothstep(1.,.85,h/20.); return mix(sky,k.rgb/max(k.a,.25)*uLit,min(.8,k.a)); }`,
   // gW: how much water stands here
   pools: 'gW=road*smoothstep(.0,.13,damp-gH*.46); gN.xy*=(1.-.35*road)*(1.-gW); c*=mix(mix(.70,.46,road),.34,gW);',
-  rough: 'float roughnessFactor=mix(mix(.86,.36,road),.04,gW);',
+  // the road: hard dry earth, and mud with water in its tracks and hollows; in rain the dry stretches are wet too
+  earth: rain => rain ? 'gW=road*smoothstep(.0,.13,damp-gH*.46); gN.xy*=(1.-.35*road*(1.-mud))*(1.-gW); c*=mix(mix(.70,mix(.46,.80,mud),road),mix(.34,.55,mud),gW);' : 'gW=mix(damp*smoothstep(.70,.34,gH+.05),smoothstep(.0,.10,damp-gH*.46),mud); gN.xy*=1.-mix(.8,1.,mud)*gW; c*=(1.-.46*gW)*mix(1.,uMud,mud);',
+  rough: rain => rain ? 'float roughnessFactor=mix(mix(.86,mix(.36,.42,mud),road),.04,gW);' : 'float roughnessFactor=mix(mix(mix(.98,.82,worn),.50,mud),mix(.3,.06,mud),gW);',
   ripples: hq => `if(gW>.3&&vDist<${hq ? 24 : 12}.){ vec2 q=ring(vW*3.1,1.5)${hq ? '+ring(vW*4.7+.37,1.9)' : ''}; q*=.16*gW*smoothstep(${hq ? 24 : 12}.,4.,vDist); normal=normalize(normal+gT*q.x+gB*q.y); }`,
-  reflect: '#include <lights_fragment_maps>\nmaterial.specularColor=vec3(mix(.07,.24,gW)); /* a little more mirror than real water, to read at speed */ if(gW>.05) radiance=mix(radiance,forest(radiance,inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix)),gW);',
-  uniforms: TIME => ({ uT: TIME, uStrip: mirror.uStrip })
+  reflect: rain => `#include <lights_fragment_maps>\nmaterial.specularColor=vec3(${rain ? 'mix(.07,.24,gW)' : 'mix(.04,mix(.045,.20,gW),mud)'}); /* a little more mirror than real water, to read at speed */ if(gW${rain ? '' : '*mud'}>.05) radiance=mix(radiance,forest(radiance,inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix)),gW);`,
+  uniforms: TIME => ({ uT: TIME, uStrip: mirror.uStrip, uLit: mirror.uLit, uMud: WET.dark })
 };
 
 // ---------- falling rain ----------

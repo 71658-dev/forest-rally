@@ -2,6 +2,7 @@
 // spring, damper, speed and load, and loose-surface tyres that share one grip between driving, braking and cornering. Units are SI.
 import { W } from './stage.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const MUD = .13;                                             // how much of the grip a muddy stretch takes away
 export const GEAR = [0, 13, 20, 28, 37, 49];                  // top speed of each gear, m/s
 const M = 1250, IZ = 1900, IP = 1750, IR = 560, G = 9.81, HC = .48, RW = .325; // mass; inertia in yaw, pitch and roll; height of the centre of mass; wheel radius
 const WF = [1.29, 1.29, -1.26, -1.26], WR = [-.80, .80, -.80, .80], L = WF[0] - WF[2]; // wheels: front left, front right, rear left, rear right; metres ahead of and to the right of the centre
@@ -11,7 +12,7 @@ const PW = 372e3, FMAX = 12400, BRK = 16500, SUB = 4;          // engine, most f
 const torque = e => e < .6 ? 1 - (.6 - e) * (.6 - e) * 3 : 1 - (e - .6) * (e - .6) * 1.1; // engine pull over engine speed
 const shape = s => Math.sin(1.42 * Math.atan(7.6 * s)) / s;    // grip over slip, a soft peak as on gravel
 
-export function newCar(st) { const c = { x: 0, y: 0, z: 0, yaw: 0, w: 0, u: 0, r: 0, vy: 0, steer: 0, inp: 0, gas: 0, brk: 0, boost: 0, gear: 1, rpm: .2, shift: 0, air: 0, hint: 0, Y: 0, P: 0, Q: 0, p: 0, q: 0, gp: 0, gr: 0, sus: 0, pitch: 0, roll: 0, ax: 0, ay: 0, slipR: 0, slipF: 0, scrub: 0, off: 0, dist: 0, s: 0, surf: 1, hit: 0, land: 0, grip: 1,
+export function newCar(st) { const c = { x: 0, y: 0, z: 0, yaw: 0, w: 0, u: 0, r: 0, vy: 0, steer: 0, inp: 0, gas: 0, brk: 0, boost: 0, gear: 1, rpm: .2, shift: 0, air: 0, hint: 0, Y: 0, P: 0, Q: 0, p: 0, q: 0, gp: 0, gr: 0, sus: 0, pitch: 0, roll: 0, ax: 0, ay: 0, slipR: 0, slipF: 0, scrub: 0, off: 0, dist: 0, s: 0, surf: 1, wet: 0, hit: 0, land: 0, grip: 1,
   b0: 0, b1: 0, b2: 0, b3: 0, s0: 0, s1: 0, s2: 0, s3: 0, h: new Float64Array(4), dh: new Float64Array(4), ext: new Float64Array(4), om: new Float64Array(4), sx: new Float64Array(4) }; place(c, st, st.start - 6); return c; }
 export function place(c, st, s) {
   const i = clamp(Math.round(s / 2), 0, st.N - 2); c.x = st.X[i]; c.z = st.Z[i]; c.yaw = st.T[i]; c.hint = i; c.w = c.u = c.r = c.vy = c.p = c.q = c.steer = c.inp = c.gas = c.brk = c.boost = c.ax = c.ay = c.air = c.shift = c.slipR = c.slipF = c.scrub = 0; c.gear = 1; c.s = i * 2; c.off = 0; c.dist = 0; c.surf = 1;
@@ -42,7 +43,7 @@ export function step(c, st, ctl, dt, assist = 1, trees = null) {
   const top = GEAR[c.gear], e = Math.max(vf, spin) / top; c.rpm += (Math.max(clamp(e, .16, 1.04), ctl.gas * (c.gear > 1 ? .30 : .48) + .14) - c.rpm) * Math.min(1, dt * 14); c.boost += (c.gas - c.boost) * Math.min(1, dt * (c.gas > c.boost ? 5 : 3)); // the turbo needs a moment
   let drive = 0; if (back) drive = -c.brk * 5200 * clamp((9 + c.w) / 3, 0, 1); else if (c.w > -.8) drive = c.gas * (.74 + .26 * c.boost) * (c.shift > 0 ? .2 : 1) * (e > 1.03 ? .1 : 1) * Math.min(FMAX, PW * torque(clamp(e, .42, 1.05)) / top) - (1 - c.gas) * Math.min(1, vf / 4) * 26e3 / top * Math.min(1, e);
   // road under each wheel
-  const h0 = c.h, h1 = H1; const midRoad = 1 - clamp((Math.abs(Lc.off) - W + .1) / 1.6, 0, 1); c.surf = midRoad; heights(c, st, h1, midRoad); for (let i = 0; i < 4; i++) { c.dh[i] = clamp((h1[i] - h0[i]) / dt, -9, 9); h0[i] = h1[i]; const o = Math.abs(Lc.off + WR[i] * ct - WF[i] * sT); RD[i] = 1 - clamp((o - W + .1) / 1.6, 0, 1); MU[i] = (.69 + .47 * RD[i] - .05 * clamp((o - 2.6) / .8, 0, 1) * RD[i]) * c.grip; } // loose stones lie along the edges; grip: 1 when dry
+  const h0 = c.h, h1 = H1; const midRoad = 1 - clamp((Math.abs(Lc.off) - W + .1) / 1.6, 0, 1); c.surf = midRoad; const slick = 1 - MUD * (c.wet = st.wetAt(Lc.s) * midRoad); heights(c, st, h1, midRoad); for (let i = 0; i < 4; i++) { c.dh[i] = clamp((h1[i] - h0[i]) / dt, -9, 9); h0[i] = h1[i]; const o = Math.abs(Lc.off + WR[i] * ct - WF[i] * sT); RD[i] = 1 - clamp((o - W + .1) / 1.6, 0, 1); MU[i] = (.69 + .47 * RD[i] - .05 * clamp((o - 2.6) / .8, 0, 1) * RD[i]) * c.grip * slick; } // loose stones lie along the edges; grip: 1 when dry; mud is slippery
   const sF = clamp((h0[0] + h0[1] - h0[2] - h0[3]) / 2 / L, -1.2, 1.2), sR = clamp((h0[1] + h0[3] - h0[0] - h0[2]) / 2 / (2 * WR[1]), -1.2, 1.2);
   const hd = dt / SUB, cs = Math.cos(c.steer), sn = Math.sin(c.steer), om = c.om, IW = 1.3 + (c.shift > 0 ? 0 : 720 / (top * top)), flew = c.air; let touch = 0, blow = 0, W0 = 0, U0 = 0, slide = 0;
   for (let n = 0; n < SUB; n++) {
@@ -101,7 +102,7 @@ function crash(c, trees) {
 }
 
 // speed each metre can be taken at, for the pace car and the medal times
-export function speedPlan(st, lat = 8.2, brk = 6.4, top = 47) { const n = st.N, v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = Math.min(top, Math.sqrt(lat / Math.max(1e-4, Math.abs(st.K[i])))); for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * brk * 2)); return v; }
+export function speedPlan(st, lat = 8.2, brk = 6.4, top = 47) { const n = st.N, v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = Math.min(top, Math.sqrt(lat * (1 - MUD * st.wet[i]) / Math.max(1e-4, Math.abs(st.K[i])))); for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * brk * (1 - MUD * st.wet[i]) * 2)); return v; }
 export function robot(c, st, plan) {
   const v = Math.max(0, c.w), la = 5 + v * .42, i = Math.min(st.N - 1, c.hint + Math.round(la / 2)), dx = st.X[i] - c.x, dz = st.Z[i] - c.z, want = Math.atan2(-dx, -dz), vel = Math.atan2(-(-Math.sin(c.yaw) * c.w + Math.cos(c.yaw) * c.u), -(-Math.cos(c.yaw) * c.w - Math.sin(c.yaw) * c.u));
   let e = want - (v > 5 ? vel * .6 + c.yaw * .4 : c.yaw); if (v > 5) { const q = Math.atan2(Math.sin(vel - c.yaw), Math.cos(vel - c.yaw)); e = want - (c.yaw + q * .6); } e = Math.atan2(Math.sin(e), Math.cos(e));
