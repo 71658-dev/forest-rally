@@ -20,15 +20,16 @@ export class Sound {
   set(p, v, t = .05) { p.setTargetAtTime(v, this.a.currentTime, t); }
   setIf(i, p, v, t) { if (Math.abs(v - this._p[i]) > 1e-4) { this._p[i] = v; p.setTargetAtTime(v, this.a.currentTime, t); } }
   setMute(m) { this.mute = m; if (this.a) this.set(this.out.gain, m ? 0 : .75, .02); if (m) try { speechSynthesis.cancel(); } catch { } }
-  engine(rpm, gas, v, slide, air, surf, shift, rain, gear) { if (!this.a) return;
-    this.setIf(0, this.ra[0].gain, rain ? .035 + Math.min(.03, v * .0008) : 0, .2);
+  engine(rpm, gas, v, slide, air, surf, shift, rain, gear, mud = 0) { if (!this.a) return;
+    this.setIf(0, this.ra[0].gain, rain ? .035 + Math.min(.03, v * .0008) : air ? 0 : mud * Math.min(.03, v * .0010), .2); // water thrown up by the tyres
     if (this.eng) { const m = this._m; m.rpm = rpm; m.gas = +gas; m.v = v; m.gear = gear; m.shift = shift; this.eng(m); this.setIf(1, this.eg.gain, LOUD, .03); }
     const q = air ? 0 : Math.min(1, v / 32);
-    this.setIf(2, this.gr[0].gain, q * (surf > .5 ? .26 : .15), .06);
-    this.setIf(3, this.gr[1].frequency, 500 + v * 24, .1);
+    this.setIf(2, this.gr[0].gain, q * (surf > .5 ? .26 : .15) * (1 - .30 * mud), .06);
+    this.setIf(3, this.gr[1].frequency, (500 + v * 24) * (1 - .45 * mud), .1);
     this.setIf(4, this.sl[0].gain, air ? 0 : Math.min(.24, slide * .030), .06);
     this.setIf(5, this.wi[0].gain, Math.min(.20, v * v * .00011), .1); }
   burst(len, f, g, at = 0) { if (!this.a) return; const a = this.a, t = a.currentTime + at, s = a.createBufferSource(), b = a.createBiquadFilter(), q = a.createGain(); s.buffer = this.nb; b.type = 'lowpass'; b.frequency.value = f; q.gain.setValueAtTime(g, t); q.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(b).connect(q).connect(this.out); s.onended = () => { s.disconnect(); b.disconnect(); q.disconnect(); }; s.start(t, Math.random()); s.stop(t + len + .02); }
+  splash(g) { const t = performance.now(); if (t - (this._w || 0) < 90) return; this._w = t; this.burst(.30 + .2 * g, 1500 + 900 * g, .05 + .20 * g); }
   thud(g, hard) { this.burst(hard ? .35 : .28, hard ? 900 : 260, Math.min(1.1, g * 1.4)); }
   beep(f, len) { if (!this.a) return; const a = this.a, t = a.currentTime, o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.10, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(this.out); o.onended = () => { o.disconnect(); g.disconnect(); }; o.start(t); o.stop(t + len); }
   horn() { [523, 659, 784].forEach((f, i) => setTimeout(() => this.beep(f, .35), i * 130)); }

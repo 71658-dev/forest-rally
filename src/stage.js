@@ -51,6 +51,10 @@ export function buildStage(id) {
   for (let i = 0; i < N; i++) { const q = i * STEP; Y[i] += fbm(q * .012, 3.3, 2) * 2.2 + fbm(q * .05, 8.1, 2) * .30; for (const [c, hh] of crest) { const u = (q - c) / (q < c ? 11 : 9); Y[i] += hh * Math.exp(-u * u); } }
   const len = N * STEP, start = 60, finish = len - 130;
 
+  // how wet the road is, 0 to 1: earth baked dry by the sun on the heights and in the open, mud where water runs together. A little less than half of the way is wet, in stretches of 40 m and more.
+  const wet = new Float32Array(N); { const mean = boxBlur(boxBlur(Y, 45), 45), w = Array.from(Y, (v, i) => fbm(i * STEP * .011 + 5.7, 47.7, 2) - .16 * Math.max(-1, Math.min(1, (v - mean[i]) / 1.5))), smooth_ = boxBlur(boxBlur(w, 9), 7), high = Array.from(smooth_).sort((a, b) => b - a)[Math.round(N * .44)]; for (let i = 0; i < N; i++) wet[i] = ss(-.035, .035, smooth_[i] - high) * ss(start - 10, start + 60, i * STEP); }
+  const wetAt = s => { const u = Math.max(0, Math.min(N - 1.001, s / STEP)), i = u | 0; return wet[i] + (wet[i + 1] - wet[i]) * (u - i); };
+
   // spatial hash of samples
   const C = 20, grid = new Map(), key = (a, b) => a * 73856093 ^ b * 19349663;
   for (let i = 0; i < N; i++) { const q = key(Math.floor(X[i] / C), Math.floor(Z[i] / C)); (grid.get(q) || grid.set(q, []).get(q)).push(i); }
@@ -123,5 +127,5 @@ export function buildStage(id) {
   const ground = (px, pz, hint = -1) => { const L = locate(px, pz, hint, _L); if (L.d > EDGE) return gridY(px, pz); if (L.d < W + 3.5) return surface(px, pz, L); const f = ss(W + 3.5, EDGE, L.d); return surface(px, pz, L) * (1 - f) + gridY(px, pz) * f; };
   // half width of the gravel to look at: the road does not stop at a line, it runs out into the forest floor over the last metres at both ends
   const wide = s => W * Math.sqrt(Math.max(0, Math.min(1, Math.min(s - 3, len - 5 - s) / 20)));
-  return { id, def, N, wide, X, Y, Z, T, K: k, len, start, finish, notes, crest, locate, ground, surface, gridY, bank, fbm, EDGE, grid: { x0, z0, nx, nz, D, H: HH, dist: DD } };
+  return { id, def, N, wide, wet, wetAt, X, Y, Z, T, K: k, len, start, finish, notes, crest, locate, ground, surface, gridY, bank, fbm, EDGE, grid: { x0, z0, nx, nz, D, H: HH, dist: DD } };
 }

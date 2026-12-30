@@ -23,7 +23,7 @@
 | 工具 | 負責的部分 |
 |---|---|
 | **Claude** | 遊戲設計、全部程式、車輛物理、賽段、畫面與介面、測試，以及操作 Blender 建模 |
-| **Gemini** | 概念圖，以及天空、星空、遠山、林地、灌木、泥濺、路面胎痕、沙塵、排氣管火焰的貼圖 |
+| **Gemini** | 概念圖，以及天空、星空、遠山、林地、灌木、泥濺、沙塵、排氣管火焰的貼圖 |
 | **Blender** | 製作 27 號賽車的 3D 模型，約 350 萬面，再減面成遊戲版本；雲杉、白樺、落葉松、花楸與四種灌木，由一根根針葉和葉片長成，再算成貼圖；充氣拱門、布條與旗子的皺褶由布料模擬算出 |
 
 森林與地面的實景素材、觀眾模型、引擎錄音、3D 程式庫和字型來自開放授權的專案，列在[素材授權](#素材授權)。
@@ -90,9 +90,10 @@ npm run build   # 重新產生離線版
 
 ### 車輛反應
 
-- 四個輪子各有自己的懸吊、轉速與載重。煞車時車頭下沉，過彎時車身外傾，單邊壓到路肩會被拖慢並帶偏。
+- 四個輪子各有自己的懸吊、轉速與載重。避震照礫石拉力賽車的公開資料設定：行程 27 公分、每公釐 20 牛頓的彈簧，加上防傾桿、兩段阻尼、觸底緩衝，以及車輪本身的重量和輪胎彈性。
+- 車輪感覺得到畫面上的胎痕、泥脊和水窪凹洞。煞車時車頭下沉，過彎時車身外傾，單邊壓到路肩會被拖慢並帶偏。
 - 輪胎的抓地力由加速、煞車和轉彎共用：煞車踩太重就轉不進彎，油門太重會打滑。路邊的鬆石較滑。
-- 飛躍時前輪先離地，車頭會往下沉，落地時懸吊壓到底再彈回。
+- 飛躍時前輪先離地，車頭會往下沉，車輪在空中垂下，落地時懸吊壓縮再回彈。
 - 擦撞樹木會讓車身偏轉，正面撞上幾乎會停下。
 - **輔助駕駛**：把煞車控制在快要鎖死之前、限制打滑，並幫忙收住甩尾。**純手動甩尾**的輔助很少，車輪較容易鎖死和空轉。
 - 用手把駕駛時，落地、碰撞、滑行與路外顛簸會震動（瀏覽器與手把需支援）。
@@ -100,6 +101,7 @@ npm run build   # 重新產生離線版
 ### 天氣
 
 - **晨霧**：能見度低，要靠副駕報路。霧的濃淡會沿路變化。
+- **乾地與濕地**：每條賽道都有乾土和濕泥的路段，濕泥抓地力少 13%，水窪會映出天空和樹，車輪甩起的是泥水，不是沙塵。壓過水窪會往兩側噴出水花，越快噴得越高。
 - **雨天**：路面較滑，抓地力少 12%，所以獎牌標準放寬 3 秒，最佳紀錄也和乾地分開。車輪會甩起水花，車內視角有雨刷。
 
 ### 手把
@@ -124,6 +126,8 @@ npm run build   # 重新產生離線版
 | `src/sim.js` | 車輛物理（四輪懸吊、輪胎、傳動、碰撞）與自動駕駛 |
 | `src/stage.js` | 兩個賽段的路線與地形 |
 | `src/world.js` | 天空、地面、路面、石頭、沙塵 |
+| `src/spray.js` | 水窪的位置，以及車輪壓過時噴出的水花 |
+| `src/bumps.js` | 車輪感覺到的路面高低，由 `tools/blender/ground.py` 產生 |
 | `src/weather.js` | 雨絲、濕路面與積水倒影 |
 | `src/light.js` | 陽光陰影（近處陰影分批重畫）與車燈 |
 | `src/pictures.js` | 下載圖片，並請瀏覽器在背景解開 |
@@ -154,21 +158,30 @@ npm run build   # 重新產生離線版
 | `tools/blender/` | 樹木與灌木的產生程式：`trees.py` 用 Blender 長出植物並拍照，`pack.py` 合成遊戲貼圖 |
 | `tools/blender/car.py`、`tools/car-model.mjs` | 算出賽車的角落陰影、板件接縫與螺絲：先用 `car-model.mjs` 拆出模型，由 `car.py` 在 Blender 烘焙，再合回 `car.json` |
 | `tools/car-far.mjs` | 由 `car.json` 算出開車時用的精簡模型 `car_far.json`（約四分之一的三角形），賽車模型改過後要重跑 |
+| `tools/blender/ground.py` | 用 Blender 做出賽道的兩種路面：乾土（裂紋、碎石、淺胎痕）與濕泥（深胎痕、擠起的泥、積水的凹洞），拍成 `dry*` 與 `wetmud*` |
 | `tools/blender/cloth.py`、`gear.py`、`signs.py` | 用 Blender 模擬拱門、布條與旗子的皺褶，製作鼓風機、桿子、路牌與標竿，再由 `pack.py` 合成 |
 | `tools/starters.py` | 產生一開始用的小貼圖（`*_0.webp`），相關貼圖改過後要重跑 |
 
 新增的中文字如果不在 `offline/fonts/` 裡，離線版會改用電腦內建的字型顯示。
 
+## 避震資料來源
+
+- 避震行程上限 27 公分：[Professional Motorsport World：WRC 2022 技術回顧](https://www.pmw-magazine.com/features/wrc-2022-a-technical-review.html)
+- 彈簧、防傾桿與車重：[Race and Rally 的礫石路基本設定表](https://raceandrally.com/cdn/shop/files/Setup_Base_Gravel_240218_72a1fc4f-83da-42f2-a422-5313bf7be980.pdf)
+- 車輪重量、輪胎剛性，以及壓縮與回彈阻尼的比例：[被動懸吊最佳化論文](https://arxiv.org/pdf/2605.05235)的四分之一車模型
+- 防傾桿換算到車輪的剛性、阻尼大小與觸底緩衝沒有公開數字，依上面的資料估算
+
 ## 素材授權
 
 - 地面、植物與岩石：[Poly Haven](https://polyhaven.com)，CC0
 - 草叢與矮植物（`cards*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`）
+- 賽道的乾土與濕泥（`dry*`、`wetmud*`）：由 Claude 以 Blender 製作（`tools/blender/ground.py`），細沙粒取自 Poly Haven 的掃描（CC0）
 - 小木屋與瞭望台（`house*`、`homes.json`）：由 Claude 以 Blender 製作（`tools/blender/houses.py`）
 - 原木堆、倒木與樹樁（`timber*`）：由 Claude 以 Blender 製作（`tools/blender/timber.py`）
 - 拱門、布條、旗子、路牌與標竿（`cloth*`、`signs*`）：由 Claude 以 Blender 製作（`tools/blender/cloth.py`、`gear.py`、`signs.py`）
 - 稻草捆（`bale*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`）
 - 大石頭的裂縫、石粒（`grain.webp`）與石牆的石塊：由 Claude 以 Blender 製作（`tools/blender/rocks.py`），大石頭以 Poly Haven 的掃描為底
-- 天空、遠山、林地地面、泥濺、路面胎痕、沙塵與排氣管火焰（`sky_*`、`hills`、`floor*`、`mud`、`ruts*`、`dust`、`flame`）：以 Gemini 生成
+- 天空、遠山、林地地面、泥濺、沙塵與排氣管火焰（`sky_*`、`hills`、`floor*`、`mud`、`dust`、`flame`）：以 Gemini 生成
 - 賽車（`car.json`、`carpaint*`、`cockpit*`、`hands.json`）：由 Claude 操作 Blender 製作，角落陰影與板件接縫由 `tools/blender/car.py` 烘焙，車上的品牌與人名皆為虛構
 - 所有的樹與灌木（`trees*`、`near*`、`shrubs*`）：由 Claude 以 Blender 製作，樹皮紋理取自 `bark.webp`（Poly Haven，CC0）
 - 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT
