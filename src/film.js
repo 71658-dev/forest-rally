@@ -7,18 +7,29 @@
 import * as T from 'three';
 
 // ---------- tone curve ----------
-{ // ACES, then calmer greens, slightly cool shade and warm light
+// ACES as three.js has it, then calmer greens, slightly cool shade and warm light. That would be a tenth of the work for every spot of every leaf, so it is worked out here once
+// for a stage, into a table for each colour that light can have, and read from there. What comes out is ready for the screen: smooth quality has all its materials read it, fine quality the last step.
+const TAB = 32, INTO = c => `${c}*${((TAB - 1) / TAB).toFixed(6)}+${(.5 / TAB).toFixed(6)}`, TABLE = { value: new T.Data3DTexture(new Uint32Array(TAB ** 3), TAB, TAB, TAB) };
+Object.assign(TABLE.value, { type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2', minFilter: T.LinearFilter, magFilter: T.LinearFilter, clone: () => TABLE.value }); // one and the same for all materials, also after three.js has copied their settings
+function tones(exposure) {
+  if (tones.of === exposure) return; tones.of = exposure; const d = TABLE.value.image.data, k = exposure / .6 * 1.06, light = i => { const c = Math.min(i / (TAB - 1), .998) ** 2; return Math.min(60, c / Math.max(1 - c, .004)) * k; }, L = Float64Array.from({ length: TAB }, (_, i) => light(i)); // see OPEN
+  const fit = v => (v * (v + .0245786) - .000090537) / (v * (.983729 * v + .432951) + .238081), in1 = v => Math.min(1, Math.max(0, v)), out = v => Math.round(1023 * ((v = in1(v)) <= .0031308 ? v * 12.92 : 1.055 * v ** .41666 - .055));
+  for (let z = 0, o = 0; z < TAB; z++) for (let y = 0; y < TAB; y++) for (let x = 0; x < TAB; x++) {
+    const r = L[x], g = L[y], b = L[z], a0 = fit(.59719 * r + .35458 * g + .04823 * b), a1 = fit(.076 * r + .90834 * g + .01566 * b), a2 = fit(.0284 * r + .13383 * g + .83777 * b);
+    const R = in1(1.60475 * a0 - .53108 * a1 - .07367 * a2), B = in1(-.00327 * a0 - .07276 * a1 + 1.07602 * a2); let G = in1(-.10208 * a0 + 1.10813 * a1 - .00605 * a2); G -= .2 * Math.max(0, G - Math.max(R, B));
+    const l = .2126 * R + .7152 * G + .0722 * B, t = in1(l / .45), w = t * t * (3 - 2 * t), grey = l * .07; d[o++] = out((grey + R * .93) * (.95 + .08 * w)) | out(grey + G * .93) << 10 | out((grey + B * .93) * (1.07 - .105 * w)) << 20 | 3 << 30; }
+  TABLE.value.needsUpdate = true;
+}
+{
   const k = 'tonemapping_pars_fragment', a = T.ShaderChunk[k], b = a.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `
-  uniform highp vec2 uRim; // smooth quality has no last step for the whole picture, so each spot loses the light towards the edges by itself. 1 / size of the canvas, 0 in fine quality
-  vec3 CustomToneMapping( vec3 color ) {
-    vec3 c=ACESFilmicToneMapping(color*1.06); c.g-=.20*max(0.,c.g-max(c.r,c.b)); float l=dot(c,vec3(.2126,.7152,.0722));
-    c=mix(vec3(l),c,.93); c*=mix(vec3(.95,1.,1.07),vec3(1.03,1.,.965),smoothstep(0.,.45,l)); if(uRim.x>0.){ vec2 u=gl_FragCoord.xy*uRim-.5; c*=1.-.30*smoothstep(.12,.75,dot(u,u)*1.5); } return clamp(c,0.,1.);
-  }`);
+  uniform mediump sampler3D tTone; uniform highp vec2 uRim; bool done_=false; // uRim: 1 / size of the canvas. No step for the whole picture follows, so each spot loses the light towards the edges by itself
+  vec3 CustomToneMapping( vec3 color ) { done_=true; color=max(color,vec3(0.)); vec3 c=sqrt(color/(1.+color)); vec2 u=gl_FragCoord.xy*uRim-.5; return textureLod(tTone,${INTO('c')},0.).rgb*(1.-.15*smoothstep(.12,.75,dot(u,u)*1.5)); }`);
   // For the buffer of fine quality the light is stored squeezed into 0 to 1, much as the eye sees it, and stretched out again before the lens
   // (OPEN). Pictures are averaged in between: with plain light, a twig that covers half of a pixel before the bright sky would leave it as
   // white as the sky, and all edges against the sky would be stairs. Squeezed, it comes out half as bright.
   const c = b.replace(/vec3 ReinhardToneMapping\( vec3 color \) \{[\s\S]*?\n\}/, 'vec3 ReinhardToneMapping( vec3 color ) { color=max(color,vec3(0.)); return sqrt(color/(1.+color)); }');
   if (a === b || b === c) throw new Error('three.js shader changed: ' + k); T.ShaderChunk[k] = c;
+  T.ShaderChunk.colorspace_fragment = '#ifdef TONE_MAPPING\nif(!done_)\n#endif\n' + T.ShaderChunk.colorspace_fragment.trim() + '\n'; // the table's colours are finished
 }
 const SQUEEZED = T.ReinhardToneMapping, OPEN = 'vec3 open_(vec3 c){ c*=c; return c/max(1.-c,vec3(.004)); }\n';
 
@@ -27,14 +38,14 @@ const SQUEEZED = T.ReinhardToneMapping, OPEN = 'vec3 open_(vec3 c){ c*=c; return
 // z: levels of detail by which textures are read finer, as the picture on the screen has more points than the one drawn; w: the same as a factor.
 export const JIT = { value: new Float32Array([0, 0, 0, 1]) };
 export const LINES = { value: 1080 }; // points that are drawn from top to bottom
-export const RIM = { value: new T.Vector2() }; T.ShaderMaterial.prototype.onBeforeCompile = s => { s.uniforms.uRim = RIM; };
+const RIM = { value: new Float32Array(2) }; T.ShaderMaterial.prototype.onBeforeCompile = s => { s.uniforms.uRim = RIM; s.uniforms.tTone = TABLE; };
 { // Leaves cover a part of a pixel. Without several samples per pixel, that part of the pictures shows the leaf, and the others what is behind it.
   const swap = (name, from, to) => { const s = T.ShaderChunk[name], r = s.replace(from, to); if (r === s) throw new Error('three.js shader changed: ' + name); T.ShaderChunk[name] = r; };
   swap('common', '#define PI ', 'uniform highp vec4 uJit;\n#define PI ');
   swap('alphatest_fragment', 'if ( diffuseColor.a == 0.0 ) discard;', 'if ( diffuseColor.a == 0.0 ) discard;\nTHIN');
   swap('map_fragment', 'texture2D( map, vMapUv )', 'texture2D( map, vMapUv, uJit.z )');
   T.ShaderChunk.alphatest_fragment = T.ShaderChunk.alphatest_fragment.replace('THIN', 'if(uJit.x>0.&&diffuseColor.a<fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uJit.y)) discard;');
-  for (const k of ['basic', 'lambert', 'standard', 'physical', 'phong', 'points', 'depth']) Object.assign(T.ShaderLib[k].uniforms, { uJit: JIT, uRim: RIM });
+  for (const k of ['basic', 'lambert', 'standard', 'physical', 'phong', 'points', 'depth']) Object.assign(T.ShaderLib[k].uniforms, { uJit: JIT, uRim: RIM, tTone: TABLE });
 }
 export const THIN = 'if(uJit.x>0.&&diffuseColor.a<fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uJit.y)) discard;';
 const halton = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
@@ -46,9 +57,9 @@ const SPACE = `varying vec2 v; uniform highp sampler2D tD; uniform vec4 uP; unif
   vec3 at(vec2 u,float z){ return vec3((u*2.-1.+uP.zw)/uP.xy*z,-z); }
   float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
 `;
-const TONE = 'vec3 tone(vec3 c){ return sRGBTransferOETF(vec4(CustomToneMapping(min(c,vec3(60.))),1.)).rgb; }\n', EDGE = 'float edge(vec2 u){ u-=.5; return 1.-.30*smoothstep(.12,.75,dot(u,u)*1.5); }\n', TAB = 32; // edge: a lens gives less light there
+const EDGE = 'float edge(vec2 u){ u-=.5; return 1.-.30*smoothstep(.12,.75,dot(u,u)*1.5); }\n'; // edge: a lens gives less light there
 const CAR = 'bool ofCar(vec3 p){ if(uIn>.5) return p.z>-2.5; vec3 q=abs((uCar*vec4(p,1.)).xyz-vec3(0.,.84,.05)); return q.x<1.12&&q.y<.76&&q.z<2.30; }';
-export const SEEN = `uniform mediump sampler3D tT;\nvec3 seen(vec3 c){ return textureLod(tT,clamp(c,0.,1.)*${((TAB - 1) / TAB).toFixed(6)}+${(.5 / TAB).toFixed(6)},0.).rgb; }\n${EDGE}`; // seen(c): what the screen shows for a colour of the buffer, from a table (see curve)
+export const SEEN = `uniform mediump sampler3D tT;\nvec3 seen(vec3 c){ return textureLod(tT,${INTO('clamp(c,0.,1.)')},0.).rgb; }\n${EDGE}`; // seen(c): what the screen shows for a colour of the buffer, from a table, see tones
 // 1 while pictures are drawn squeezed: what is laid over them in part (dust, rain, flame) then has to be weighed anew, to come out as it would with plain light.
 export const FINE = { value: 0 };
 // What is there for one picture only, like a drop of rain, must not wait until many pictures have shown it. It takes away from the buffer's alpha, which is 1 otherwise.
@@ -65,7 +76,7 @@ export class Film {
   constructor(R) {
     this.R = R; this.ok = R.extensions.has('EXT_color_buffer_float'); const gl = R.getContext(); this.smooth = gl.getContextAttributes().antialias; /* the canvas softens edges by itself */ this.cam = new T.Camera(); this.scene = new T.Scene(); this.quad = new T.Mesh(new T.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
     this.size = new T.Vector2(); this.last = new T.Matrix4(); this.lastCar = new T.Matrix4(); this.pos = new T.Vector3(1e9, 0, 0); this.p = new T.Vector3(); this.m = new T.Matrix4(); this.part = 1; this.turn = 0; this.fresh = true; this.puffs = null; // dust and water, see dust.js
-    const v = x => ({ value: x }), u = this.u = { tD: v(null), uP: v(new T.Vector4()), uNF: v(new T.Vector2()), uJ: v(new T.Vector2()), tC: v(null), tE: v(null), uK: v(new T.Vector2()), tH: v(null), tS: v(null), tG: v(null), tL: v(null), tM: v(null), tN: v(null), tW: v(null), tT: v(null), tP: v(null), uAir: v(0), uAt: v(0), uPx: v(new T.Vector2()), uBlur: v(new T.Vector2()), uPo: v(new T.Vector2()), uPrev: v(new T.Matrix4()), uPrevCar: v(new T.Matrix4()), uCar: v(new T.Matrix4()), uShut: v(0), uIn: v(0), uT: v(0), uNew: v(1), uTurn: v(0), uLamp: v(new T.Vector3()), uAim: v(new T.Vector3()), uSide: v(new T.Vector3()), uUp: v(new T.Vector3()), uSunV: v(new T.Vector4()), uBeam: v(0), toneMappingExposure: v(1) };
+    const v = x => ({ value: x }), u = this.u = { tD: v(null), uP: v(new T.Vector4()), uNF: v(new T.Vector2()), uJ: v(new T.Vector2()), tC: v(null), tE: v(null), uK: v(new T.Vector2()), tH: v(null), tS: v(null), tG: v(null), tL: v(null), tM: v(null), tN: v(null), tW: v(null), tT: TABLE, tP: v(null), uAir: v(0), uPx: v(new T.Vector2()), uBlur: v(new T.Vector2()), uPo: v(new T.Vector2()), uPrev: v(new T.Matrix4()), uPrevCar: v(new T.Matrix4()), uCar: v(new T.Matrix4()), uShut: v(0), uIn: v(0), uT: v(0), uNew: v(1), uTurn: v(0), uLamp: v(new T.Vector3()), uAim: v(new T.Vector3()), uSide: v(new T.Vector3()), uUp: v(new T.Vector3()), uSunV: v(new T.Vector4()), uBeam: v(0) };
     const mat = (f, o) => new T.ShaderMaterial({ uniforms: u, vertexShader: QV, fragmentShader: SPACE + f, depthTest: false, depthWrite: false, toneMapped: false, ...o });
     // r: how open a spot is, g: light of the lamps that the air throws back, b: how much of the sun reaches it past what stands close by, a: linear depth for bilateral blur
     this.shade = mat(`uniform vec2 uPx; uniform float uIn,uBeam,uTurn; uniform vec3 uLamp,uAim,uSide,uUp; uniform vec4 uSunV; uniform mat4 uCar; ${CAR} // the car has a shadow map of its own
@@ -111,8 +122,6 @@ export class Film {
         gone=max(gone,all); float a=max(mix(max(.035,.15*ws),.2,quick),gone*.45+.4*smoothstep(.75,1.,gone)); vec2 old=v-w.xy, i=abs(old-.5); if(uNew>.5||max(i.x,i.y)>.5) a=1.; vec3 o=mix(k.rgb,m.rgb,max(max(gone,quick)*(1.-.7*all),step(.99,a)));
         if(a<1.){ vec3 h=past(old)-m.rgb, x=abs(h)/(n.rgb*n.rgb+.002); o=mix(m.rgb+h/max(1.,max(x.r,max(x.g,x.b))),o,a); } /* straight towards the middle: held back channel by channel, it would turn into another colour */
         gl_FragColor=vec4(o+(grain(gl_FragCoord.xy+uTurn*61.)-.5)/1023.,step(n.a,.02)); }`);
-    // The tone curve as a table, for each colour of the buffer: made once for a stage.
-    this.curve = mat(`\n#include <tonemapping_pars_fragment>\n${OPEN}${TONE} uniform float uAt; void main(){ vec2 c=(gl_FragCoord.xy-.5)/${TAB - 1}.; gl_FragColor=vec4(tone(open_(min(vec3(c,uAt),vec3(.998)))),1.); }`);
     // Blur of what rushes past, sharpening, tone, and the glow of air.js on top. All that waits for nothing is read first: the chip then fetches it in one go, which saves a tenth of the time.
     this.lens = mat(`${SEEN}${OPEN}
       uniform sampler2D tC,tW,tN,tG,tP; uniform float uAir; uniform vec2 uPo; uniform float uShut,uT;
@@ -130,24 +139,20 @@ export class Film {
       const scene = () => Object.assign(new T.WebGLRenderTarget(x, y, { type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2', colorSpace: T.LinearSRGBColorSpace, depthTexture: new T.DepthTexture(x, y, T.UnsignedIntType) }), { isXRRenderTarget: true }); /* three.js then uses the tone curve here too */ this.full = scene(); this.other = scene(); const half = () => new T.WebGLRenderTarget(Math.ceil(x / 2), Math.ceil(y / 2), { type: T.HalfFloatType, depthBuffer: false }); this.a = half(); this.b = half(); this.mist = new T.WebGLRenderTarget(Math.ceil(x * AIR), Math.ceil(y * AIR), { type: T.HalfFloatType, depthBuffer: false }); this.g = new T.WebGLRenderTarget(x, y, { count: 4, type: T.HalfFloatType, depthBuffer: false }); Object.assign(this.g.textures[0], { type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2' }); this.g.textures[1].type = this.g.textures[2].type = T.UnsignedByteType; this.g.textures[3].format = T.RGFormat; [u.tL.value, u.tM.value, u.tN.value, u.tW.value] = this.g.textures; u.uPx.value.set(1 / x, 1 / y); }
     if (this.W !== X || this.H !== Y) { for (const h of this.kept || []) h.dispose(); this.W = X; this.H = Y; const all = () => new T.WebGLRenderTarget(X, Y, { type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2', depthBuffer: false }); this.kept = [all(), all()]; u.uPo.value.set(1 / X, 1 / Y); this.fresh = true; } }
   drop() { for (const k of ['full', 'other', 'a', 'b', 'mist', 'g']) { this[k]?.depthTexture?.dispose(); this[k]?.dispose(); this[k] = null; } }
-  free() { this.drop(); this.table?.dispose(); this.table = null; for (const h of this.kept || []) h.dispose(); this.kept = null; this.w = this.W = 0; }
-  // Smooth quality: straight to the canvas. If that was made for fine quality, it does not soften edges, so a buffer that does comes between.
+  free() { this.drop(); for (const h of this.kept || []) h.dispose(); this.kept = null; this.w = this.W = 0; }
+  // Smooth quality, and all of it on chips that cannot draw into a buffer with the full range of light: straight to the canvas. If that was made for fine quality, it does not soften edges, so a buffer that does comes between.
   plain(scene, cam) {
-    const R = this.R, { x, y } = R.getDrawingBufferSize(this.size); RIM.value.set(1 / x, 1 / y); LINES.value = y; const all = () => { R.render(scene, cam); if (!this.air(cam, y)) return; const wipe = R.autoClear; R.autoClear = false; R.render(this.puffs.scene, cam); R.autoClear = wipe; }; if (this.smooth) { all(); return; }
+    const R = this.R, { x, y } = R.getDrawingBufferSize(this.size); RIM.value.set([1 / x, 1 / y]); LINES.value = y; tones(R.toneMappingExposure); const all = () => { R.render(scene, cam); if (!this.air(cam, y)) return; const wipe = R.autoClear; R.autoClear = false; R.render(this.puffs.scene, cam); R.autoClear = wipe; }; if (this.smooth) { all(); return; }
     if (this.flat?.width !== x || this.flat.height !== y) { this.flat?.dispose(); this.flat = new T.WebGLRenderTarget(x, y, { samples: 4, colorSpace: T.SRGBColorSpace, internalFormat: 'RGBA8' }); this.flat.isXRRenderTarget = true; /* three.js then treats it like the canvas: finished colours */ }
     R.setRenderTarget(this.flat); all(); this.u.tC.value = this.flat.texture; this.pass(this.copy, null);
   }
   air(cam, high) { const P = this.puffs; if (!P || !P.show(cam)) return false; P.u.uDot.value.y = 2 / high / cam.projectionMatrix.elements[5]; return true; } // high: points from top to bottom
   squeezed(f) { const R = this.R, t = R.toneMapping; R.toneMapping = SQUEEZED; try { return f(); } finally { R.toneMapping = t; } }
-  compile() { return [this.shade, this.soft, this.look, this.join, this.curve, this.lens].map(m => { this.quad.material = m; this.R.setRenderTarget(m === this.lens ? null : m === this.look ? this.g : this.a); return this.R.compileAsync(this.scene, this.cam); }); } // ahead of the first picture
-  tones() { // see curve
-    const R = this.R, u = this.u, e = R.toneMappingExposure; if (this.table && u.toneMappingExposure.value === e) return; u.toneMappingExposure.value = e;
-    if (!this.table) { this.table = new T.WebGL3DRenderTarget(TAB, TAB, TAB, { depthBuffer: false }); const t = this.table.texture; t.type = 'UNSIGNED_INT_2_10_10_10_REV'; t.internalFormat = 'RGB10_A2'; t.minFilter = t.magFilter = T.LinearFilter; }
-    this.quad.material = this.curve; for (let i = 0; i < TAB; i++) { u.uAt.value = i / (TAB - 1); this.curve.uniformsNeedUpdate = true; R.setRenderTarget(this.table, i); R.render(this.scene, this.cam); } u.tT.value = this.table.texture; }
+  compile() { return [this.shade, this.soft, this.look, this.join, this.lens].map(m => { this.quad.material = m; this.R.setRenderTarget(m === this.lens ? null : m === this.look ? this.g : this.a); return this.R.compileAsync(this.scene, this.cam); }); } // ahead of the first picture
   pass(m, to) { const R = this.R, wipe = R.autoClear; R.autoClear = TILES; this.quad.material = m; R.setRenderTarget(to); R.render(this.scene, this.cam); R.autoClear = wipe; }
   // what: seconds since the last picture, the car, whether we sit in it, no motion blur, the lamps (at night), time; glow: works out the glow of the finished picture
   draw(scene, cam, { dt, car, inside, still, beam, sun, t }, glow) {
-    const R = this.R, u = this.u; RIM.value.set(0, 0); if (!this.ok) { R.render(scene, cam); return; } this.flat?.dispose(); this.flat = null; this.fit(); LINES.value = this.h;
+    const R = this.R, u = this.u; if (!this.ok) { this.plain(scene, cam); return; } this.flat?.dispose(); this.flat = null; this.fit(); LINES.value = this.h;
     // each picture is moved by a part of a point, in an order that soon has every place covered
     const e = cam.projectionMatrix.elements, V = cam.matrixWorldInverse, e8 = e[8], e9 = e[9], now = this.p.setFromMatrixPosition(cam.matrixWorld), jump = now.distanceTo(this.pos) > 6; this.pos.copy(now); this.turn = (this.turn + 1) % 24; const jx = halton(this.turn + 1, 2) - .5, jy = halton(this.turn + 1, 3) - .5; if (jump || inside !== this.wasIn) this.fresh = true; this.wasIn = inside;
     u.uPrev.value.multiplyMatrices(this.last, cam.matrixWorld); this.last.multiplyMatrices(cam.projectionMatrix, V); u.uCar.value.copy(car.matrixWorld).invert().multiply(cam.matrixWorld); u.uPrevCar.value.multiplyMatrices(this.lastCar, u.uCar.value); this.lastCar.multiplyMatrices(this.last, car.matrixWorld);
@@ -160,7 +165,7 @@ export class Film {
     this.p.set(...sun).normalize().transformDirection(V); u.uSunV.value.set(this.p.x, this.p.y, this.p.z, sun[3]);
     this.pass(this.shade, this.a); u.tS.value = this.a.texture; u.uBlur.value.set(u.uPx.value.x * 2.6, 0); this.pass(this.soft, this.b); u.tS.value = this.b.texture; u.uBlur.value.set(0, u.uPx.value.y * 2.6); this.pass(this.soft, this.a); u.tS.value = this.a.texture;
     const [to, from] = this.kept; u.tC.value = this.full.texture; u.tH.value = from.texture; u.uNew.value = this.fresh ? 1 : 0; this.pass(this.look, this.g); this.pass(this.join, to); this.kept = [from, to]; this.fresh = false;
-    this.tones(); u.tC.value = to.texture; glow(to.texture, u); this.pass(this.lens, null);
+    tones(R.toneMappingExposure); u.tC.value = to.texture; glow(to.texture, u); this.pass(this.lens, null);
   }
 }
 export { MORE };

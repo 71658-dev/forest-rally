@@ -4,6 +4,7 @@ import * as T from 'three';
 import { track } from './loading.js';
 import { TAME } from './trackside.js';
 import { inTwo, RANK } from './detail.js';
+import { rich } from './pictures.js';
 
 const NB = 28, FPS = 15, got = {}; let A = null;
 const TURN = [0, .12, .28, .45, .72, 1, ...[0, 1].flatMap(() => [.45, .45, .45, .45, .45, .45, .45, 0, 0, 0, 0])]; // how much each bone follows the car
@@ -11,7 +12,7 @@ const raw = (s, K) => { const b = atob(s), a = new Uint8Array(b.length); for (le
 const pic = (u, srgb, an) => inTwo(u, i => { const t = new T.Texture(i); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = an; t.needsUpdate = true; return t; }, srgb, RANK.rest);
 
 export async function loadCrowd(hq) {
-  const k = hq ? 1 : 0; return A = await (got[k] ||= (async () => {
+  hq = rich(hq); const k = hq ? 1 : 0; return A = await (got[k] ||= (async () => {
     const [d, map, nrm] = await Promise.all([track(hq ? 'people.json' : 'people_s.json', fetch(hq ? 'people.json' : 'people_s.json').then(r => r.json())), pic(hq ? 'people.webp' : 'people_s.webp', true, hq ? 4 : 2), hq ? pic('people_n.webp', false, 2) : null]);
     const clips = d.clips.map(c => ({ ...c, q: raw(c.q, Int16Array), h: raw(c.h, Int16Array) })), q = new T.Quaternion(), v = new T.Vector3();
     const av = d.av.map(a => { const o = { n: a.n, f: a.f, p: raw(a.p, Int16Array), o: raw(a.o, Int8Array), u: raw(a.u, Uint16Array), b: raw(a.b, Uint8Array), w: raw(a.w, Uint8Array), i: raw(a.i, Uint16Array), rq: a.rq, rp: a.rp, off: new Float32Array(NB * 3) };

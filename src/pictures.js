@@ -3,6 +3,7 @@
 // because an unpacked one takes up to 50 MB.
 import { track, get } from './loading.js';
 
+const SMALL = matchMedia('(pointer:coarse)').matches; export const rich = fine => fine || !SMALL; // the full pictures and the near trees? Phones have little memory and do without them in smooth quality
 const got = {}, ok_ = new Set();
 export const here = u => ok_.has(u); // it has come in
 export const picture = u => got[u] ||= track(u, (async () => {

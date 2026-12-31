@@ -8,18 +8,15 @@ const swap = (name, from, to) => { const s = T.ShaderChunk[name], r = s.replace(
 
 // ---------- haze ----------
 // Thicker low over the ground, and tinted by the sun when looking towards it. The arrays are shared by all materials.
+// Worked out for the corners only and not for every spot, as it changes slowly and trees lie many deep. vHaze: its colour, and how much of it there is.
 const sunW = new Float32Array(3), hazeC = new Float32Array(4), fogC = new T.Color(); // direction of the sun; colour towards the sun, density; colour elsewhere
-const LIT = '#if defined( LAMBERT ) || defined( STANDARD ) || defined( PHONG )\n', DEEP = `${LIT}#define vFogDepth vViewPosition.z\n#else\nvarying float vFogDepth;\n#endif\n`; // these know how far away they are already
-swap('fog_pars_vertex', 'varying float vFogDepth;', DEEP.replace('#define vFogDepth vViewPosition.z', '') + 'varying vec3 vFogW;');
-swap('fog_vertex', 'vFogDepth = - mvPosition.z;', `${LIT}#else\nvFogDepth = - mvPosition.z;\n#endif\n` + 'vFogW = ( vec4( mvPosition.xyz, 0. ) * viewMatrix ).xyz;');
-swap('fog_pars_fragment', 'varying float vFogDepth;', DEEP + 'varying vec3 vFogW; uniform vec3 uSunW; uniform vec4 uHaze; uniform vec3 uFogC;');
-swap('fog_fragment', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `
-  float hzD=length(vFogW), hzS=pow(max(dot(vFogW/max(hzD,.01),uSunW),0.),4.);
-  fogFactor=1.-(1.-fogFactor)*exp(-uHaze.w*(1.+1.4*hzS)*max(0.,hzD-12.)*exp(-max(0.,vFogW.y)*.09));
-  gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(uFogC,uHaze.rgb,hzS*.75),fogFactor);`);
+swap('fog_pars_vertex', 'varying float vFogDepth;', 'varying vec4 vHaze; vec3 vFogW; uniform float fogDensity; uniform vec3 uSunW; uniform vec4 uHaze; uniform vec3 uFogC;'); // vFogW: the way from the camera
+swap('fog_vertex', 'vFogDepth = - mvPosition.z;', `vFogW = ( vec4( mvPosition.xyz, 0. ) * viewMatrix ).xyz;
+  { float d=length(vFogW), s=pow(max(dot(vFogW/max(d,.01),uSunW),0.),4.), z=fogDensity*mvPosition.z; vHaze=vec4(mix(uFogC,uHaze.rgb,s*.75),1.-exp(-z*z-uHaze.w*(1.+1.4*s)*max(0.,d-12.)*exp(-max(0.,vFogW.y)*.09))); }`);
+T.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\nvarying vec4 vHaze;\n#endif\n';
 // three.js lays the haze over the finished colours when it draws straight to the canvas (smooth quality), so it comes out
 // in another colour than the sky behind it. Here it goes in before the tone mapping, as it does for a picture that is finished later.
-T.ShaderChunk.tonemapping_fragment = T.ShaderChunk.fog_fragment + '\n' + T.ShaderChunk.tonemapping_fragment; T.ShaderChunk.fog_fragment = '';
+T.ShaderChunk.tonemapping_fragment = '#ifdef USE_FOG\ngl_FragColor.rgb=mix(gl_FragColor.rgb,vHaze.rgb,vHaze.a);\n#endif\n' + T.ShaderChunk.tonemapping_fragment; T.ShaderChunk.fog_fragment = '';
 for (const k of ['basic', 'lambert', 'standard', 'physical', 'phong', 'points']) Object.assign(T.ShaderLib[k].uniforms, { uSunW: { value: sunW }, uHaze: { value: hazeC }, uFogC: { value: fogC } });
 export function haze(look) { const d = new T.Vector3(...look.dir).normalize(); sunW.set([d.x, d.y, d.z]); hazeC.set(look.haze); fogC.set(look.fog); }
 
