@@ -7,7 +7,7 @@
 在瀏覽器玩的 3D 拉力賽車遊戲。有「暮林」與「雲山」兩個賽段，可選傍晚、夜間、晨霧或雨天，用鍵盤、觸控或手把操作。
 
 - **乾地與濕地**：同一條賽道有乾硬的土路，也有泥濘的路段。濕泥比較滑，水窪會映出天空和樹。
-- **水花與沙塵**：車輪壓過水窪會往兩側噴水，開在乾地則揚起沙塵。
+- **水花與沙塵**：車輪壓過水窪會往兩側噴出水幕，再散成水滴，開在乾地則揚起沙塵；陽光照得到的地方才會發亮。
 - **自動駕駛**：車子自己跑完賽道，你可以自由轉動視角欣賞風景，也能停住畫面慢慢看。
 - **接近真車的避震**：彈簧、行程和車輪重量參考礫石拉力賽車的公開資料，車輪會跟著胎痕和凹洞上下動。
 - **Blender 製作的場景**：賽車、路面、樹木、草叢、小木屋、拱門和路牌都在 Blender 裡做成。
@@ -39,7 +39,7 @@
 
 **https://71658-dev.github.io/forest-rally/**
 
-用電腦或手機的瀏覽器開啟就能玩。第一次下載約 8 MB 就能開始，其餘的細節貼圖會在開始後陸續補上，總共約 18 MB（流暢畫質）或 25 MB（精細畫質），另外還有字型與 3D 程式庫。
+用電腦或手機的瀏覽器開啟就能玩。第一次下載約 10 MB 就能開始，其餘的細節貼圖會在開始後陸續補上，總共約 23 MB（流暢畫質）或 32 MB（精細畫質），另外還有字型與 3D 程式庫。
 
 手機、平板和使用內建顯示晶片的電腦，預設是流暢畫質，其他電腦預設是精細畫質，都可以在選單更換。
 
@@ -165,8 +165,8 @@ npm run build   # 重新產生離線版
 | `src/sim.js` | 車輛物理（四輪懸吊、輪胎、傳動、碰撞）與自動駕駛 |
 | `src/stage.js` | 兩個賽段的路線與地形 |
 | `src/world.js` | 天空、地面、路面、石頭 |
-| `src/dust.js` | 沙塵：每團是 32 格會翻滾散開的雲，依太陽方向混合六個方向的受光；也畫飛起的碎石、水滴與泥點 |
-| `src/spray.js` | 水窪的位置，以及車輪壓過時噴出的水花 |
+| `src/dust.js` | 沙塵與水花：每團沙塵是 32 格會翻滾散開的雲，每片水幕是 16 格會裂成水滴的水，依太陽方向混合六個方向的受光；也畫飛起的碎石、水滴與泥點 |
+| `src/spray.js` | 水窪的位置，以及車輪壓過時水往哪裡噴 |
 | `src/bumps.js` | 車輪感覺到的路面高低，由 `tools/blender/ground.py` 產生 |
 | `src/weather.js` | 雨絲、濕路面與積水倒影 |
 | `src/light.js` | 陽光陰影（近處陰影分批重畫）與車燈 |
@@ -208,6 +208,7 @@ npm run build   # 重新產生離線版
 | `tools/blender/sky.py`、`clouds.py` | 用 Blender 算出傍晚、夜間、晨霧、雨天的天空：真實的大氣散射，加上由 `clouds.py` 產生形狀的立體雲，存成 `sky_*` |
 | `tools/blender/hills.py`、`near.py` | 兩個賽段各一整圈不重複的遠山，種了約 50 萬棵遊戲裡的樹（`near.py`），存成 `hills_*`：一張是顏色，一張是陽光、月光與距離，由遊戲依天氣打光加霧 |
 | `tools/blender/dust.py`、`puffs.py` | 三種沙塵各 32 格：`puffs.py` 算出翻滾的氣流，`dust.py` 用 Blender 從六個方向各打一次光，存成 `dust.webp` |
+| `tools/blender/water.py` | 三種水花各 16 格：算出十三萬顆水滴從水幕裂開、散落的過程與六個方向的受光，存成 `water.webp` |
 | `tools/blender/hands.py`、`glove.py`、`sleeve.py` | 駕駛的手與袖子：`glove.py` 依手骨長度算出握住方向盤的手套，`hands.py` 做成輕量模型與貼圖；`sleeve.py` 以布料模擬算出方向盤轉到底之間 9 個姿勢的袖子，存成 `hands.json`、`glove*.webp` |
 | `tools/blender/cloth.py`、`gear.py`、`signs.py` | 用 Blender 模擬拱門、布條與旗子的皺褶，製作鼓風機、桿子、路牌與標竿，再由 `pack.py` 合成 |
 | `tools/starters.py` | 產生一開始用的小貼圖（`*_0.webp`），相關貼圖改過後要重跑 |
@@ -234,6 +235,7 @@ npm run build   # 重新產生離線版
 - 稻草捆（`bale*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`）
 - 大石頭的裂縫、石粒（`grain.webp`）與石牆的石塊：由 Claude 以 Blender 製作（`tools/blender/rocks.py`），大石頭以 Poly Haven 的掃描為底
 - 沙塵（`dust`）：由 Claude 以 Blender 計算（`tools/blender/dust.py`）
+- 水花（`water`）：由 Claude 以程式計算（`tools/blender/water.py`）
 - 林地地面、泥濺與排氣管火焰（`floor*`、`mud`、`flame`）：以 Gemini 生成
 - 賽車（`car.json`、`carpaint*`、`cockpit*`、`hands.json`、`glove*`）：由 Claude 操作 Blender 製作，角落陰影與板件接縫由 `tools/blender/car.py` 烘焙，車上的品牌與人名皆為虛構
 - 所有的樹與灌木（`trees*`、`near*`、`shrubs*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`、`far.py`），樹皮紋理取自 `bark.webp`（Poly Haven，CC0）
