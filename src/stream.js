@@ -26,11 +26,12 @@ function waterMaterial(A, TIME, hq, rain) {
       varying vec3 vR,vG; varying vec4 vS; varying vec2 vF; uniform mediump sampler2DArray tA,tN; vec2 vW,rip; float foam,gW=1.; ${PARS} ${WET.pars(hq)}
       vec2 lap(vec2 p,float l){ return texture(tN,vec3(p,l)).rg*2.-1.; }`)
       .replace('#include <map_fragment>', `vW=cameraPosition.xz+vWay.xz; float deep=max(vS.z,0.), v=.55+1.5*vS.w; vec2 p=vS.xy-vec2(uT*v,0.), q=vec2(vS.x-uT*v*1.7,vS.y);
-        rip=lap(p*vec2(.21,.34),2.)*.55+lap(q*vec2(.62,.95)+.37,0.)*.8+lap(q.yx*vec2(1.9,1.3)+.6,2.)*.35; rip*=(.30+.9*vS.w)*(.45+.55*smoothstep(0.,.10,deep));
+        vec2 bend=lap(vS.xy*vec2(.043,.071)-vec2(uT*.02,0.),2.); // the pictures that the ripples are read from repeat every metre or two: bent this way and that, no row of equal glints is seen
+        rip=lap(p*vec2(.21,.34)+bend*.6,2.)*.6+lap(q*vec2(.47,.73)+.37+bend*1.1,3.)*.6+lap(q.yx*vec2(1.7,1.2)+.6+bend.yx*1.9,2.)*.4; rip/=1.+.9*length(rip); rip*=(.34+1.*vS.w)*(.45+.55*smoothstep(0.,.10,deep));
         vec3 to=normalize(vViewPosition*mat3(viewMatrix)); vec2 at=vW-to.xz/max(to.y,.25)*deep*.72+(rip.x*vF+rip.y*vec2(-vF.y,vF.x))*deep*.5; float way=deep*(1.+1./max(to.y,.3));
         vec3 bed=texture(tA,vec3(at*.42,1.)).rgb*(.42+.35*texture(tN,vec3(at*.42,1.)).b); bed=mix(bed,bed*vec3(.62,.66,.34),smoothstep(.45,.75,texture(tN,vec3(at*.13,3.)).b)); // weed on some of the stones
         diffuseColor.rgb=mix(vec3(.040,.036,.020),bed,exp(-way*vec3(2.6,2.9,4.4)));
-        float n=texture(tN,vec3(p*vec2(.33,.55)+.2,3.)).b*.6+texture(tN,vec3(q*vec2(.9,1.6),0.)).b*.55; foam=smoothstep(.86-.42*vS.w,1.02-.36*vS.w,n)*smoothstep(.0,.25,vS.w)+.35*smoothstep(.035,.0,deep)*smoothstep(.5,.8,n); foam=min(foam,.75); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.35,.32),foam);`)
+        float n=texture(tN,vec3(p*vec2(.13,.83)+bend*.8,3.)).b*.6+texture(tN,vec3(q*vec2(.39,1.7)+bend.yx*1.4+.2,2.)).b*.5+bend.x*.16; /* drawn out along the current */ foam=smoothstep(.80-.42*vS.w,1.10-.36*vS.w,n)*smoothstep(.0,.25,vS.w)+.35*smoothstep(.035,.0,deep)*smoothstep(.5,.8,n); foam=min(foam,.7); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.35,.32),foam);`)
       .replace('#include <normal_fragment_maps>', `vec3 gT=(viewMatrix*vec4(vF.x,0.,vF.y,0.)).xyz, gB=(viewMatrix*vec4(-vF.y,0.,vF.x,0.)).xyz; normal=normalize(normal+(gT*rip.x+gB*rip.y)*.34);${rain ? WET.ripples(hq).replaceAll('vDist', 'length(vViewPosition)') : ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.07,.8,foam);')
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nmaterial.specularColor=vec3(.05); radiance=mix(radiance,forest(radiance,inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix)),.85);' + LIGHTS('vW')).replace('#include <aomap_fragment>', SHADE('vW')); };
