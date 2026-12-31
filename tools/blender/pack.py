@@ -1,4 +1,4 @@
-# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber|cloth|signs|light]
+# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber|cloth|signs|light|sky|hills]
 import sys, os, json
 import numpy as np
 from PIL import Image
@@ -50,6 +50,27 @@ if 'light' in todo:  # from light.py: the light of the sky, below it the same as
     for k in ('forest', 'forest_s', 'mountain', 'mountain_s'):
         z = np.load(f'{D}/{k}.npz'); m = float(z['m']); sky, sun = (z[n].astype(np.float32) for n in ('sky', 'sun')); sky /= 1.25; wide = soft(sky, 5 / m, mode='nearest'); sky = soft(sky, 1.6 / m, mode='nearest'); sun = soft(sun, 3.2 / m, mode='nearest') / .5
         i = Image.fromarray((np.vstack([sky, wide, sun]).clip(0, 1) * 255 + .5).astype(np.uint8), 'L').convert('RGB'); i.save(f'{SRC}/shade_{k}.webp', quality=60, method=6); print(k, i.size, os.path.getsize(f'{SRC}/shade_{k}.webp'))
+if 'sky' in todo:    # from sky.py: as bright as LOOK in src/world.js asks for, and on the curve that sky() there undoes. At night the alpha says how much of the stars gets through the clouds
+    from scipy.ndimage import gaussian_filter as soft
+    soft_ = dict(dusk=.50, night=.55, fog=.9, rain=.72)
+    for k, mean, e, tint in (('dusk', .72, .62, (1, 1, 1)), ('night', .021, .05, (.70, 1, 1.22)), ('fog', .63, .62, (1, 1, .97)), ('rain', .42, .62, (1.02, 1, .95))):
+        if not os.path.exists(f'{D}/sky_{k}.npz'): continue
+        z = np.load(f'{D}/sky_{k}.npz'); c = z['c'].astype(np.float32) * np.float32(tint); H, W = c.shape[:2]; up = 90 - (np.arange(H) + .5) / H * .529 * 180; low = int((up > .9).sum()); c[low:] = soft(c[low - 3:low].mean(0), (W / 60, 0), mode='wrap')   # nothing below the horizon: the hills stand there
+        l = c @ np.float32([.2126, .7152, .0722]); g = np.clip(1.3 - l / np.median(l), 0, .8)[..., None] * np.clip(c[..., :1] / np.maximum(c[..., 2:], 1e-6) - 1, 0, 1) ** .5; c += (l[..., None] * np.float32([.98, .99, 1.12]) - c) * g   # the dark floor of a cloud is grey, not brown as the ground below it
+        c *= ((l / np.median(l)) ** (soft_[k] - 1))[..., None]   # a real eye sees less of a difference between the lit and the dark side of a cloud, and light goes on more often in a cloud than it was followed
+        w = np.cos(np.radians(up)) * (up > 3); c *= mean / ((c @ np.float32([.2126, .7152, .0722])).mean(1) * w / w.sum()).sum() / e; print(k, 'mean', (c[up > 3].mean((0, 1)) * e).round(3), 'brightest', float(np.percentile(c, 99.9)).__round__(2), 'of 7.1'); c = (c / (1 + .86 * c)).clip(0, 1) ** (1 / 1.6)
+        a = 1 - z['a'].astype(np.float32) * .96 if 'a' in z.files else np.ones((H, W), np.float32)
+        for s, w in (('', 4096), ('_s', 2048)): p = fit(np.dstack([c, a]), w, round(w * H / W / 4) * 4).clip(0, 1); p += (np.random.default_rng(1).random(p.shape[:2]) - .5)[..., None] / 255 * (1, 1, 1, 0); Image.fromarray((p.clip(0, 1) * 255 + .5).astype(np.uint8), 'RGBA').convert('RGBA' if 'a' in z.files else 'RGB').save(f'{SRC}/sky_{k}{s}.webp', quality=88, alpha_quality=80, method=6, exact=True); print(k + s, p.shape[:2], os.path.getsize(f'{SRC}/sky_{k}{s}.webp') >> 10, 'KB')
+if 'hills' in todo:  # from hills.py. Colour under an even white sky, with cover; and how much the evening sun (red) and the moon (green) add to that, and how far away it is (blue)
+    from scipy.ndimage import gaussian_filter as soft
+    for k in ('forest', 'mountain'):
+        if not os.path.exists(f'{D}/hills_{k}.npz'): continue
+        z = np.load(f'{D}/hills_{k}.npz'); f = {n: z[n].astype(np.float32) for n in z.files}; a = f['c'][..., 3].clip(0, 1); lum = lambda v: v @ np.float32([.2126, .7152, .0722]); near = lambda v: soft(v, (1.2, 1.2), mode=('nearest', 'wrap')); sky = near(lum(f['c'][..., :3])) + 1e-3 * a   # deep between the trees there is hardly any light, only the noise of the calculation
+        d = np.dstack([f['c'][..., :3] * 3, a, near(lum(f['sun'])), near(lum(f['moon'])), sky, f['far'] * a])
+        for s, w in (('', 8192), ('_s', 4096)):
+            w = min(w, a.shape[1]); p = fit(d, w, round(w * a.shape[0] / a.shape[1] / 4) * 4); A = p[..., 3].clip(0, 1); q = spread(p[..., [0, 1, 2, 4, 5, 6, 7]], A); c = q[..., :3].clip(0, 1); c = np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
+            m = np.dstack([np.sqrt((q[..., 3:5] / np.maximum(q[..., 5:6], 1e-4) / 4).clip(0, 1)), np.sqrt(q[..., 6:7].clip(0, 1))]); Image.fromarray((np.dstack([c, A]) * 255 + .5).astype(np.uint8), 'RGBA').save(f'{SRC}/hills_{k}{s}.webp', quality=78, alpha_quality=80, method=6, exact=True); Image.fromarray((m * 255 + .5).astype(np.uint8), 'RGB').save(f'{SRC}/hills_{k}_d{s}.webp', quality=70, method=6)
+            print(k + s, A.shape, [os.path.getsize(f'{SRC}/hills_{k}{t}{s}.webp') >> 10 for t in ('', '_d')], 'KB; sun', np.percentile((q[..., 3] / np.maximum(q[..., 5], 1e-4))[A > .5], [5, 50, 95, 99]).round(2))
 if 'bale' in todo:  # front, back and top below each other, the two ends beside them; straw in the shade is darker
     C = np.zeros((1024, 1024, 4)); N = np.zeros((1024, 1024, 3)); N[:] = (.5, .5, 1)
     for k, x, y, w, h in (('front', 0, 0, 640, 320), ('back', 0, 336, 640, 320), ('top', 0, 672, 640, 352), ('left', 660, 0, 352, 320), ('right', 660, 336, 352, 320)):

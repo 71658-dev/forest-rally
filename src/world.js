@@ -14,18 +14,18 @@ import { FINE, brief } from './film.js';
 import { DOME } from './light.js';
 
 export const LOOK = {
-  dusk: { sun: 0xffc48e, sunI: 11, leaf: .58, dir: [-.70, .30, -.45], fog: 0xcfa888, fogD: .0034, amb: [0xb6c6dc, 0x7a6348, .85], env: .58, exp: .98, near: .55, dust: [.78, .62, .46], sky: .62, tint: [1.08, .99, .92],
+  dusk: { sun: 0xffc48e, sunI: 11, leaf: .58, dir: [-.70, .30, -.45], fog: 0xcfa888, fogD: .0034, amb: [0xb6c6dc, 0x7a6348, .85], env: .58, exp: .98, near: .55, dust: [.78, .62, .46], sky: .62,
     haze: [.96, .80, .61, .0019], cabin: 4, glow: [.80, .16], shaft: [.62, .46, .30] },
-  night: { sun: 0xa8c0ea, sunI: 1.2, dir: [.45, .50, -.4], fog: 0x0f1a30, fogD: .0060, amb: [0x4a689c, 0x222a38, 1.0], env: .30, exp: 1.3, near: .35, dust: [.17, .17, .19], sky: .42, tint: [.85, .97, 1.15],
+  night: { sun: 0xa8c0ea, sunI: 1.2, dir: [.45, .50, -.4], fog: 0x0f1a30, fogD: .0060, amb: [0x4a689c, 0x222a38, 1.0], env: .30, exp: 1.3, near: .35, dust: [.17, .17, .19], sky: .05,
     haze: [.16, .23, .36, .0022], cabin: 1.9, glow: [.42, .42], shaft: [.30, .40, .60] },
   // leaf: part of the sun that plants get. They stand in each other's shade, which is not worked out for them
   // near: how dark the shadows of small things close by are (film.js)
-  // cloud: colour of a closed cloud cover, and how closed; rise: how far up the sky the haze of the horizon reaches, and how thick;
+  // hills: how thick the mist between them is, 1 where it is not given; sky: how bright its picture is (tools/blender/pack.py); rise: how far up the haze of the horizon reaches, and how thick;
   // far: nothing can be seen beyond, so nothing is drawn there; bank: how much the fog thins and thickens along the way
   fog: { sun: 0xffd9ae, sunI: 2.3, dir: [-.62, .26, -.55], fog: 0xb9bcc0, fogD: .024, amb: [0xc3cede, 0x77705f, 1.75], env: .85, exp: .98, near: .22, dust: [.62, .57, .50], sky: .62, tint: [1, 1, 1],
-    haze: [1.10, .88, .62, .0100], cabin: 3.6, glow: [.80, .20], shaft: [.42, .35, .26], cloud: [.56, .58, .60, .92], sunny: .45, rise: [1.0, 1], hills: false, far: 145, bank: .28 },
+    haze: [1.10, .88, .62, .0100], cabin: 3.6, glow: [.80, .20], shaft: [.42, .35, .26], sunny: .45, rise: [1.0, 1], hills: false, far: 145, bank: .28 },
   rain: { sun: 0xd6e0ea, sunI: 1.0, dir: [-.42, .80, -.42], fog: 0x818b93, fogD: .0062, amb: [0xb4c2d0, 0x5c574c, 1.75], env: .95, exp: .95, dust: [.56, .59, .62], sky: .62, tint: [1, 1, 1],
-    haze: [.25, .29, .32, .0020], cabin: 3.2, glow: [.82, .16], shaft: [0, 0, 0], cloud: [.36, .40, .45, 1], sunny: 0, rise: [.30, .96], hills: .8, far: 460, rain: [.62, .68, .74], grip: .88 }
+    haze: [.25, .29, .32, .0020], cabin: 3.2, glow: [.82, .16], shaft: [0, 0, 0], sunny: 0, rise: [.30, .96], hills: 4, far: 460, rain: [.62, .68, .74], grip: .88 }
 };
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; };
 
@@ -42,8 +42,8 @@ export async function loadAssets(hq) {
   // Each picture goes to the graphics chip as soon as it is here, while the others are still on their way.
   const s = hq ? '' : '_s', N = hq ? 1024 : 512, [, scratchG] = cv(N, N), arr = async (suf, srgb) => { const d = new Uint8Array(N * N * 4 * LAYER.length); await Promise.all(LAYER.map(async (l, i) => unpacked(await picture(starter(l + suf)), false, b => { scratchG.drawImage(b, 0, 0, N, N); d.set(scratchG.getImageData(0, 0, N, N).data, i * N * N * 4); }))); const t = new T.DataArrayTexture(d, N, N, LAYER.length); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? hq ? 4 : 2 : hq ? 2 : 1; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; survey(d, N, srgb); if (LAYER.some(l => starter(l + suf) !== l + suf)) groundLater(t, LAYER.map(l => l + suf), N); return t; };
   const tex = (i, srgb, more) => { const t = new T.Texture(i); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = hq ? 4 : 1; t.needsUpdate = true; return Object.assign(t, more); }, tx = async (u, srgb, more) => tex(await picture(u), srgb, more);
-  const sq = (u, srgb, alpha, more) => inTwo(u, i => tex(i, srgb, more), !!alpha, RANK[u.startsWith('trees') ? 'trees' : 'rest']), sk = u => tx(u, false, { generateMipmaps: false, minFilter: T.LinearFilter, wrapS: T.RepeatWrapping }), tile = { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, flipY: false };
-  const all = { alb: arr('.webp', true), nrm: arr('_n.webp'), tr: sq(`trees${s}.webp`, true, true), trn: sq(`trees_n${s}.webp`), tr2: sq(`trees2${s}.webp`, true, true), tr2n: sq(`trees2_n${s}.webp`), sh: sq(`shrubs${s}.webp`, true, true), shn: sq(`shrubs_n${s}.webp`), ca: sq(`cards${s}.webp`, true, true), can: sq(`cards_n${s}.webp`), rock: sq('rock.webp', true, false, tile), rockn: sq('rock_n.webp', false, false, tile), grain: sq('grain.webp', false, false, tile), bale: sq('bale.webp', true, true, tile), balen: sq('bale_n.webp', false, false, tile), house: sq('house.webp', true, false, tile), housen: sq('house_n.webp', false, false, tile), wood: sq('timber.webp', true, false, tile), woodn: sq('timber_n.webp', false, false, tile), clothn: sq('cloth_n.webp', false, false, { ...tile, channel: 1 }), signs_: sq('signs.webp', true, false, tile), signsn: sq('signs_n.webp', false, false, tile), dusk: sk('sky_dusk.webp'), night: sk('sky_night.webp'), hills: tx('hills.webp', true, { wrapS: T.MirroredRepeatWrapping }), puff: tx('dust.webp', true),
+  const sq = (u, srgb, alpha, more) => inTwo(u, i => tex(i, srgb, more), !!alpha, RANK[u.startsWith('trees') ? 'trees' : 'rest']), tile = { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, flipY: false };
+  const all = { alb: arr('.webp', true), nrm: arr('_n.webp'), tr: sq(`trees${s}.webp`, true, true), trn: sq(`trees_n${s}.webp`), tr2: sq(`trees2${s}.webp`, true, true), tr2n: sq(`trees2_n${s}.webp`), sh: sq(`shrubs${s}.webp`, true, true), shn: sq(`shrubs_n${s}.webp`), ca: sq(`cards${s}.webp`, true, true), can: sq(`cards_n${s}.webp`), rock: sq('rock.webp', true, false, tile), rockn: sq('rock_n.webp', false, false, tile), grain: sq('grain.webp', false, false, tile), bale: sq('bale.webp', true, true, tile), balen: sq('bale_n.webp', false, false, tile), house: sq('house.webp', true, false, tile), housen: sq('house_n.webp', false, false, tile), wood: sq('timber.webp', true, false, tile), woodn: sq('timber_n.webp', false, false, tile), clothn: sq('cloth_n.webp', false, false, { ...tile, channel: 1 }), signs_: sq('signs.webp', true, false, tile), signsn: sq('signs_n.webp', false, false, tile), puff: tx('dust.webp', true),
     ...Object.fromEntries(['rocks', 'homes', 'timber', 'cloth', 'signs'].map(k => [k, got[k] ||= track(k + '.json', fetch(k + '.json').then(r => r.json()))])) };
   const [, , ...v] = await Promise.all([loadCrowd(hq), loadPlants(hq), ...Object.values(all)]), old = A; A = { hq }; Object.keys(all).forEach((k, i) => A[k] = v[i]);
   for (const k in old) if (old[k].isTexture) { old[k].userData.gone = true; old[k].dispose(); } return A;
@@ -118,18 +118,24 @@ function groundMaterial(hq, wet, terrain = false) { const N = hq ? 1024 : 512, l
   return m;
 }
 
-// The stars of the picture are as wide as several points on the screen. They are taken out of it (the darkest of five spots
-// around) and drawn anew as fine points of light, a few bright and many faint.
-const NIGHT = `vec3 dark(vec2 u){ vec2 p=2.5/vec2(textureSize(t,0)); return min(texture2D(t,u).rgb,min(min(texture2D(t,u+vec2(p.x,p.y)).rgb,texture2D(t,u+vec2(-p.x,p.y)).rgb),min(texture2D(t,u+vec2(p.x,-p.y)).rgb,texture2D(t,u-p).rgb))); }
-      vec3 stars(vec3 k){ float w=max(length(dFdx(k)),length(dFdy(k)))*58.; if(k.y<.04) return vec3(0.); vec3 a=abs(k); vec2 q=a.y>a.x&&a.y>a.z?k.xz/a.y:a.x>a.z?k.zy/a.x+7.:k.xy/a.z+13.; q*=58.;  vec2 i=floor(q); vec4 h=fract(sin(vec4(dot(i,vec2(12.98,78.23)),dot(i,vec2(39.35,11.13)),dot(i,vec2(73.16,52.24)),dot(i,vec2(26.65,91.17))))*43758.55);
+// The sky of the chosen weather and the hills around the chosen stage (tools/blender/sky.py and hills.py). What is not wanted any more leaves the graphics memory.
+let far = {};
+export async function loadFar(time, id, hq) {
+  const s = hq ? '' : '_s', hills = LOOK[time].hills !== false, want = { sky: `sky_${time}${s}.webp`, ...hills && { hills: `hills_${id}${s}.webp`, data: `hills_${id}_d${s}.webp` } }, old = far, now = {};
+  await Promise.all(Object.entries(want).map(async ([k, u]) => { const t = now[k] = old[k]?.userData.from === u ? old[k] : await inTwo(u, i => Object.assign(new T.Texture(i), { wrapS: T.RepeatWrapping, anisotropy: k === 'sky' || !hq ? 1 : 4, colorSpace: k === 'hills' ? T.SRGBColorSpace : T.NoColorSpace, needsUpdate: true }), k === 'hills' || time === 'night' && k === 'sky', RANK.near); t.userData.from = u; }));
+  for (const k in old) if (old[k] !== now[k]) { old[k].userData.gone = true; old[k].dispose(); } return far = now;
+}
+
+// The stars are fine points of light, a few bright and many faint. The picture says where clouds hide them.
+const NIGHT = `vec3 stars(vec3 k){ float w=max(length(dFdx(k)),length(dFdy(k)))*58.; if(k.y<.04) return vec3(0.); vec3 a=abs(k); vec2 q=a.y>a.x&&a.y>a.z?k.xz/a.y:a.x>a.z?k.zy/a.x+7.:k.xy/a.z+13.; q*=58.;  vec2 i=floor(q); vec4 h=fract(sin(vec4(dot(i,vec2(12.98,78.23)),dot(i,vec2(39.35,11.13)),dot(i,vec2(73.16,52.24)),dot(i,vec2(26.65,91.17))))*43758.55);
         vec2 o=q-i-.2-.6*h.xy; float r=max(w*.62,.012), m=pow(h.z,14.)*1.6+.10*step(.62,h.z); return mix(vec3(1.,.86,.70),vec3(.80,.90,1.15),h.w)*m*exp(-dot(o,o)/(r*r))*smoothstep(.04,.30,k.y); }
       `;
-export function sky(look, scene) {
-  const night = look === LOOK.night, g = new T.SphereGeometry(1400, 48, 32), d = new T.Vector3(...look.dir).normalize(), m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { t: { value: night ? A.night : A.dusk }, s: { value: d }, su: { value: .5 }, e: { value: look.sky }, h: { value: new T.Color(look.fog) }, sc: { value: new T.Color(look.sun) }, gl: { value: look.sunny ?? (night ? .12 : 1) }, tint: { value: new T.Color(...look.tint) }, cl: { value: new T.Vector4(...(look.cloud || [0, 0, 0, 0])) }, ri: { value: new T.Vector2(...(look.rise || [.13, .86])) }, hz: { value: new T.Vector4(...look.haze).setW(look.cloud ? .75 : 0) } },
+export function sky(look, scene, photo) {
+  const night = look === LOOK.night, g = new T.SphereGeometry(1400, 48, 32), d = new T.Vector3(...look.dir).normalize(), m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { t: { value: photo }, s: { value: d }, su: { value: .5 }, e: { value: look.sky }, h: { value: new T.Color(look.fog) }, sc: { value: new T.Color(look.sun) }, gl: { value: look.sunny ?? (night ? .12 : 1) }, ri: { value: new T.Vector2(...(look.rise || [.13, .86])) }, hz: { value: new T.Vector4(...look.haze).setW(look.far ? .75 : 0) } },
     vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `uniform sampler2D t;uniform vec3 s,h,sc,tint;uniform float su,e,gl;uniform vec4 cl,hz;uniform vec2 ri;varying vec3 d;
+    fragmentShader: `uniform sampler2D t;uniform vec3 s,h,sc;uniform float su,e,gl;uniform vec4 hz;uniform vec2 ri;varying vec3 d;
       ${night ? NIGHT : ''}void main(){vec3 k=normalize(d);float az=atan(k.x,-k.z)-atan(s.x,-s.z),v=.5-asin(clamp(k.y,-1.,1.))/3.14159265;
-      vec2 tu=vec2(su+az/6.2831853,1.-min(v,.518)/.529);vec3 c=${night ? 'dark(tu)' : 'texture2D(t,tu).rgb'};c=pow(c,vec3(1.6));c=c/(1.-c*.86)*e*tint;${night ? 'c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,.62)+stars(k);' : ''}float m=max(dot(k,s),0.),q=dot(c,vec3(.3,.6,.1));c=mix(c,cl.rgb*(.62+.8*q/(q+.45)),cl.w);c+=sc*(pow(m,2600.)*14.+pow(m,90.)*.30+pow(m,9.)*.06)*gl;
+      vec2 tu=vec2(su+az/6.2831853,1.-min(v,.518)/.529);vec4 p=textureLod(t,tu,0.);vec3 c=pow(p.rgb,vec3(1.6));c=c/(1.-c*.86)*e;${night ? 'c+=stars(k)*smoothstep(.45,1.,p.a);' : ''}float m=max(dot(k,s),0.);c+=sc*(pow(m,2600.)*14.+pow(m,90.)*.30+pow(m,9.)*.06)*gl;
       c=mix(c,mix(h,hz.rgb,pow(m,4.)*hz.w),smoothstep(ri.x,-.015,k.y)*ri.y);gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
   SUN.value.copy(d); LEAF.value = look.leaf ?? 1; SUNC.value.set(look.sun).multiplyScalar(look.sunI * LEAF.value); const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; scene.add(o); return o;
 }

@@ -44,12 +44,15 @@ function baleShape(hq) {
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g.setIndex(I); return g;
 }
 // ---------- hills on the horizon ----------
-// A photograph of wooded ridges, six times around and every second one mirrored so that the ends meet. It moves with the sky.
-export function ridges(st, look, photo) {
-  const high = st.id === 'mountain', night = look.sky < .5, R = 1250, tall = R * Math.PI / 3 * 520 / 1584 * (high ? 1.25 : 1), top = R * (high ? .24 : .135), g = new T.CylinderGeometry(R, R, tall, 96, 1, true); g.translate(0, top - tall / 2, 0);
-  const m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, transparent: true, uniforms: { t: { value: photo }, haze: { value: new T.Color(look.fog).multiply(night ? C.setRGB(.9, .9, .9) : C.setRGB(.66, .80, 1.02)) }, lit: { value: new T.Color(...(night ? [.020, .030, .055] : look.rain ? [.55, .60, .62] : [1.5, 1.22, .92])) }, s: { value: new T.Vector3(...look.dir).normalize() }, near: { value: look.hills || (night ? .25 : .30) } },
-    vertexShader: 'varying vec2 k;varying vec3 d;void main(){k=uv;d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'uniform sampler2D t;uniform vec3 haze,lit,s;uniform float near;varying vec2 k;varying vec3 d;void main(){vec4 c=texture2D(t,vec2(k.x*6.+.35,k.y));if(c.a<.01)discard;float w=pow(max(dot(normalize(d),s),0.),3.);gl_FragColor=vec4(mix(c.rgb*lit*(1.-.45*w),haze*(1.+.35*w),clamp(near+.35*w+.55*smoothstep(.75,.25,k.y),0.,1.)),c.a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
+// A ring of wooded ridges around the stage (tools/blender/hills.py). One picture has the colours under an even sky, the other how much
+// the sun or the moon adds and how far away each spot is. The light and the haze of the weather are laid over them here. It moves with the sky.
+export function ridges(st, look, photo, data) {
+  const night = look.sky < .5, R = 1250, LOW = -16, TOP = 13, y = a => R * Math.tan(a * Math.PI / 180), g = new T.CylinderGeometry(R, R, y(TOP) - y(LOW), 96, 1, true); g.translate(0, (y(TOP) + y(LOW)) / 2, 0); const c = new T.Color(look.sun).multiplyScalar(look.sunI / Math.PI);
+  const m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, transparent: true, uniforms: { t: { value: photo }, u: { value: data }, fog: { value: new T.Color(look.fog) }, haze: { value: new T.Color(look.fog).multiply(night ? C.setRGB(.9, .95, 1.1) : look.rain ? C.setRGB(.92, .97, 1.02) : C.setRGB(.92, 1.25, 1.9)) }, sky: { value: new T.Color(...(night ? [.010, .022, .050] : look.rain ? [.40, .44, .49] : [.50, .56, .68])) }, sun: { value: look.rain ? c.setScalar(0) : c }, s: { value: new T.Vector3(...look.dir).normalize() }, mist: { value: look.hills || 1 } },
+    vertexShader: 'varying float k;varying vec3 d;void main(){k=uv.x;d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `uniform sampler2D t,u;uniform vec3 fog,haze,sky,sun,s;uniform float mist;varying float k;varying vec3 d;void main(){float up=degrees(atan(d.y,length(d.xz)));vec2 q=vec2(1.-k,clamp((up+7.)/20.,.004,.996));vec4 c=texture2D(t,q);if(c.a<.01)discard;vec3 p=texture2D(u,q).rgb;p*=p;
+      float w=pow(max(dot(normalize(d),s),0.),3.),far=p.b*10.,x=max(tan(radians(up))*far*1000.,4.)/90.,low=(1.-exp(-x))/x; // how thick the mist is on the way there: it lies in the valleys and thins out upwards, so every ridge stands with its foot in it
+      float h=1.-exp(-far*mist*(.15+.16*low));h=max(h,.8*smoothstep(-1.,-7.,up));vec3 l=c.rgb/3.*(sky+sun*4.*p.${night ? 'g' : 'r'});gl_FragColor=vec4(mix(l,mix(haze,fog,low*low*.1)*(1.+.35*w),clamp(h+.20*w*h,0.,1.)),c.a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
   const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 4; return o;
 }
 
