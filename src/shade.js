@@ -17,14 +17,14 @@ for (const k of ['lambert', 'standard', 'physical', 'phong']) Object.assign(T.Sh
 const LIT = '#if defined( LAMBERT ) || defined( STANDARD ) || defined( PHONG )';
 const READ = `uniform sampler2D tShade; uniform vec4 uShade; uniform vec3 uShadeH;
   vec2 shadeAt(vec3 p){ vec4 s=textureLod(tShade,(p.xz-uShade.xy)*uShade.zw,0.); float h=p.y-uShadeH.x-s.b*uShadeH.y, up=smoothstep(4.,20.,h),back=mix(s.a,s.g,uShadeH.z)*${PEAK}.; s.r=mix(s.r,s.a,smoothstep(.4,1.6,h))*${PEAK}.; return vec2(mix(s.r*sqrt(s.r) /* the haze lays light over the dark again */,1.12,up),back); }`;
-swap('fog_pars_vertex', 'varying vec3 vFogW;', `varying vec3 vFogW;\n${LIT}\n#ifndef GROUND\nvarying vec2 vShade; ${READ}\n#endif\n#endif\n`);
-T.ShaderChunk.fog_vertex = T.ShaderChunk.fog_vertex.replace(/#endif\s*$/, `${LIT}\n#ifndef GROUND\nvShade=shadeAt(cameraPosition+vFogW);\n#endif\n#endif\n#endif`);
-swap('fog_pars_fragment', 'varying vec3 vFogW;', `varying vec3 vFogW;\n${LIT}\n#ifdef GROUND\n${READ}\n#else\nvarying vec2 vShade;\n#endif\n#endif\n`);
+swap('fog_pars_vertex', 'vec3 vFogW;', `\n${LIT}\n#ifdef GROUND\nvarying vec3 vWay;\n#else\nvarying vec2 vShade; ${READ}\n#endif\n#endif\nvec3 vFogW;`);
+T.ShaderChunk.fog_vertex = T.ShaderChunk.fog_vertex.replace(/#endif\s*$/, `${LIT}\n#ifdef GROUND\nvWay=vFogW;\n#else\nvShade=shadeAt(cameraPosition+vFogW);\n#endif\n#endif\n#endif`);
+swap('fog_pars_fragment', 'varying vec4 vHaze;', `varying vec4 vHaze;\n${LIT}\n#ifdef GROUND\nvarying vec3 vWay; ${READ}\n#else\nvarying vec2 vShade;\n#endif\n#endif\n`);
 // What faces up is lit by the sky, what faces down by the ground. A smooth surface shows a picture of what is around it, and that stays as it is.
 swap('lights_fragment_end', /^/, `
 #if defined( USE_FOG ) && defined( RE_IndirectDiffuse )
   #ifdef GROUND
-  vec2 shade=shadeAt(cameraPosition+vFogW);
+  vec2 shade=shadeAt(cameraPosition+vWay);
   #else
   vec2 shade=vShade;
   #endif

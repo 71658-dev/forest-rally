@@ -6,12 +6,13 @@ import { loadCrowd, buildCrowd } from './crowd.js';
 import { loadPlants, buildPlants, plantMaterial } from './plants.js';
 import { hk, crowds, landmarks } from './forest.js';
 import { trackside, stakesAndTape } from './trackside.js';
-import { picture, unpacked } from './pictures.js';
+import { picture, unpacked, rich } from './pictures.js';
 import { inTwo, starter, groundLater, RANK } from './detail.js';
 import { scenery } from './scenery.js';
 import { Stones } from './rocks.js';
 import { WET, rain } from './weather.js';
 import { DOME } from './light.js';
+import { GROUND, PARS, LIGHTS, SHADE } from './under.js';
 
 export const LOOK = {
   dusk: { sun: 0xffc48e, sunI: 11, leaf: .58, dir: [-.70, .30, -.45], fog: 0xcfa888, fogD: .0034, amb: [0xb6c6dc, 0x7a6348, .85], env: .58, exp: .98, near: .55, dust: [.78, .62, .46], water: [.30, .27, .225], sky: .62,
@@ -41,7 +42,7 @@ let A = null; const got = {}; export const pictures = () => A;
 export async function loadAssets(hq) {
   if (A && A.hq === hq) return A;
   // Each picture goes to the graphics chip as soon as it is here, while the others are still on their way.
-  const s = hq ? '' : '_s', N = hq ? 1024 : 512, [, scratchG] = cv(N, N), arr = async (suf, srgb) => { const d = new Uint8Array(N * N * 4 * LAYER.length); await Promise.all(LAYER.map(async (l, i) => unpacked(await picture(starter(l + suf)), false, b => { scratchG.drawImage(b, 0, 0, N, N); d.set(scratchG.getImageData(0, 0, N, N).data, i * N * N * 4); }))); const t = new T.DataArrayTexture(d, N, N, LAYER.length); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? hq ? 4 : 2 : hq ? 2 : 1; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; survey(d, N, srgb); if (LAYER.some(l => starter(l + suf) !== l + suf)) groundLater(t, LAYER.map(l => l + suf), N); return t; };
+  const big = rich(hq), s = big ? '' : '_s', N = big ? 1024 : 512, [, scratchG] = cv(N, N), arr = async (suf, srgb) => { const d = new Uint8Array(N * N * 4 * LAYER.length); await Promise.all(LAYER.map(async (l, i) => unpacked(await picture(starter(l + suf)), false, b => { scratchG.drawImage(b, 0, 0, N, N); d.set(scratchG.getImageData(0, 0, N, N).data, i * N * N * 4); }))); const t = new T.DataArrayTexture(d, N, N, LAYER.length); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? hq ? 4 : 2 : hq ? 2 : 1; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; survey(d, N, srgb); if (LAYER.some(l => starter(l + suf) !== l + suf)) groundLater(t, LAYER.map(l => l + suf), N); return t; };
   const tex = (i, srgb, more) => { const t = new T.Texture(i); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = hq ? 4 : 1; t.needsUpdate = true; return Object.assign(t, more); };
   const sq = (u, srgb, alpha, more) => inTwo(u, i => tex(i, srgb, more), !!alpha, RANK[u.startsWith('trees') ? 'trees' : 'rest']), tile = { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, flipY: false };
   const all = { alb: arr('.webp', true), nrm: arr('_n.webp'), tr: sq(`trees${s}.webp`, true, true), trn: sq(`trees_n${s}.webp`), tr2: sq(`trees2${s}.webp`, true, true), tr2n: sq(`trees2_n${s}.webp`), sh: sq(`shrubs${s}.webp`, true, true), shn: sq(`shrubs_n${s}.webp`), ca: sq(`cards${s}.webp`, true, true), can: sq(`cards_n${s}.webp`), rock: sq('rock.webp', true, false, tile), rockn: sq('rock_n.webp', false, false, tile), grain: sq('grain.webp', false, false, tile), bale: sq('bale.webp', true, true, tile), balen: sq('bale_n.webp', false, false, tile), house: sq('house.webp', true, false, tile), housen: sq('house_n.webp', false, false, tile), wood: sq('timber.webp', true, false, tile), woodn: sq('timber_n.webp', false, false, tile), clothn: sq('cloth_n.webp', false, false, { ...tile, channel: 1 }), signs_: sq('signs.webp', true, false, tile), signsn: sq('signs_n.webp', false, false, tile),
@@ -50,19 +51,17 @@ export async function loadAssets(hq) {
   for (const k in old) if (old[k].isTexture) { old[k].userData.gone = true; old[k].dispose(); } return A;
 }
 
-// Rear lights: x and z of the point between them, and the way the back of the car looks; how bright they are
-export const TAIL = { value: new T.Vector4(1e6, 0, 0, 1) }, TAILS = { value: 0 };
 const TIME = { value: 0 }, SUN = { value: new T.Vector3() }, SUNC = { value: new T.Color() }, LEAF = { value: 1 };
-function groundMaterial(hq, wet, terrain = false) { const N = hq ? 1024 : 512, logN = Math.log2(N);
+function groundMaterial(hq, wet, terrain = false) { const N = rich(hq) ? 1024 : 512, logN = Math.log2(N);
   const m = new T.MeshStandardMaterial({ roughness: .96, metalness: 0 }); m.defines[terrain ? 'MATTE' : 'DOME'] = m.defines.GROUND = ''; if (!hq) m.defines.PLAIN = '';
-  m.onBeforeCompile = s => { s.uniforms.tA = { value: A.alb }; s.uniforms.tN = { value: A.nrm }; Object.assign(s.uniforms, { uTail: TAIL, uTailI: TAILS, tDome: DOME }); if (!terrain) Object.assign(s.uniforms, WET.uniforms(TIME));
+  m.onBeforeCompile = s => { s.uniforms.tA = { value: A.alb }; s.uniforms.tN = { value: A.nrm }; Object.assign(s.uniforms, GROUND, { tDome: DOME }); if (!terrain) Object.assign(s.uniforms, WET.uniforms(TIME));
     if (!terrain) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aG; attribute vec3 aR; varying vec3 vR; varying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR; vG=aG;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      ${terrain ? '' : 'varying vec3 vR; varying vec3 vG; float mud=0.;'} uniform mediump sampler2DArray tA,tN; vec2 vW; uniform vec4 uTail; uniform float uTailI; vec3 gN; float gH,gW,vDist;
+      ${terrain ? '' : 'varying vec3 vR; varying vec3 vG; float mud=0.;'} uniform mediump sampler2DArray tA,tN; vec2 vW; ${PARS} vec3 gN; float gH,gW,vDist;
       float mipAt(vec2 a,vec2 b,float n){ float x=dot(a,a),y=dot(b,b); return .5*log2(max(1e-12,max(min(x,y),max(x,y)/(n*n))))+${logN.toFixed(1)}; }
       ${terrain ? '' : WET.pars(hq)}`)
      .replace('#include <map_fragment>', terrain ? `
-      vW=cameraPosition.xz+vFogW.xz; vec2 P=vW, dx=dFdx(P)*uJit.w, dy=dFdy(P)*uJit.w; vDist=length(vViewPosition);
+      vW=cameraPosition.xz+vWay.xz; vec2 P=vW, dx=dFdx(P)*uJit.w, dy=dFdy(P)*uJit.w; vDist=length(vViewPosition);
       float px=.5*log2(max(1e-10,min(dot(dx,dx),dot(dy,dy))))+${(logN + 1).toFixed(1)}; vec3 b1=textureLod(tA,vec3(P*.013,2.),px-6.27).rgb, b2=textureLod(tA,vec3(P*.0041+.3,1.),px-7.93).rgb; float lo=b1.g*1.9+b2.r*.8;
       float n3=textureLod(tA,vec3(P*.047+.17,3.),px-4.41).r, n4=textureLod(tN,vec3(P*.021+.6,0.),px-5.57).b;
       float tuft=smoothstep(4.,14.,vDist); if(tuft>0.) tuft*=clamp((textureLod(tN,vec3(mat2(.8,.6,-.6,.8)*P*.17+.4,2.),max(0.,px-2.56)).b-.53)*2.+(textureLod(tN,vec3(P*.049+.7,5.),max(0.,px-4.35)).b-.5)*1.3,-.55,.6);
@@ -76,7 +75,7 @@ function groundMaterial(hq, wet, terrain = false) { const N = hq ? 1024 : 512, l
       float wild=1.-fs; c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,1.-.2*wild)*mix(vec3(.90,.84,.78),mix(vec3(.55,.54,.29),vec3(.68,.50,.30),brown),wild)*(1.-.05*fs); diffuseColor.rgb=c;` : `
       // The road is flat in the model, and so for the wheels. Its shape is drawn: two worn hollows, a low bank of loose stones beside each, and a surface
       // that falls away to both sides. sl: slope across the road, gx: place across and along it. In a hollow the eye meets the ground a little further on.
-      vW=cameraPosition.xz+vFogW.xz; vec2 P=vW, dx=dFdx(P)*uJit.w, dy=dFdy(P)*uJit.w, gx=vec2(vG.y,vR.x); float ao=abs(gx.x), g=vG.x, cs=dot(vR.yz,vR.yz), sl=0., bank=0., deep=0.; vDist=length(vViewPosition);
+      vW=cameraPosition.xz+vWay.xz; vec2 P=vW, dx=dFdx(P)*uJit.w, dy=dFdy(P)*uJit.w, gx=vec2(vG.y,vR.x); float ao=abs(gx.x), g=vG.x, cs=dot(vR.yz,vR.yz), sl=0., bank=0., deep=0.; vDist=length(vViewPosition);
       if(cs>.5&&ao<6.){ deep=.55+.45*sin(vR.x*.11+1.3*sin(vR.x*.037))*sin(vR.x*.053+sign(gx.x)); vec3 e=vViewPosition*mat3(viewMatrix); vec2 o=e.xz/max(e.y,.5*length(e.xz));
         vec2 q=vec2((ao-.86)/.34,(ao-1.50)/.24); o*=.09*deep*exp(-q.x*q.x)-.03*exp(-q.y*q.y); P-=o; gx-=vec2(o.x*vR.y-o.y*vR.z,o.x*vR.z+o.y*vR.y); ao=abs(gx.x);
         q=vec2((ao-.86)/.34,(ao-1.50)/.24); bank=exp(-q.y*q.y); sl=.13*deep*exp(-q.x*q.x)*5.88*q.x-.055*bank*8.33*q.y-.018*min(ao,3.2)*smoothstep(.2,1.4,ao); }
@@ -114,7 +113,7 @@ function groundMaterial(hq, wet, terrain = false) { const N = hq ? 1024 : 512, l
       { // Loose stones have sides that face the car, which a flat road does not: they throw the low light of the lamps back where the plain rule leaves the road black.
         vec3 lv=spotLights[0].position-geometryPosition; float l2=dot(lv,lv); reflectedLight.directDiffuse+=l2/(l2+320.)*spot0.color*BRDF_Lambert(material.diffuseColor)*(.055+.05*gH)*${terrain ? '1.' : '(1.+1.*mud)'}*smoothstep(-.14,.04,dot(normal,spot0.direction)); }
       #endif
-      ` + 'if(uTailI>0.){ vec2 q=vW-uTail.xy, e=vec2(dot(q,uTail.zw),dot(q,vec2(uTail.w,-uTail.z))); if(e.x>-.4&&dot(e,e)<64.){ vec2 k=e.xx*e.xx+vec2(e.y-.62,e.y+.62)*vec2(e.y-.62,e.y+.62)+.62; vec2 l=1./(k*sqrt(k)); reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.,.045,.02)*(l.x+l.y)*uTailI*smoothstep(-.4,.8,e.x)*(1.-dot(e,e)/64.); } }'); };
+      ` + LIGHTS('vW')).replace('#include <aomap_fragment>', (terrain ? '' : 'reflectedLight.directSpecular*=gS;\n') /* see weather.js */ + SHADE('vW')); };
   m.customProgramCacheKey = () => 'ground' + hq + wet + terrain; // the text of the function above is the same for all of them
   return m;
 }
@@ -122,7 +121,7 @@ function groundMaterial(hq, wet, terrain = false) { const N = hq ? 1024 : 512, l
 // The sky of the chosen weather and the hills around the chosen stage (tools/blender/sky.py and hills.py). What is not wanted any more leaves the graphics memory.
 let far = {};
 export async function loadFar(time, id, hq) {
-  const s = hq ? '' : '_s', hills = LOOK[time].hills !== false, want = { sky: `sky_${time}${s}.webp`, ...hills && { hills: `hills_${id}${s}.webp`, data: `hills_${id}_d${s}.webp` } }, old = far, now = {};
+  const s = rich(hq) ? '' : '_s', hills = LOOK[time].hills !== false, want = { sky: `sky_${time}${s}.webp`, ...hills && { hills: `hills_${id}${s}.webp`, data: `hills_${id}_d${s}.webp` } }, old = far, now = {};
   await Promise.all(Object.entries(want).map(async ([k, u]) => { const t = now[k] = old[k]?.userData.from === u ? old[k] : await inTwo(u, i => Object.assign(new T.Texture(i), { wrapS: T.RepeatWrapping, anisotropy: k === 'sky' || !hq ? 1 : 4, colorSpace: k === 'hills' ? T.SRGBColorSpace : T.NoColorSpace, needsUpdate: true }), k === 'hills' || time === 'night' && k === 'sky', RANK.near); t.userData.from = u; }));
   for (const k in old) if (old[k] !== now[k]) { old[k].userData.gone = true; old[k].dispose(); } return far = now;
 }
