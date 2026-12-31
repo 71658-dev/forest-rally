@@ -1,4 +1,4 @@
-# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber|cloth|signs|light|sky|hills|dust|hands]
+# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber|cloth|signs|light|sky|hills|dust|water|hands]
 import sys, os, json
 import numpy as np
 from PIL import Image
@@ -71,16 +71,18 @@ if 'hands' in todo:  # from hands.py and sleeve.py: the glove with its pictures,
     P = S['p'].astype(np.float64); k, rows, cols, _ = P.shape; P = P * .5 + .125 * (np.roll(P, 1, 2) + np.roll(P, -1, 2)) + .125 * (np.concatenate([P[:, :1], P[:, :-1]], 1) + np.concatenate([P[:, 1:], P[:, -1:]], 1)); P = np.stack([G.tuck(q, S['lock'] * (2 * i / (k - 1) - 1)) for i, q in enumerate(P)]); lo = P.min((0, 1, 2)); size = float((P.max((0, 1, 2)) - lo).max())
     glove.update(pivot=G.PIVOT.round(5).tolist(), out=G._d.round(5).tolist(), bend=G.BEND)
     json.dump(dict(glove=glove, sleeve=dict(k=k, rows=rows, cols=cols, lock=float(S['lock']), lo=[round(float(v), 5) for v in lo], size=round(size, 5), data=b64(((P - lo) / size * 65535).round().astype(np.uint16)))), open(f'{SRC}/hands.json', 'w'), separators=(',', ':')); print('hands', nv, 'corners', Z['tri'].size // 3, 'faces; sleeve', k, rows, cols, os.path.getsize(f'{SRC}/hands.json') >> 10, 'KB')
-if 'dust' in todo:   # from dust.py: 96 moments, 12 in a row. Three sheets below each other: lit from the right, above and the left; from below, the front and the back; and how much it covers
+def film(name, frames, quality, blur):   # from dust.py and water.py: three kinds one after the other, 12 moments in a row. Three sheets below each other: lit from the right, above and the left; from below, the front and the back; and how much it covers
     from scipy.ndimage import gaussian_filter as soft
-    n = 128; A = np.zeros((3 * 8 * n, 12 * n, 3), np.float32)
+    n = 128; rows = 3 * frames // 12; A = np.zeros((3 * rows * n, 12 * n, 3), np.float32)
     for k in range(3):
-        P = np.load(f'{D}/dust_{k}.npz')['p'].astype(np.float32)
-        for i in range(32):
-            p = fit(soft(P[i], (.7, .7, 0)), n, n) if P.shape[1] > n else np.dstack([np.asarray(Image.fromarray(soft(P[i, ..., q], .7)).resize((n, n), Image.BICUBIC)) for q in range(7)]); a = p[..., 6].clip(0, 1); c = np.sqrt((spread(p[..., :6], a) / 1.25).clip(0, 1)); y, x = divmod(k * 32 + i, 12)
-            for s, v in enumerate((c[..., [0, 2, 1]], c[..., [3, 4, 5]], np.repeat(a[..., None], 3, 2))): A[(s * 8 + y) * n:(s * 8 + y + 1) * n, x * n:(x + 1) * n] = v
-        print(k, 'cover', P[..., 6].mean((1, 2))[::8].round(2), 'lit', np.median(P[..., 2][P[..., 6] > .5] / P[..., 6][P[..., 6] > .5]).round(2))
-    Image.fromarray((A * 255 + .5).astype(np.uint8)).save(f'{SRC}/dust.webp', quality=72, method=6); print('dust', os.path.getsize(f'{SRC}/dust.webp') >> 10, 'KB')
+        P = np.load(f'{D}/{name}_{k}.npz')['p'].astype(np.float32)
+        for i in range(frames):
+            q = soft(P[i], (blur, blur, 0)) if blur else P[i]; p = q if len(q) == n else fit(q, n, n) if len(q) > n else np.dstack([np.asarray(Image.fromarray(q[..., c]).resize((n, n), Image.BICUBIC)) for c in range(7)]); a = p[..., 6].clip(0, 1); c = np.sqrt((spread(p[..., :6], a) / 1.25).clip(0, 1)); y, x = divmod(k * frames + i, 12)
+            for s, v in enumerate((c[..., [0, 2, 1]], c[..., [3, 4, 5]], np.repeat(a[..., None], 3, 2))): A[(s * rows + y) * n:(s * rows + y + 1) * n, x * n:(x + 1) * n] = v
+        print(name, k, 'cover', P[..., 6].mean((1, 2))[::frames // 4].round(2), 'lit', np.median(P[..., 2][P[..., 6] > .5] / P[..., 6][P[..., 6] > .5]).round(2))
+    Image.fromarray((A * 255 + .5).astype(np.uint8)).save(f'{SRC}/{name}.webp', quality=quality, method=6); print(name, os.path.getsize(f'{SRC}/{name}.webp') >> 10, 'KB')
+if 'dust' in todo: film('dust', 32, 72, .7)
+if 'water' in todo: film('water', 16, 84, 0)
 if 'hills' in todo:  # from hills.py. Colour under an even white sky, with cover; and how much the evening sun (red) and the moon (green) add to that, and how far away it is (blue)
     from scipy.ndimage import gaussian_filter as soft
     for k in ('forest', 'mountain'):

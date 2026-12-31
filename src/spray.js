@@ -1,6 +1,4 @@
-// Water thrown up where a wheel crosses a puddle.
-import * as T from 'three';
-import { FINE, brief } from './film.js';
+// Where the puddles are, and the water thrown up where a wheel crosses one.
 import { PATCH } from './world.js';
 import { lowness } from './bumps.js';
 import { smooth as ss } from './stage.js';
@@ -17,33 +15,13 @@ export function water(x, z, off, s, wet, rain) {
 }
 
 // ---------- the splash ----------
-// Each point is a handful of water: a thin sheet that tears into drops as it flies.
-export class Spray {
-  constructor(scene, n) {
-    this.n = n; this.k = 0; this.live = 0; this.P = new Float32Array(n * 3); this.V = new Float32Array(n * 3); this.A = new Float32Array(n * 3); /* size, how thick, age 0 to 1 */ this.L = new Float32Array(n); this.F = new Float32Array(n); this.c = new T.Color();
-    const g = this.g = new T.BufferGeometry(), at = (k, a) => g.setAttribute(k, new T.BufferAttribute(a, 3).setUsage(T.DynamicDrawUsage)); at('position', this.P); at('aA', this.A); at('aV', this.V); this.go = new T.Vector3();
-    this.m = brief(new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { c: { value: this.c }, h: { value: 600 }, go: { value: this.go }, uF: FINE },
-      vertexShader: `attribute vec3 aA,aV; uniform vec3 go; uniform float h; varying vec3 v; varying vec2 dir; varying float sd;
-        void main(){ if(aA.y<=.004){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; return; } v=aA; sd=float(gl_VertexID)*7.31; vec4 p=modelViewMatrix*vec4(position,1.), b=modelViewMatrix*vec4(position-(aV-go*.6)*.02,1.);
-          dir=vec2(b.x/b.z-p.x/p.z,p.y/p.z-b.y/b.z); dir=normalize(dir+vec2(1e-5,0.)); v.y*=smoothstep(.9,2.4,-p.z); gl_Position=projectionMatrix*p; gl_PointSize=min(h*.8,aA.x*h/max(.3,-p.z)); }`,
-      fragmentShader: `uniform vec3 c; uniform float uF; varying vec3 v; varying vec2 dir; varying float sd;
-        float r(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+sd)*43758.5453); }
-        float n(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(r(i),r(i+vec2(1.,0.)),f.x),mix(r(i+vec2(0.,1.)),r(i+1.),f.x),f.y); }
-        void main(){ vec2 z=gl_PointCoord-.5, q=vec2(dot(z,dir),dot(z,vec2(-dir.y,dir.x))); float d=length(q*vec2(1.7,2.3)); if(d>.98) discard; float edge=1.-d;
-          float w=n(q*vec2(9.,17.))*.6+n(q*vec2(21.,39.)+5.)*.4; // threads along the way it flies
-          float a=smoothstep(.62-.42*edge+.34*v.z,.86-.30*edge+.22*v.z,w+.16*(1.-v.z))*smoothstep(0.,.35,edge); vec2 k=q*vec2(17.,31.), i=floor(k); float s=r(i+31.); vec2 o=k-i-.3-.4*vec2(r(i+7.),r(i+13.)); float body=a*.62; a=max(body,.9*step(.72-.2*edge,s)*smoothstep(.30,.12,length(o*vec2(.6,1.)))*smoothstep(0.,.2,edge)); // and single drops
-          a*=v.y; if(a<.01) discard; float shine=smoothstep(.60,.86,w)*edge+.35*step(body,a-.01); gl_FragColor=vec4(c*(.62+.55*w-.45*gl_PointCoord.y+1.15*shine),a); // brown water, bright where it catches the sky
-          #include <colorspace_fragment>
-          if(uF>.5) gl_FragColor=vec4(sqrt(gl_FragColor.rgb/(1.+gl_FragColor.rgb)),pow(a,.66)); }` }));
-    const o = this.o = new T.Points(g, this.m); o.frustumCulled = false; o.renderOrder = 5; o.visible = false; scene.add(o);
-  }
-  put(x, y, z, vx, vy, vz, size, a, life) { const i = this.k = (this.k + 1) % this.n, j = i * 3; this.P.set([x, y, z], j); this.V.set([vx, vy, vz], j); this.A.set([size, a, 0], j); this.F[i] = this.L[i] = life; }
-  // a wheel in w deep water at (x, y, z), going with (vx, vz) metres a second; (rx, rz): to the right of the car
-  wheel(x, y, z, vx, vz, rx, rz, w, v, dt, few) {
-    let n = Math.min(v * dt * (few ? 1.5 : 2.6) * w, 5) + Math.random(); for (n = Math.floor(n); n > 0; n--) for (const side of [-1, 1]) { const q = Math.random(), out = side * (1.0 + v * .10) * (.45 + .8 * q), f = .12 + Math.random() * .38; // to both sides, higher and wider the faster
-      this.put(x + rx * side * .14, y + .10, z + rz * side * .14, vx * f + rx * out, (.7 + v * .115) * (.35 + .75 * Math.random()) * (.5 + .5 * w), vz * f + rz * out, .22 + v * .009 + Math.random() * .12, Math.min(.85, .35 + v * .02), .28 + Math.random() * .22 + v * .009); }
-  }
-  step(dt) { const { P, V, A, L, F, n } = this; let live = 0; for (let i = 0, j = 0; i < n; i++, j += 3) { if (L[i] <= 0) { A[j + 1] = 0; continue; } live++; L[i] -= dt; const f = Math.max(0, L[i] / F[i]); V[j + 1] -= 9.8 * dt; const q = 1 - .9 * dt; V[j] *= q; V[j + 2] *= q; for (let k = 0; k < 3; k++) P[j + k] += V[j + k] * dt; A[j] += dt * 1.5; A[j + 2] = 1 - f; if (f <= 0) A[j + 1] = 0; }
-    if (live || this.live) for (const k in this.g.attributes) this.g.attributes[k].needsUpdate = true; this.live = live; this.o.visible = live > 0; }
-  clear() { this.L.fill(0); this.A.fill(0); this.live = 1; }
+// A wheel pushes the water aside in a sheet that climbs from the edge of the tyre outwards, and what sticks to its tread leaves it behind in a jet. So that the sheets hang together, the
+// handfuls follow each other by the way the wheel has gone, not by time, and climb in steps, not by chance. The wheel pushes as much to the inside, but there the floor of the car throws it back.
+const gone = new Float32Array(4), step = new Uint32Array(4), R = Math.random;
+// wheel k (0 and 1 in front, even ones on the left) in w deep water at (x, y, z), going with (vx, vz) metres a second; (rx, rz): to the right of the car; few: on phones
+export function throwUp(dust, k, x, y, z, vx, vz, rx, rz, w, v, dt, few) {
+  const rear = k > 1, out = k & 1 ? 1 : -1; gone[k] = Math.min(4, gone[k] + v * dt * (rear ? 1.3 : 2.4) * (.5 + .5 * w) * (few ? .5 : 1));
+  for (; gone[k] >= 1; gone[k]--) { const n = step[k]++, h = n * .618034 % 1, side = n % 5 === 3 ? -out : out, inside = side !== out, a = (v * (.07 + .16 * (1 - h)) + .6) * (inside ? .5 : 1) * (.8 + .4 * R()), f = .08 + R() * .34, back = R() * .4; // h: how high up the sheet
+    dust.put(x + rx * side * .13 - vx * back * .016, y + .08, z + rz * side * .13 - vz * back * .016, vx * f + rx * side * a, (v * (.03 + .125 * h) + .4) * (inside ? .35 : 1) * (.45 + .55 * w) * (.8 + .4 * R()), vz * f + rz * side * a, (.20 + v * .008 + .16 * R()) * (inside ? .8 : 1), Math.min(.62, .20 + v * .015) * (rear ? .7 : 1) * (.6 + .6 * R()), .26 + v * .013 + R() * .2, n % 4 === 2 ? 5 : 3, .7 + v * .035 + R() * .5);
+    if (rear || n % 4 === 0) { const g = .20 + R() * .36, m = (R() - .5) * 1.5; dust.put(x + (R() - .5) * .16, y + .16, z + (R() - .5) * .16, vx * g + rx * m, v * (.02 + .11 * R()) + .3, vz * g + rz * m, .24 + v * .006, Math.min(.42, .14 + v * .010), .3 + v * .010 + R() * .2, 4, 1.0 + v * .03); } }
 }

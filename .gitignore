@@ -15,6 +15,7 @@ rally_car_27/rally_car_27.glb
 *.log
 *.tmp
 .cache/
+waveletNoiseTile.bin
 __pycache__/
 
 # 本機設定與密鑰
