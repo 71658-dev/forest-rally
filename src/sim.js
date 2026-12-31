@@ -3,7 +3,7 @@
 import { W, smooth } from './stage.js';
 import { bump } from './bumps.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const MUD = .13;                                             // how much of the grip a muddy stretch takes away
+export const MUD = .13;                                      // how much of the grip a muddy stretch takes away
 export const GEAR = [0, 13, 20, 28, 37, 49];                  // top speed of each gear, m/s
 const M = 1250, IZ = 1900, IP = 1750, IR = 560, G = 9.81, HC = .48, RW = .325; // mass; inertia in yaw, pitch and roll; height of the centre of mass; wheel radius
 const WF = [1.29, 1.29, -1.26, -1.26], WR = [-.80, .80, -.80, .80], L = WF[0] - WF[2]; // wheels: front left, front right, rear left, rear right; metres ahead of and to the right of the centre
