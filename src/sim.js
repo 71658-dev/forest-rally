@@ -113,8 +113,8 @@ function crash(c, trees) {
   for (let i = 0; i < 3; i++) { _f = BUMPERS[i]; _px = c.x - _sy * _f; _pz = c.z - _cy * _f; trees(_px, _pz, hitTree); }
 }
 
-// speed each metre can be taken at on the line of the cars, for the pace car and the medal times
-export function speedPlan(st, lat = 8.2, brk = 6.4, top = 47, K = st.LK) { const n = st.N, v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = Math.min(top, Math.sqrt(lat * (1 - MUD * st.wet[i]) / Math.max(1e-4, Math.abs(K[i])))); for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * brk * (1 - MUD * st.wet[i]) * 2)); return v; }
+// speed each metre can be taken at on the line of the cars, for the pace car and the medal times. After a crest the wheels hang in the air, and land: no brake helps there, so it has to be slow enough before
+export function speedPlan(st, lat = 8.2, brk = 6.4, top = 47, K = st.LK) { const n = st.N, v = new Float32Array(n), fly = i => st.notes.some(q => q.jump && i * 2 > q.s + 12 && i * 2 < q.s + 46); for (let i = 0; i < n; i++) v[i] = Math.min(top, Math.sqrt(lat * (1 - MUD * st.wet[i]) / Math.max(1e-4, Math.abs(K[i])))); for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * brk * (1 - MUD * st.wet[i]) * (fly(i) ? .7 : 2))); return v; }
 export function robot(c, st, plan) {
   const v = Math.max(0, c.w), la = 5 + v * .42, i = Math.min(st.N - 1, c.hint + Math.round(la / 2)), dx = st.X[i] - c.x, dz = st.Z[i] - c.z, want = Math.atan2(-dx, -dz), vel = Math.atan2(-(-Math.sin(c.yaw) * c.w + Math.cos(c.yaw) * c.u), -(-Math.cos(c.yaw) * c.w - Math.sin(c.yaw) * c.u));
   let e = want - (v > 5 ? vel * .6 + c.yaw * .4 : c.yaw); if (v > 5) { const q = Math.atan2(Math.sin(vel - c.yaw), Math.cos(vel - c.yaw)); e = want - (c.yaw + q * .6); } e = Math.atan2(Math.sin(e), Math.cos(e));
