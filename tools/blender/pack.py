@@ -1,4 +1,4 @@
-# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber|cloth|signs|light|sky|hills|dust]
+# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber|cloth|signs|light|sky|hills|dust|hands]
 import sys, os, json
 import numpy as np
 from PIL import Image
@@ -61,6 +61,16 @@ if 'sky' in todo:    # from sky.py: as bright as LOOK in src/world.js asks for, 
         w = np.cos(np.radians(up)) * (up > 3); c *= mean / ((c @ np.float32([.2126, .7152, .0722])).mean(1) * w / w.sum()).sum() / e; print(k, 'mean', (c[up > 3].mean((0, 1)) * e).round(3), 'brightest', float(np.percentile(c, 99.9)).__round__(2), 'of 7.1'); c = (c / (1 + .86 * c)).clip(0, 1) ** (1 / 1.6)
         a = 1 - z['a'].astype(np.float32) * .96 if 'a' in z.files else np.ones((H, W), np.float32)
         for s, w in (('', 4096), ('_s', 2048)): p = fit(np.dstack([c, a]), w, round(w * H / W / 4) * 4).clip(0, 1); p += (np.random.default_rng(1).random(p.shape[:2]) - .5)[..., None] / 255 * (1, 1, 1, 0); Image.fromarray((p.clip(0, 1) * 255 + .5).astype(np.uint8), 'RGBA').convert('RGBA' if 'a' in z.files else 'RGB').save(f'{SRC}/sky_{k}{s}.webp', quality=88, alpha_quality=80, method=6, exact=True); print(k + s, p.shape[:2], os.path.getsize(f'{SRC}/sky_{k}{s}.webp') >> 10, 'KB')
+if 'hands' in todo:  # from hands.py and sleeve.py: the glove with its pictures, and the sleeve at nine places of the wheel
+    import base64; Z = np.load(f'{D}/glove.npz'); S = np.load(f'{D}/sleeve.npz'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import glove as G; rng = np.random.default_rng(3); b64 = lambda *a: base64.b64encode(b''.join(np.ascontiguousarray(x).tobytes() for x in a)).decode()
+    hit = Z['hit']; kind = Z['kind'].round().astype(int); q = Z['place']; h = Z['hollow'][..., None]; n = Z['normal']
+    C = np.array([[37, 39, 45], [25, 25, 28], [150, 26, 22], [178, 178, 174], [158, 27, 22], [24, 25, 30]], np.float32)[kind] / 255        # knitted back, suede, panel, piping, strap, hem
+    knit = np.sin(q[..., 0] * 5200 + q[..., 2] * 2600) * np.sin(q[..., 1] * 5200 - q[..., 2] * 2600); rough = np.sin(q @ np.array([9100, 7300, 4100])) * np.sin(q @ np.array([-5300, 8800, 6700])); c = C * (1 + .13 * np.where(kind == 1, rough, knit)[..., None]) * (.42 + .72 * h); c = spread(c.clip(0, 1), hit.astype(np.float32)); n = spread(n * .5 + .5, hit.astype(np.float32))
+    for name, v in (('glove', c), ('glove_n', n)): Image.fromarray((v.clip(0, 1)[::-1] * 255 + .5).astype(np.uint8)).save(f'{SRC}/{name}.webp', quality=88, method=6); print(name, os.path.getsize(f'{SRC}/{name}.webp') >> 10, 'KB')
+    nv = len(Z['v']); m = np.zeros((nv, 3)); m[:, 0] = 225; m[:, 2] = Z['ao'].clip(0, 1) * 255; glove = dict(nv=nv, ni=int(Z['tri'].size), data=b64((Z['v'] * 1e4).round().astype(np.int16), Z['tri'].astype(np.uint16), (Z['n'] * 127).round().astype(np.int8), np.full((nv, 3), 255, np.uint8), m.round().astype(np.uint8), (Z['uv'] * 65535).round().astype(np.uint16)))
+    P = S['p'].astype(np.float64); k, rows, cols, _ = P.shape; P = P * .5 + .125 * (np.roll(P, 1, 2) + np.roll(P, -1, 2)) + .125 * (np.concatenate([P[:, :1], P[:, :-1]], 1) + np.concatenate([P[:, 1:], P[:, -1:]], 1)); P = np.stack([G.tuck(q, S['lock'] * (2 * i / (k - 1) - 1)) for i, q in enumerate(P)]); lo = P.min((0, 1, 2)); size = float((P.max((0, 1, 2)) - lo).max())
+    glove.update(pivot=G.PIVOT.round(5).tolist(), out=G._d.round(5).tolist(), bend=G.BEND)
+    json.dump(dict(glove=glove, sleeve=dict(k=k, rows=rows, cols=cols, lock=float(S['lock']), lo=[round(float(v), 5) for v in lo], size=round(size, 5), data=b64(((P - lo) / size * 65535).round().astype(np.uint16)))), open(f'{SRC}/hands.json', 'w'), separators=(',', ':')); print('hands', nv, 'corners', Z['tri'].size // 3, 'faces; sleeve', k, rows, cols, os.path.getsize(f'{SRC}/hands.json') >> 10, 'KB')
 if 'dust' in todo:   # from dust.py: 96 moments, 12 in a row. Three sheets below each other: lit from the right, above and the left; from below, the front and the back; and how much it covers
     from scipy.ndimage import gaussian_filter as soft
     n = 128; A = np.zeros((3 * 8 * n, 12 * n, 3), np.float32)
