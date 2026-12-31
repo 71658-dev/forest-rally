@@ -15,7 +15,7 @@ export class Relief {
     const slow = soft(wave(N, i => i < N - 1 && i * STEP > st.start + 20 && v[i] - v[i + 1] > .20 ? 1 : 0), 4), go = soft(wave(N, i => i && i * STEP > st.start - 4 && w[i] - w[i - 1] > .20 ? 1 : 0), 4), turn = soft(wave(N, i => ss(.006, .03, Math.abs(LK[i])) * Math.sign(LK[i])), 3); // turn: + in a bend to the left
     // bare: 0 on a bridge, and fewer traces in the water of a ford and at both ends of the road
     const ends = wave(N, (i, q) => ss(4, 26, q) * ss(st.len - 6, st.len - 40, q)), dry = wave(N, i => 1 - ss(.30, .62, wet[i])); this.bare = wave(N, (i, q) => { let b = ends[i]; for (const [s, kind] of st.water) b *= kind === 'ford' ? .35 + .65 * ss(4, 10, Math.abs(q - s)) : 1; return b; });
-    this.rut = wave(N, (i, q) => (.012 + .030 * n1(i, q) + (.022 + .026 * n2(i, q)) * (1 - dry[i]) + .014 * Math.abs(turn[i]) + .008 * slow[i]) * this.bare[i]); // how deep the ruts are, beyond what the picture of the road has
+    this.rut = wave(N, (i, q) => (.012 + .030 * n1(i, q) + (.008 + .022 * n2(i, q)) * (1 - dry[i]) + .014 * Math.abs(turn[i]) + .008 * slow[i]) * this.bare[i]); // how deep the ruts are, beyond what the picture of the road has
     this.mid = wave(N, (i, q) => (.010 + .030 * n3(i, q)) * (.45 + .55 * dry[i]) * this.bare[i]); // gravel between the wheels
     this.rows = [-1, 1].map(sd => wave(N, (i, q) => (.012 + .034 * (sd < 0 ? n2 : n4)(i, q + 300) + .022 * Math.max(0, turn[i] * sd)) * (.5 + .5 * dry[i]) * this.bare[i])); // beside each rut, on the left and on the right
     this.berm = [-1, 1].map(sd => wave(N, (i, q) => (.080 + .045 * n5(i, q)) * Math.max(0, turn[i] * sd) ** .8 * (.55 + .45 * dry[i]) * this.bare[i])); // thrown to the outside of a corner
@@ -41,6 +41,7 @@ export class Relief {
     if (p.old > .002) h -= p.old * bell((Math.abs(o - p.side) - RUT) / .22);
     if (p.wash > 1e-3 && ax < 1.7) h += p.wash * Math.sin((p.phase + .25 * Math.sin(x * 2.1 + s * .4) + .3 * p.lump) * 2 * Math.PI) * ss(.2, .6, ax) * ss(1.6, 1.1, ax);
     if (p.pool > .002) h -= p.pool * ss(.06, .42, st.fbm(s * .19, o * .34 + 40, 2)) * ss(-.1, -1.3, e);
+    if (p.mud > .05) h += p.mud * .030 * st.fbm(s * 2.6 + 31, o * 3.1, 2); // clods
     if (p.shore) h += p.shore * (.11 * st.fbm(s * .5, o * .45 + 77, 2) + .05 * st.fbm(s * 1.9, o * 1.7 + 7, 2)); // the edge of the water in a ford is no straight line
     for (const q of p.holes) { let d = Math.hypot(s - q[0], o - q[1]) / q[2]; if (d < 1.8) d *= 1 + .5 * st.fbm(s * 4 + 9, o * 4, 2); if (d < 1.6) h += q[3] * (.22 * bell((d - 1.12) / .22) - (d < 1 ? (1 - d * d) ** .8 : 0)); }
     return on * (h + (.8 - .3 * p.mud) * bump(x, s, p.mud) * (.35 + .65 * p.bare)) + (ax < 6 ? st.fbm(s * .5, o * .5 + 9, 2) * .014 * on : 0);
@@ -52,7 +53,7 @@ export class Relief {
     const lv = .55 * p.mid / .03, wash = p.wash > 1e-3, tile = (.8 - .3 * p.mud) * (.35 + .65 * p.bare);
     for (let i = 0; i < n; i++) { const o = o0 + i * d, e = Math.abs(o) - p.half; if (e > ON) { H[i] = T[i] = 0; L[i] = e < .55 ? this.loose(s, o) : 0; continue; } const x = o - p.line, ax = Math.abs(x), right = o > 0, b = right ? p.b1 : p.b0, g = right ? p.e1 : p.e0, k = x > 0 ? 1 : 0, r = k ? p.r1 : p.r0, on = e < -.25 ? 1 : ss(ON, -.25, e);
       const up = p.mid * peak(x / .34) + r * peak((ax - 1.46) / .24) + b * peak((e + .62) / .42) + g * peak((e + .16) / .24); let h = up - p.deep[k] * peak((ax - p.at[k]) / .27); if (up > .006) h += up * .6 * fbm(s * 2.3, o * 2.9, 2); if (p.old > .002) h -= p.old * peak((Math.abs(o - p.side) - RUT) / .22);
-      if (wash && ax < 1.7) h += p.wash * Math.sin((p.phase + .25 * Math.sin(x * 2.1 + s * .4) + .3 * p.lump) * 2 * Math.PI) * ss(.2, .6, ax) * ss(1.6, 1.1, ax); if (p.pool > .002) h -= slowly(B, i, few) * ss(-.1, -1.3, e);
+      if (wash && ax < 1.7) h += p.wash * Math.sin((p.phase + .25 * Math.sin(x * 2.1 + s * .4) + .3 * p.lump) * 2 * Math.PI) * ss(.2, .6, ax) * ss(1.6, 1.1, ax); if (p.pool > .002) h -= slowly(B, i, few) * ss(-.1, -1.3, e); if (p.mud > .05) h += p.mud * .030 * fbm(s * 2.6 + 31, o * 3.1, 2);
       if (p.shore) h += p.shore * (.11 * fbm(s * .5, o * .45 + 77, 2) + .05 * fbm(s * 1.9, o * 1.7 + 7, 2));
       for (const q of p.holes) { let d = Math.hypot(s - q[0], o - q[1]) / q[2]; if (d < 1.8) d *= 1 + .5 * fbm(s * 4 + 9, o * 4, 2); if (d < 1.6) h += q[3] * (.22 * peak((d - 1.12) / .22) - (d < 1 ? (1 - d * d) ** .8 : 0)); }
       T[i] = on * tile * bump(x, s, p.mud); H[i] = on * h + T[i] + slowly(A, i, few) * on;
@@ -65,6 +66,6 @@ export class Relief {
   }
   // Metres of water that stand there. h: from at(). Rain: everywhere. Water lies level, so it is the ground that decides: it fills ruts and holes first, more in one stretch than in the next
   water(s, o, h, rain) {
-    const p = this.row(s); if (p.deck) return 0; const e = Math.abs(o) - p.half; if (e > .1) return 0; const w = rain ? Math.max(.62, p.wet) : p.wet; if (w < .34) return 0; if (p.ws !== s) { p.ws = s; p.level = .052 * this.st.fbm(s * .055 + 3, 17.7, 2); } return Math.max(0, -.112 + .040 * ss(.34, .8, w) + p.level + (rain ? .022 : 0) - h - .02 * ss(-1.2, 0, e)); // it runs off towards the edges
+    const p = this.row(s); if (p.deck) return 0; const e = Math.abs(o) - p.half; if (e > .1) return 0; const w = rain ? Math.max(.62, p.wet) : p.wet; if (w < .34) return 0; if (p.ws !== s) { p.ws = s; p.level = .052 * this.st.fbm(s * .055 + 3, 17.7, 2); } return Math.max(0, -.094 + .036 * ss(.34, .8, w) + p.level + (rain ? .022 : 0) - h - .02 * ss(-1.2, 0, e)); // it runs off towards the edges
   }
 }
