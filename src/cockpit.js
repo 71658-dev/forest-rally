@@ -4,7 +4,6 @@
 // display are real objects.
 import * as T from 'three';
 import { mirror } from './air.js';
-import { W } from './stage.js';
 
 const EYE = new T.Vector3(-.36, 1.13, -.13), HUB = new T.Vector3(-.36, .869, -.455), rad = Math.PI / 180;
 const GLOW = .075, RED = new T.Color(1.6, .18, .10);
@@ -34,7 +33,7 @@ const GLASS = `
   float isGlass(vec2 t,vec3 c){ vec2 e=abs((t-vec2(.172,.501))/vec2(.027,.036)); return max(e.x,e.y)<1.?smoothstep(.20,.32,min(c.r,c.b)):0.; }
   vec3 back(vec2 t){ vec2 q=(t-vec2(.172,.501))/vec2(.027,.036); vec3 r=normalize(uRot*vec3(-.24+.26*q.x,.17*q.y+.035,1.)); float side=r.x*-uWay.y+r.z*uWay.x, along=r.x*uWay.x+r.z*uWay.y, far=(9.-sign(side)*uWay.w)/max(abs(side),.02);
     vec3 c=mix(uHaze,uSkyC,smoothstep(0.,.25,r.y)); float g=r.y<0.?1.1/-r.y:1e4, h=1.1+far*r.y;
-    if(g<far){ float x=uWay.w+side*g, s=uWay.z+along*g, n=mh(vec2(x*2.6,s*.7)), v=smoothstep(${(W - .3).toFixed(1)},${(W + .9).toFixed(1)},abs(x)); c=mix(vec3(.30,.225,.15)*(.75+.4*n)*mix(1.,.7,exp(-pow((abs(x)-.86)/.36,2.))),vec3(.10,.105,.045)*(.6+.8*n),v)*uDay; c=mix(uHaze,c,exp(-g*uThick)); }
+    if(g<far){ float x=uWay.w+side*g, s=uWay.z+along*g, n=mh(vec2(x*2.6,s*.7)), v=smoothstep(2.8,4.,abs(x)); c=mix(vec3(.30,.225,.15)*(.75+.4*n)*mix(1.,.7,exp(-pow((abs(x)-.86)/.36,2.))),vec3(.10,.105,.045)*(.6+.8*n),v)*uDay; c=mix(uHaze,c,exp(-g*uThick)); }
     else { float wy=uWay.z+along*far; c=mix(mix(uHaze,vec3(.055,.062,.032)*uDay*(.7+.6*mh(vec2(wy*.5,h*.6))),exp(-far*uThick)*.85),c,smoothstep(3.,11.,h+4.*mh(vec2(wy*.35,3.)))); /* deeper in the forest */ vec4 k=textureLod(uStrip,vec2((uWay.z+along*far)/64.+step(0.,side)*.37,clamp(h/20.,.02,.98)),clamp(log2(far*.12),0.,5.)); k.a*=smoothstep(1.,.85,h/20.); c=mix(c,mix(uHaze,k.rgb/max(k.a,.25),exp(-far*uThick)),min(1.,k.a*1.15)); }
     return c*.82; }
 `;

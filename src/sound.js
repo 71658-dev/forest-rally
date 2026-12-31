@@ -20,12 +20,13 @@ export class Sound {
   set(p, v, t = .05) { p.setTargetAtTime(v, this.a.currentTime, t); }
   setIf(i, p, v, t) { if (Math.abs(v - this._p[i]) > 1e-4) { this._p[i] = v; p.setTargetAtTime(v, this.a.currentTime, t); } }
   setMute(m) { this.mute = m; if (this.a) this.set(this.out.gain, m ? 0 : .75, .02); if (m) try { speechSynthesis.cancel(); } catch { } }
-  engine(rpm, gas, v, slide, air, surf, shift, rain, gear, mud = 0) { if (!this.a) return;
-    this.setIf(0, this.ra[0].gain, rain ? .035 + Math.min(.03, v * .0008) : air ? 0 : mud * Math.min(.03, v * .0010), .2); // water thrown up by the tyres
+  engine(rpm, gas, v, slide, air, surf, shift, rain, gear, mud = 0, wood = false, ford = 0) { // wood: on the boards of a bridge; ford: metres of water around the wheels
+     if (!this.a) return;
+    this.setIf(0, this.ra[0].gain, ford > .02 ? Math.min(.22, .05 + v * .006) : rain ? .035 + Math.min(.03, v * .0008) : air ? 0 : mud * Math.min(.03, v * .0010), ford > .02 ? .03 : .2); // water thrown up by the tyres
     if (this.eng) { const m = this._m; m.rpm = rpm; m.gas = +gas; m.v = v; m.gear = gear; m.shift = shift; this.eng(m); this.setIf(1, this.eg.gain, LOUD * this.near, .03); }
     const q = air ? 0 : Math.min(1, v / 32) * this.near;
-    this.setIf(2, this.gr[0].gain, q * (surf > .5 ? .26 : .15) * (1 - .30 * mud), .06);
-    this.setIf(3, this.gr[1].frequency, (500 + v * 24) * (1 - .45 * mud), .1);
+    this.setIf(2, this.gr[0].gain, wood ? q * .95 : q * (surf > .5 ? .26 : .15) * (1 - .30 * mud), wood ? .015 : .06);
+    this.setIf(3, this.gr[1].frequency, wood ? 95 + v * 3.2 : (500 + v * 24) * (1 - .45 * mud), wood ? .01 : .1); // boards drum
     this.setIf(4, this.sl[0].gain, air ? 0 : Math.min(.24, slide * .030) * this.near, .06);
     this.setIf(5, this.wi[0].gain, Math.min(.20, v * v * .00011) * this.near, .1); }
   burst(len, f, g, at = 0) { if (!this.a) return; const a = this.a, t = a.currentTime + at, s = a.createBufferSource(), b = a.createBiquadFilter(), q = a.createGain(); s.buffer = this.nb; b.type = 'lowpass'; b.frequency.value = f; q.gain.setValueAtTime(g, t); q.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(b).connect(q).connect(this.out); s.onended = () => { s.disconnect(); b.disconnect(); q.disconnect(); }; s.start(t, Math.random()); s.stop(t + len + .02); }

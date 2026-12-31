@@ -10,7 +10,7 @@ const out = process.argv[2]; if (!out) { console.error('node tools/stage-export.
 await mkdir(out, { recursive: true }); const all = {};
 for (const id of Object.keys(STAGES)) {
   const st = buildStage(id), { x0, z0, nx, nz, D } = st.grid, w = Math.round((nx - 1) * D), h = Math.round((nz - 1) * D), H = new Float32Array(w * h);
-  for (let j = 0; j < h; j++) for (let i = 0, hint = -1; i < w; i++) H[j * w + i] = st.ground(x0 + i + .5, z0 + j + .5, hint); // in the middle of each square metre
+  for (let j = 0; j < h; j++) for (let i = 0, hint = -1; i < w; i++) H[j * w + i] = st.land(x0 + i + .5, z0 + j + .5, hint); // in the middle of each square metre
   await writeFile(`${out}/${id}.bin`, H); all[id] = { x0, z0, w, h };
   for (const hq of [true, false]) { // the same steps as buildWorld in src/world.js
     const [, cz] = crowds(st), glades = landmarks(st, cz).flatMap(s => s.clear), [a, b] = trees({ st, hq, r: rng(st.def.seed * 7 + 1), cz, glades }), T = new Float32Array((a.length + b.length) * 9); let q = 0;

@@ -1,18 +1,9 @@
 // Where the puddles are, and the water thrown up where a wheel crosses one.
-import { PATCH } from './world.js';
-import { lowness } from './bumps.js';
-import { smooth as ss } from './stage.js';
+import { Relief } from './relief.js';
 
 // ---------- where the puddles are ----------
-// The same sums as the ground shader in world.js (lo, n3, n4, mud, damp) and weather.js (gW), so that a splash comes up exactly where the picture shows water. 0: none, 1: deep
-const pic = (P, u, v) => { u = (u - Math.floor(u)) * 256 - .5; v = (v - Math.floor(v)) * 256 - .5; const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, i0 = i & 255, i1 = i + 1 & 255, j0 = (j & 255) * 256, j1 = (j + 1 & 255) * 256; return (P[j0 + i0] * (1 - a) + P[j0 + i1] * a) * (1 - b) + (P[j1 + i0] * (1 - a) + P[j1 + i1] * a) * b; };
-export function water(x, z, off, s, wet, rain) {
-  const ao = Math.abs(off); if (ao > 3.6 || !PATCH.road || !PATCH.moss) return 0;
-  const lo = pic(PATCH.moss, x * .013, z * .013) * 1.9 + pic(PATCH.stones, x * .0041 + .3, z * .0041 + .3) * .8, n3 = pic(PATCH.leaves, x * .047 + .17, z * .047 + .17), n4 = pic(PATCH.road, x * .021 + .6, z * .021 + .6);
-  const mud = ss(.30, .62, wet + ((lo - 1.05) * .5 + (n3 - .3) * 1.1 + (n4 - .5) * .35) * ss(0, .25, wet) * (1 - ss(.75, 1, wet))); if (!rain && mud < .05) return 0;
-  const rut = Math.exp(-(((ao - .86) / .36) ** 2)), rim = ss(1.7, 3.5, ao), low = lowness(off, s, mud) * .46;
-  return rain ? ss(0, .13, .36 + .24 * rut + (lo - 1) * 1.5 + (n4 - .5) * 1.7 - .22 * rim - low) : mud * ss(0, .10, .31 + .24 * rut + (lo - 1) * 1.4 + (n4 - .5) * 1.7 - .16 * rim - low);
-}
+// s metres along the road, o to the right of its middle: 0: dry, 1: deep, and up to 1.8 in a ford. The picture of the ground shows the same water (skin.js), so a splash comes up exactly where there is some
+export function water(st, s, o, rain) { const r = st.relief ||= new Relief(st), h = r.at(s, o); for (const f of st.fords) if (Math.abs(s - f.s) < 8) { const i = Math.min(st.N - 2, s / 2 | 0), t = s / 2 - i, deep = f.y - st.Y[i] - (st.Y[i + 1] - st.Y[i]) * t - h; if (deep > .02) return Math.min(1.8, .6 + deep * 8); } return Math.min(1, r.water(s, o, h, rain) / .045); }
 
 // ---------- the splash ----------
 // A wheel pushes the water aside in a sheet that climbs from the edge of the tyre outwards, and what sticks to its tread leaves it behind in a jet. So that the sheets hang together, the

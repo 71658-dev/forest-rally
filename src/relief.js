@@ -37,7 +37,7 @@ export class Relief {
   at(s, o) {
     const p = this.row(s), e = Math.abs(o) - p.half; if (p.deck) return e < .3 ? .004 * Math.cos(s / .222 * 2 * Math.PI) : 0; if (e > ON) return 0; // the boards of a bridge
     const x = o - p.line, ax = Math.abs(x), right = o > 0, b = right ? p.b1 : p.b0, g = right ? p.e1 : p.e0, r = x > 0 ? p.r1 : p.r0, on = e < -.25 ? 1 : ss(ON, -.25, e), st = this.st;
-    const k = x > 0 ? 1 : 0, up = p.mid * bell(x / .34) + r * bell((ax - 1.46) / .24) + b * bell((e + .62) / .42) + g * bell((e + .16) / .24); let h = up - p.deep[k] * bell((ax - p.at[k]) / .27); if (up > .006) h += up * .8 * st.fbm(s * 2.3, o * 2.9, 2); // loose gravel lies in heaps
+    const k = x > 0 ? 1 : 0, up = p.mid * bell(x / .34) + r * bell((ax - 1.46) / .24) + b * bell((e + .62) / .42) + g * bell((e + .16) / .24); let h = up - p.deep[k] * bell((ax - p.at[k]) / .27); if (up > .006) h += up * .6 * st.fbm(s * 2.3, o * 2.9, 2); // loose gravel lies in heaps
     if (p.old > .002) h -= p.old * bell((Math.abs(o - p.side) - RUT) / .22);
     if (p.wash > 1e-3 && ax < 1.7) h += p.wash * Math.sin((p.phase + .25 * Math.sin(x * 2.1 + s * .4) + .3 * p.lump) * 2 * Math.PI) * ss(.2, .6, ax) * ss(1.6, 1.1, ax);
     if (p.pool > .002) h -= p.pool * ss(.06, .42, st.fbm(s * .19, o * .34 + 40, 2)) * ss(-.1, -1.3, e);
@@ -50,7 +50,7 @@ export class Relief {
     const few = Math.max(2, Math.round(.5 / d)), slowly = (f, i, m) => { const a = i / m | 0, t = i / m - a; return f[a] + (f[a + 1] - f[a]) * t; }, A = this.A ||= new Float32Array(64), B = this.B ||= new Float32Array(64); for (let i = 0; i <= n / few + 1; i++) { const o = o0 + i * few * d; A[i] = fbm(s * .5, o * .5 + 9, 2) * .014; B[i] = p.pool > .002 ? p.pool * ss(.06, .42, fbm(s * .19, o * .34 + 40, 2)) : 0; }
     const lv = .55 * p.mid / .03, wash = p.wash > 1e-3, tile = (.8 - .3 * p.mud) * (.35 + .65 * p.bare);
     for (let i = 0; i < n; i++) { const o = o0 + i * d, e = Math.abs(o) - p.half; if (e > ON) { H[i] = T[i] = 0; L[i] = e < .55 ? this.loose(s, o) : 0; continue; } const x = o - p.line, ax = Math.abs(x), right = o > 0, b = right ? p.b1 : p.b0, g = right ? p.e1 : p.e0, k = x > 0 ? 1 : 0, r = k ? p.r1 : p.r0, on = e < -.25 ? 1 : ss(ON, -.25, e);
-      const up = p.mid * peak(x / .34) + r * peak((ax - 1.46) / .24) + b * peak((e + .62) / .42) + g * peak((e + .16) / .24); let h = up - p.deep[k] * peak((ax - p.at[k]) / .27); if (up > .006) h += up * .8 * fbm(s * 2.3, o * 2.9, 2); if (p.old > .002) h -= p.old * peak((Math.abs(o - p.side) - RUT) / .22);
+      const up = p.mid * peak(x / .34) + r * peak((ax - 1.46) / .24) + b * peak((e + .62) / .42) + g * peak((e + .16) / .24); let h = up - p.deep[k] * peak((ax - p.at[k]) / .27); if (up > .006) h += up * .6 * fbm(s * 2.3, o * 2.9, 2); if (p.old > .002) h -= p.old * peak((Math.abs(o - p.side) - RUT) / .22);
       if (wash && ax < 1.7) h += p.wash * Math.sin((p.phase + .25 * Math.sin(x * 2.1 + s * .4) + .3 * p.lump) * 2 * Math.PI) * ss(.2, .6, ax) * ss(1.6, 1.1, ax); if (p.pool > .002) h -= slowly(B, i, few) * ss(-.1, -1.3, e);
       for (const q of p.holes) { let d = Math.hypot(s - q[0], o - q[1]) / q[2]; if (d < 1.8) d *= 1 + .5 * fbm(s * 4 + 9, o * 4, 2); if (d < 1.6) h += q[3] * (.22 * peak((d - 1.12) / .22) - (d < 1 ? (1 - d * d) ** .8 : 0)); }
       T[i] = on * tile * bump(x, s, p.mud); H[i] = on * h + T[i] + slowly(A, i, few) * on;
