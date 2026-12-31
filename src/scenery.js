@@ -2,7 +2,7 @@
 // flags and banners, a few buildings, falling leaves, and the hills on the horizon.
 import * as T from 'three';
 import { W, rng } from './stage.js';
-import { plants, plantMaterial, bushes, bushMaterial, CARD, GROWN } from './plants.js';
+import { plants, plantMaterial, bushes, bushMaterial, CARD } from './plants.js';
 import { wood, stakeWood, TAME, READ } from './trackside.js';
 import { fabric, gearMaterial, join, prints, sheet, sew, banner, flag } from './cloth.js';
 import { signShape, boardMaterial } from './signs.js';
@@ -28,17 +28,6 @@ export function rockMaterial(A, color) {
       .replace('#include <normal_fragment_maps>', 'vec3 plain=normal;\n' + T.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy=mapN.xy*normalScale+(gr.rg*2.-1.)*.75;') + '\nnormal=normalize(mix(normal,plain,mossy*.7));');
   };
   m.customProgramCacheKey = () => 'mossRock'; return m;
-}
-
-// ---------- buildings, chosen before the trees so that they get a clearing ----------
-export function landmarks(st, crowd) {
-  const q = rng(st.def.seed * 13 + 3), out = [], far = (x, z, R) => crowd.every(([a, b]) => (a - x) ** 2 + (b - z) ** 2 > R * R) && out.every(p => (p.x - x) ** 2 + (p.z - z) ** 2 > 110 ** 2);
-  const roadAt = (x, z) => { const { x0, z0, nx, D, dist } = st.grid; return dist[Math.round((z - z0) / D) * nx + Math.round((x - x0) / D)]; };
-  for (const [kind, o0, half, n] of [['cabin', W + 12.5, 3.2, 2], ['tower', W + 9, 1.6, 3]]) for (let made = 0, t = 0; t < 900 && made < n; t++) {
-    const i = 45 + Math.floor(q() * (st.N - 110)), sd = q() < .5 ? -1 : 1, o = sd * (o0 + q() * 3), [x, z] = beside(st, i, o); if (roadAt(x, z) < o0 - 2 || !far(x, z, 45)) continue;
-    const h = [[0, 0], [half, half], [-half, half], [half, -half], [-half, -half]].map(([a, b]) => st.ground(x + a, z + b)), lo = Math.min(...h), hi = Math.max(...h); if (hi - lo > (kind === 'cabin' ? 1.3 : 1.1)) continue;
-    const [rx, rz] = beside(st, i, sd * (W + 5)); out.push({ kind, x, z, lo, hi, yaw: st.T[i] - sd * Math.PI / 2 + (q() - .5) * .5, clear: [[x, z, half + 2.6], [(x + rx) / 2, (z + rz) / 2, 3.4]] }); made++; }
-  return out;
 }
 
 // The cabin and the raised hide, built board by board in Blender (tools/blender/houses.py): simple shapes with pictures of the real ones on them. K: how much sky a corner sees.

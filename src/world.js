@@ -3,11 +3,12 @@ import * as T from 'three';
 import { track } from './loading.js';
 import { W, smooth as ss, rng } from './stage.js';
 import { loadCrowd, buildCrowd } from './crowd.js';
-import { loadPlants, buildPlants, plantMaterial, TREE } from './plants.js';
+import { loadPlants, buildPlants, plantMaterial } from './plants.js';
+import { hk, crowds, landmarks } from './forest.js';
 import { trackside, stakesAndTape } from './trackside.js';
 import { picture, unpacked } from './pictures.js';
 import { inTwo, starter, groundLater, RANK } from './detail.js';
-import { landmarks, rockMaterial, rockShapes, scenery } from './scenery.js';
+import { rockMaterial, rockShapes, scenery } from './scenery.js';
 import { WET, rain } from './weather.js';
 import { FINE, brief } from './film.js';
 import { DOME } from './light.js';
@@ -52,7 +53,7 @@ export async function loadAssets(hq) {
 export const TAIL = { value: new T.Vector4(1e6, 0, 0, 1) }, TAILS = { value: 0 };
 const TIME = { value: 0 }, SUN = { value: new T.Vector3() }, SUNC = { value: new T.Color() }, LEAF = { value: 1 };
 function groundMaterial(hq, wet, terrain = false) { const N = hq ? 1024 : 512, logN = Math.log2(N);
-  const m = new T.MeshStandardMaterial({ roughness: .96, metalness: 0 }); m.defines[terrain ? 'MATTE' : 'DOME'] = ''; if (!hq) m.defines.PLAIN = '';
+  const m = new T.MeshStandardMaterial({ roughness: .96, metalness: 0 }); m.defines[terrain ? 'MATTE' : 'DOME'] = m.defines.GROUND = ''; if (!hq) m.defines.PLAIN = '';
   m.onBeforeCompile = s => { s.uniforms.tA = { value: A.alb }; s.uniforms.tN = { value: A.nrm }; Object.assign(s.uniforms, { uTail: TAIL, uTailI: TAILS, tDome: DOME }); if (!terrain) Object.assign(s.uniforms, WET.uniforms(TIME));
     if (!terrain) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aG; attribute vec3 aR; varying vec3 vR; varying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR; vG=aG;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -165,10 +166,8 @@ export function buildWorld(st, look, scene, hq) {
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setAttribute('aG', new T.Float32BufferAttribute(A, 3)); g.setAttribute('aR', new T.Float32BufferAttribute(RR, 3)); g.setIndex(I); g.computeVertexNormals(); g.computeBoundingSphere(); const m = new T.Mesh(g, gm); lods.push([m, Infinity]); m.receiveShadow = true; m.renderOrder = 1; root.add(m); }
   }
   // ---- forest ----
-  const hit = new Map(), hk = (a, b) => a * 73856093 ^ b * 19349663, addHit = (x, z, R) => { const k = hk(Math.floor(x / 8), Math.floor(z / 8)); (hit.get(k) || hit.set(k, []).get(k)).push([x, z, R]); };
-  const crowd = []; let cn = 0; for (const n of st.notes) if (!n.jump && n.lvl <= 3 && cn < 7 && n.s > st.start + 90 && n.s < st.finish - 40) { crowd.push({ i: Math.round((n.s + n.len * .55) / 2), side: n.dir }); cn++; } crowd.push({ i: Math.round((st.finish + 12) / 2), side: 1 }, { i: Math.round((st.start + 10) / 2), side: -1 }, { i: Math.round((st.start + 14) / 2), side: 1 });
-  const cz = crowd.map(c => { const o = c.side * (W + 7.5); return [st.X[c.i] + Math.cos(st.T[c.i]) * o, st.Z[c.i] - Math.sin(st.T[c.i]) * o]; });
-  const env = { A, TIME, SUN, SUNC, LEAF }, sites = landmarks(st, cz), veg = buildPlants({ env, st, root, lods, hq, r, addHit, cz, hk, glades: sites.flatMap(s => s.clear) }); let boulders;
+  const hit = new Map(), addHit = (x, z, R) => { const k = hk(Math.floor(x / 8), Math.floor(z / 8)); (hit.get(k) || hit.set(k, []).get(k)).push([x, z, R]); };
+  const [crowd, cz] = crowds(st), env = { A, TIME, SUN, SUNC, LEAF }, sites = landmarks(st, cz), veg = buildPlants({ env, st, root, lods, hq, r, addHit, cz, glades: sites.flatMap(s => s.clear) }); let boulders;
   { // rocks: mossy boulders off the road, loose stones along its edges
     const geo = rockShapes(A, hq), mt = rockMaterial(A, new T.Color(1.5, 1.42, 1.32)), mp = new T.MeshStandardMaterial({ map: A.rock, roughness: .95, color: new T.Color(1.55, 1.4, 1.2) }), chip = (k, fine) => { const g = new T.IcosahedronGeometry(1, fine), p = g.attributes.position; for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); const q = 1 + .75 * st.fbm(V.x * 1.1 + k * 7, V.y * 1.1 + V.z * 1.7 + k, 2); p.setXYZ(i, V.x * q * 1.15, V.y * q * .72, V.z * q); } g.computeVertexNormals(); return g; }; boulders = geo.slice(); const sets = Array.from({ length: 10 }, () => []);
     for (let i = 0; i < 300; i++) { const s = Math.floor(r() * (st.N - 1)), o = (r() < .5 ? -1 : 1) * (W + 1.9 + r() * 15), x = st.X[s] + Math.cos(st.T[s]) * o, z = st.Z[s] - Math.sin(st.T[s]) * o, R = .10 + r() ** 4 * .75, L = st.locate(x, z, s); if (L.d < W + 1.3 + R * 1.5) continue; sets[Math.floor(r() * 6)].push([x, st.ground(x, z, s) - R * .22, z, R]); if (R > .30) addHit(x, z, R * 1.05); }
