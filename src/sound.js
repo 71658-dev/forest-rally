@@ -21,7 +21,7 @@ export class Sound {
   setIf(i, p, v, t) { if (Math.abs(v - this._p[i]) > 1e-4) { this._p[i] = v; p.setTargetAtTime(v, this.a.currentTime, t); } }
   setMute(m) { this.mute = m; if (this.a) this.set(this.out.gain, m ? 0 : .75, .02); if (m) try { speechSynthesis.cancel(); } catch { } }
   engine(rpm, gas, v, slide, air, surf, shift, rain, gear, mud = 0, wood = false, ford = 0) { // wood: on the boards of a bridge; ford: metres of water around the wheels
-     if (!this.a) return;
+    if (!this.a) return;
     this.setIf(0, this.ra[0].gain, ford > .02 ? Math.min(.22, .05 + v * .006) : rain ? .035 + Math.min(.03, v * .0008) : air ? 0 : mud * Math.min(.03, v * .0010), ford > .02 ? .03 : .2); // water thrown up by the tyres
     if (this.eng) { const m = this._m; m.rpm = rpm; m.gas = +gas; m.v = v; m.gear = gear; m.shift = shift; this.eng(m); this.setIf(1, this.eg.gain, LOUD * this.near, .03); }
     const q = air ? 0 : Math.min(1, v / 32) * this.near;
