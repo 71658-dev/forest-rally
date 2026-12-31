@@ -113,7 +113,7 @@ function groundMaterial(hq, wet, terrain = false) { const N = rich(hq) ? 1024 : 
       { // Loose stones have sides that face the car, which a flat road does not: they throw the low light of the lamps back where the plain rule leaves the road black.
         vec3 lv=spotLights[0].position-geometryPosition; float l2=dot(lv,lv); reflectedLight.directDiffuse+=l2/(l2+320.)*spot0.color*BRDF_Lambert(material.diffuseColor)*(.055+.05*gH)*${terrain ? '1.' : '(1.+1.*mud)'}*smoothstep(-.14,.04,dot(normal,spot0.direction)); }
       #endif
-      ` + LIGHTS('vW')).replace('#include <aomap_fragment>', SHADE('vW')); };
+      ` + LIGHTS('vW')).replace('#include <aomap_fragment>', (terrain ? '' : 'reflectedLight.directSpecular*=gS;\n') /* see weather.js */ + SHADE('vW')); };
   m.customProgramCacheKey = () => 'ground' + hq + wet + terrain; // the text of the function above is the same for all of them
   return m;
 }
