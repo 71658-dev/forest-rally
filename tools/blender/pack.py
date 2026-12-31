@@ -1,4 +1,4 @@
-# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber|cloth|signs|light|sky|hills]
+# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber|cloth|signs|light|sky|hills|dust]
 import sys, os, json
 import numpy as np
 from PIL import Image
@@ -61,6 +61,16 @@ if 'sky' in todo:    # from sky.py: as bright as LOOK in src/world.js asks for, 
         w = np.cos(np.radians(up)) * (up > 3); c *= mean / ((c @ np.float32([.2126, .7152, .0722])).mean(1) * w / w.sum()).sum() / e; print(k, 'mean', (c[up > 3].mean((0, 1)) * e).round(3), 'brightest', float(np.percentile(c, 99.9)).__round__(2), 'of 7.1'); c = (c / (1 + .86 * c)).clip(0, 1) ** (1 / 1.6)
         a = 1 - z['a'].astype(np.float32) * .96 if 'a' in z.files else np.ones((H, W), np.float32)
         for s, w in (('', 4096), ('_s', 2048)): p = fit(np.dstack([c, a]), w, round(w * H / W / 4) * 4).clip(0, 1); p += (np.random.default_rng(1).random(p.shape[:2]) - .5)[..., None] / 255 * (1, 1, 1, 0); Image.fromarray((p.clip(0, 1) * 255 + .5).astype(np.uint8), 'RGBA').convert('RGBA' if 'a' in z.files else 'RGB').save(f'{SRC}/sky_{k}{s}.webp', quality=88, alpha_quality=80, method=6, exact=True); print(k + s, p.shape[:2], os.path.getsize(f'{SRC}/sky_{k}{s}.webp') >> 10, 'KB')
+if 'dust' in todo:   # from dust.py: 96 moments, 12 in a row. Three sheets below each other: lit from the right, above and the left; from below, the front and the back; and how much it covers
+    from scipy.ndimage import gaussian_filter as soft
+    n = 128; A = np.zeros((3 * 8 * n, 12 * n, 3), np.float32)
+    for k in range(3):
+        P = np.load(f'{D}/dust_{k}.npz')['p'].astype(np.float32)
+        for i in range(32):
+            p = fit(soft(P[i], (.7, .7, 0)), n, n) if P.shape[1] > n else np.dstack([np.asarray(Image.fromarray(soft(P[i, ..., q], .7)).resize((n, n), Image.BICUBIC)) for q in range(7)]); a = p[..., 6].clip(0, 1); c = np.sqrt((spread(p[..., :6], a) / 1.25).clip(0, 1)); y, x = divmod(k * 32 + i, 12)
+            for s, v in enumerate((c[..., [0, 2, 1]], c[..., [3, 4, 5]], np.repeat(a[..., None], 3, 2))): A[(s * 8 + y) * n:(s * 8 + y + 1) * n, x * n:(x + 1) * n] = v
+        print(k, 'cover', P[..., 6].mean((1, 2))[::8].round(2), 'lit', np.median(P[..., 2][P[..., 6] > .5] / P[..., 6][P[..., 6] > .5]).round(2))
+    Image.fromarray((A * 255 + .5).astype(np.uint8)).save(f'{SRC}/dust.webp', quality=72, method=6); print('dust', os.path.getsize(f'{SRC}/dust.webp') >> 10, 'KB')
 if 'hills' in todo:  # from hills.py. Colour under an even white sky, with cover; and how much the evening sun (red) and the moon (green) add to that, and how far away it is (blue)
     from scipy.ndimage import gaussian_filter as soft
     for k in ('forest', 'mountain'):
