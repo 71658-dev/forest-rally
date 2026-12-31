@@ -147,7 +147,7 @@ export function buildStage(id) {
   const onBank = (L, m = 0) => { const h = Math.abs(beyond(rise, L)); if (h < .9) return false; const o = L.e - W; return o > beyond(foot, L) - m && o < beyond(brow, L) + m; };
 
   // Where nothing grows: on the face of a rock wall, and in a stream
-  const bare = (px, pz, hint = -1) => { const F = streamAt(px, pz); if (F.d < F.w + .2) return true; if (!steep) return false; const L = locate(px, pz, hint, _R); return beyond(rise, L) > 1.6 && onBank(L, .1); };
+  const bare = (px, pz, hint = -1) => { const F = streamAt(px, pz); if (F.d < F.w + .2) return true; if (!steep) return false; const L = locate(px, pz, hint, _R); return beyond(rise, L) > 2.1 && onBank(L, .1); };
 
   function shape(px, pz, L) {      // full analytic height, but for the streams
     const ao = Math.abs(L.off), dd = L.d > ao + .5 ? L.d : ao, w = mix(half, L.a, L.t), o = dd - w; if (o < .5) return roadY(L.a, L.t, L.off);

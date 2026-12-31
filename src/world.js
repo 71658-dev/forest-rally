@@ -82,7 +82,8 @@ function groundMaterial(hq, wet, kind = 'road') { const N = rich(hq) ? 1024 : 51
       // e: metres beyond the edge of the gravel, less than 0 on it. gx: metres to the right of the line of the cars, and along the road.
       ${!hq ? '' : net ? 'if(abs(vR.x-uSpan.x)<uSpan.y) discard; // a bridge leads over what is below it\n      ' : 'if(uNet.z>.5&&vG.w<.994&&abs(vR.x-uSpan.x)>=uSpan.y){ float q=(vR.x-uNet.x)*uNet.y; if(q>-13.9&&q<61.9) discard; } // there the fine net is\n      '}vW=cameraPosition.xz+vWay.xz; vec2 P=vW, dx=dFdx(P)*uJit.w, dy=dFdy(P)*uJit.w, gx=vec2(vG.x-vL.x,vR.x); float e=abs(vG.x)-vL.y; vDist=length(vViewPosition);
       // The face of a bank is seen from the side, so the pictures of the ground lie on it that way: along the road and down. Seen from above they would be drawn out long.
-      float up=dot(normalize(vNormal),viewMatrix[1].xyz), face=smoothstep(.88,.70,up)*smoothstep(.2,.8,e); { vec2 q=vec2(vR.x,-cameraPosition.y-vWay.y), qx=dFdx(q)*uJit.w, qy=dFdy(q)*uJit.w; wall=up<.72&&e>.5; if(wall){ P=q; dx=qx; dy=qy; } }
+      // From the road one looks along it, never straight at it, and all on it seems narrow: there the pictures are nearly twice as wide as high, or they would look like streaks that run down the slope.
+      float up=dot(normalize(vNormal),viewMatrix[1].xyz), face=smoothstep(.88,.70,up)*smoothstep(.2,.8,e); { float drop=dot(vNormal,mat3(viewMatrix)*vec3(vR.y,0.,-vR.z))*vG.x>0.?-.45:.45; vec2 q=vec2(vR.x*.55,-cameraPosition.y-vWay.y-abs(vG.x)*drop), qx=dFdx(q)*uJit.w, qy=dFdy(q)*uJit.w; wall=up<.80&&e>.5; if(wall){ P=q; dx=qx; dy=qy; } }
       // The shape of the surface (skin.js): sh: height, slope along and across, loose stones; now: sun, loose stones, water, what the wheels have turned up. near: 1 where it is known. low: the mean height around
       vec2 rU=vec2(vG.x*.1+.5,vR.x/128.), rx=dFdx(rU)*uJit.w, ry=dFdy(rU)*uJit.w; float near=abs(vG.x)<4.95?smoothstep(uRing.x,uRing.x+3.,vR.x)*smoothstep(uRing.y,uRing.y-12.,vR.x):0., low=0., pool=0.; vec4 sh=vec4(0.), now=vec4(1.,.10+.45*exp(-pow(gx.x/.40,2.))+.35*smoothstep(-1.2,0.,e),0.,0.);
       if(near>0.){ ${net ? '' : `{ // The road is flatter in the model than it is. In a hollow the eye meets the ground a little further on
@@ -109,11 +110,11 @@ function groundMaterial(hq, wet, kind = 'road') { const N = rich(hq) ? 1024 : 51
       // The layers: gravel, loose stones, moss, leaves, forest floor. Each one's height decides how much of it shows, then its colour and its slopes are added up. One piece of program goes round for all of them.
       float fs=0.; ${hq ? `vec4 W=vec4(gv*mixA,st,ms,max(lv,fall));
       for(int i=0;i<6;i++){ bool cl=i==5&&wall; float w=i<4?W[i]:i<5?fl:cl?rock:gv*(1.-mixA); w*=smoothstep(.05,.15,w); if(w>.02){
-        mat2 m=(i==0||i==2||cl?mat2(1.):r1)*(i<4?vec4(.62,.36,.56,.50)[i]:cl?.156:.47); vec3 q=vec3(m*P,i<4?float(i):i<5?5.:cl?7.:0.); if(i==2) m*=far; vec2 ex=m*dx, ey=m*dy;
+        mat2 m=cl?mat2(.226,0.,0.,.156):(i==0||i==2?mat2(1.):r1)*(i<4?vec4(.62,.36,.56,.50)[i]:.47); vec3 q=vec3(m*P,i<4?float(i):i<5?5.:cl?7.:0.); if(i==2) m*=far; vec2 ex=m*dx, ey=m*dy;
         vec3 k=textureGrad(tN,q,ex,ey).rgb; float h=w*(.12+k.b*k.b*1.6); h*=h; n+=vec3(k.rg*2.-1.,k.b)*h; if(h>.03*sum.a) sum+=vec4(textureGrad(tA,q,ex,ey).rgb,1.)*h; if(i==4) fs=h; } }` : `// What lies on the road and what lies beside it hardly ever share a spot, so they take turns: the stronger of gravel and moss, of loose stones and leaves.
       lv=max(lv,fall);
       for(int i=0;i<3;i++){ float w=i==0?max(max(gv,ms),rock):i==1?max(st,lv):fl; w*=smoothstep(.05,.15,w); if(w>.02){
-        bool cl=i==0&&rock>ms, on=i==0?gv>=ms||cl:st>=lv; vec2 by=i==0?cl?vec2(.156,7.):on?vec2(.62,0.):vec2(.56,2.):i==1?on?vec2(.36,1.):vec2(.50,3.):vec2(.47,5.); mat2 m=(i==0?mat2(1.):r1)*by.x; vec3 q=vec3(m*P,by.y); if(i==0&&!on) m*=far; vec2 ex=m*dx, ey=m*dy;
+        bool cl=i==0&&rock>ms, on=i==0?gv>=ms||cl:st>=lv; vec2 by=i==0?cl?vec2(.156,7.):on?vec2(.62,0.):vec2(.56,2.):i==1?on?vec2(.36,1.):vec2(.50,3.):vec2(.47,5.); mat2 m=cl?mat2(.226,0.,0.,.156):(i==0?mat2(1.):r1)*by.x; vec3 q=vec3(m*P,by.y); if(i==0&&!on) m*=far; vec2 ex=m*dx, ey=m*dy;
         vec3 k=textureLod(tN,q,mipAt(ex,ey,1.)).rgb; float h=w*(.12+k.b*k.b*1.6); h*=h; n+=vec3(k.rg*2.-1.,k.b)*h; if(h>.03*sum.a) sum+=vec4(textureGrad(tA,q,ex,ey).rgb,1.)*h; if(i==2) fs=h; } }`}
       fs/=sum.a; vec3 c=sum.rgb/sum.a; n/=sum.a; gH=n.z; gN=vec3(n.xy*(1.5-.7*mix(worn,.75,mud))+tilt,0.); c*=tone*mix(.40,1.18,smoothstep(.02,.66,gH+.20*worn*(1.-mud))); // the pictures of the road have its hollows as low places too, which are not all dark
       ${WET.earth(wet)}
