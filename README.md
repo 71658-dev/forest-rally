@@ -208,6 +208,7 @@ npm run build   # 重新產生離線版
 | `tools/blender/sky.py`、`clouds.py` | 用 Blender 算出傍晚、夜間、晨霧、雨天的天空：真實的大氣散射，加上由 `clouds.py` 產生形狀的立體雲，存成 `sky_*` |
 | `tools/blender/hills.py`、`near.py` | 兩個賽段各一整圈不重複的遠山，種了約 50 萬棵遊戲裡的樹（`near.py`），存成 `hills_*`：一張是顏色，一張是陽光、月光與距離，由遊戲依天氣打光加霧 |
 | `tools/blender/dust.py`、`puffs.py` | 三種沙塵各 32 格：`puffs.py` 算出翻滾的氣流，`dust.py` 用 Blender 從六個方向各打一次光，存成 `dust.webp` |
+| `tools/blender/hands.py`、`glove.py`、`sleeve.py` | 駕駛的手與袖子：`glove.py` 依手骨長度算出握住方向盤的手套，`hands.py` 做成輕量模型與貼圖；`sleeve.py` 以布料模擬算出方向盤轉到底之間 9 個姿勢的袖子，存成 `hands.json`、`glove*.webp` |
 | `tools/blender/cloth.py`、`gear.py`、`signs.py` | 用 Blender 模擬拱門、布條與旗子的皺褶，製作鼓風機、桿子、路牌與標竿，再由 `pack.py` 合成 |
 | `tools/starters.py` | 產生一開始用的小貼圖（`*_0.webp`），相關貼圖改過後要重跑 |
 
@@ -234,7 +235,7 @@ npm run build   # 重新產生離線版
 - 大石頭的裂縫、石粒（`grain.webp`）與石牆的石塊：由 Claude 以 Blender 製作（`tools/blender/rocks.py`），大石頭以 Poly Haven 的掃描為底
 - 沙塵（`dust`）：由 Claude 以 Blender 計算（`tools/blender/dust.py`）
 - 林地地面、泥濺與排氣管火焰（`floor*`、`mud`、`flame`）：以 Gemini 生成
-- 賽車（`car.json`、`carpaint*`、`cockpit*`、`hands.json`）：由 Claude 操作 Blender 製作，角落陰影與板件接縫由 `tools/blender/car.py` 烘焙，車上的品牌與人名皆為虛構
+- 賽車（`car.json`、`carpaint*`、`cockpit*`、`hands.json`、`glove*`）：由 Claude 操作 Blender 製作，角落陰影與板件接縫由 `tools/blender/car.py` 烘焙，車上的品牌與人名皆為虛構
 - 所有的樹與灌木（`trees*`、`near*`、`shrubs*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`、`far.py`），樹皮紋理取自 `bark.webp`（Poly Haven，CC0）
 - 觀眾模型與動作：[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)，MIT
 - 引擎聲（`engine.js`）：全部由程式即時產生，沒有使用錄音。音高與泛音參考 Freesound 上兩段真實拉力賽車錄音的頻譜圖：jaromarsalek 的 [rally_car_passthru](https://freesound.org/people/jaromarsalek/sounds/377133/) 與 efksound 的 [Interior Rally Racing Car](https://freesound.org/people/efksound/sounds/193679/)
