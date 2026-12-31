@@ -20,7 +20,7 @@ export class Relief {
     this.rows = [-1, 1].map(sd => wave(N, (i, q) => (.012 + .034 * (sd < 0 ? n2 : n4)(i, q + 300) + .022 * Math.max(0, turn[i] * sd)) * (.5 + .5 * dry[i]) * this.bare[i])); // beside each rut, on the left and on the right
     this.berm = [-1, 1].map(sd => wave(N, (i, q) => (.080 + .045 * n5(i, q)) * Math.max(0, turn[i] * sd) ** .8 * (.55 + .45 * dry[i]) * this.bare[i])); // thrown to the outside of a corner
     this.edge = [-1, 1].map(sd => wave(N, (i, q) => (.008 + .050 * (sd < 0 ? n4 : n6)(i, q + 700) ** 2) * this.bare[i])); // left along both edges by the grader
-    this.wash = wave(N, (i, q) => (.017 * slow[i] + .008 * go[i]) * dry[i] * ss(.35, .75, n2(i, q + 900)) * this.bare[i]); // ripples, here and there
+    this.wash = wave(N, (i, q) => (.017 * slow[i] + .006 * go[i]) * dry[i] * ss(.50, .85, n2(i, q + 900)) * this.bare[i]); // ripples, here and there
     this.side = wave(N, (i, q) => clamp(line[i] + fbm(q * .021 + 5, 44.4, 2) * 2.4, -half[i] + 1.35, half[i] - 1.35)); this.old = wave(N, (i, q) => this.rut[i] * .75 * ss(.40, .75, n6(i, q + 1300))); // the traces of some who took another line
     this.pool = wave(N, i => .062 * ss(.35, .85, wet[i]) * this.bare[i]); // broad hollows where it is wet
     // holes: [metres along, to the right, radius, depth], in cells of 8 m. Most of them where wheels go
@@ -31,7 +31,7 @@ export class Relief {
   row(s) {
     const { st, p } = this; if (p.s === s) return p; p.s = s; const u = clamp(s / STEP, 0, st.N - 1.001), a = u | 0, t = u - a, mix = A => A[a] + (A[a + 1] - A[a]) * t; p.half = mix(st.half); p.line = mix(st.line); p.wet = mix(st.wet); p.mud = ss(.30, .62, p.wet); p.rut = mix(this.rut); p.mid = mix(this.mid); p.r0 = mix(this.rows[0]); p.r1 = mix(this.rows[1]); p.b0 = mix(this.berm[0]); p.b1 = mix(this.berm[1]); p.e0 = mix(this.edge[0]); p.e1 = mix(this.edge[1]); p.wash = mix(this.wash); p.bare = mix(this.bare); p.side = mix(this.side); p.old = mix(this.old); p.pool = mix(this.pool);
     const { fbm } = st; for (const k of [0, 1]) { p.deep[k] = p.rut * clamp(1 + 1.3 * fbm(s * .31, 70.3 + k * 9, 2), .3, 1.6); p.at[k] = RUT + .13 * fbm(s * .47, 33.1 + k * 7, 2); } // a rut is deeper here and shallower there, and does not run like a rail
-    const c = Math.floor(s / 8), h = p.holes ||= []; h.length = 0; for (let k = -1; k <= 1; k++) for (const q of this.holes[c + k] || []) if (Math.abs(q[0] - s) < q[2] * 1.6) h.push(q); p.phase = s / .78 + fbm(s * .19, 5.5, 2) * 2.6; p.lump = fbm(s * .9, 3.1, 2); p.deck = false; for (const b of this.spans) if (Math.abs(s - b.s) < b.long) p.deck = true; return p;
+    const c = Math.floor(s / 8), h = p.holes ||= []; h.length = 0; for (let k = -1; k <= 1; k++) for (const q of this.holes[c + k] || []) if (Math.abs(q[0] - s) < q[2] * 1.6) h.push(q); p.phase = s / .78 + fbm(s * .19, 5.5, 2) * 2.6; p.lump = fbm(s * .9, 3.1, 2); p.shore = 0; for (const f of st.fords) p.shore = Math.max(p.shore, ss(10, 5, Math.abs(s - f.s))); p.deck = false; for (const b of this.spans) if (Math.abs(s - b.s) < b.long) p.deck = true; return p;
   }
   // How much higher the surface is there than the stage has it: s metres along the road, o to the right of its middle
   at(s, o) {
@@ -41,6 +41,7 @@ export class Relief {
     if (p.old > .002) h -= p.old * bell((Math.abs(o - p.side) - RUT) / .22);
     if (p.wash > 1e-3 && ax < 1.7) h += p.wash * Math.sin((p.phase + .25 * Math.sin(x * 2.1 + s * .4) + .3 * p.lump) * 2 * Math.PI) * ss(.2, .6, ax) * ss(1.6, 1.1, ax);
     if (p.pool > .002) h -= p.pool * ss(.06, .42, st.fbm(s * .19, o * .34 + 40, 2)) * ss(-.1, -1.3, e);
+    if (p.shore) h += p.shore * (.11 * st.fbm(s * .5, o * .45 + 77, 2) + .05 * st.fbm(s * 1.9, o * 1.7 + 7, 2)); // the edge of the water in a ford is no straight line
     for (const q of p.holes) { let d = Math.hypot(s - q[0], o - q[1]) / q[2]; if (d < 1.8) d *= 1 + .5 * st.fbm(s * 4 + 9, o * 4, 2); if (d < 1.6) h += q[3] * (.22 * bell((d - 1.12) / .22) - (d < 1 ? (1 - d * d) ** .8 : 0)); }
     return on * (h + (.8 - .3 * p.mud) * bump(x, s, p.mud) * (.35 + .65 * p.bare)) + (ax < 6 ? st.fbm(s * .5, o * .5 + 9, 2) * .014 * on : 0);
   }
@@ -52,6 +53,7 @@ export class Relief {
     for (let i = 0; i < n; i++) { const o = o0 + i * d, e = Math.abs(o) - p.half; if (e > ON) { H[i] = T[i] = 0; L[i] = e < .55 ? this.loose(s, o) : 0; continue; } const x = o - p.line, ax = Math.abs(x), right = o > 0, b = right ? p.b1 : p.b0, g = right ? p.e1 : p.e0, k = x > 0 ? 1 : 0, r = k ? p.r1 : p.r0, on = e < -.25 ? 1 : ss(ON, -.25, e);
       const up = p.mid * peak(x / .34) + r * peak((ax - 1.46) / .24) + b * peak((e + .62) / .42) + g * peak((e + .16) / .24); let h = up - p.deep[k] * peak((ax - p.at[k]) / .27); if (up > .006) h += up * .6 * fbm(s * 2.3, o * 2.9, 2); if (p.old > .002) h -= p.old * peak((Math.abs(o - p.side) - RUT) / .22);
       if (wash && ax < 1.7) h += p.wash * Math.sin((p.phase + .25 * Math.sin(x * 2.1 + s * .4) + .3 * p.lump) * 2 * Math.PI) * ss(.2, .6, ax) * ss(1.6, 1.1, ax); if (p.pool > .002) h -= slowly(B, i, few) * ss(-.1, -1.3, e);
+      if (p.shore) h += p.shore * (.11 * fbm(s * .5, o * .45 + 77, 2) + .05 * fbm(s * 1.9, o * 1.7 + 7, 2));
       for (const q of p.holes) { let d = Math.hypot(s - q[0], o - q[1]) / q[2]; if (d < 1.8) d *= 1 + .5 * fbm(s * 4 + 9, o * 4, 2); if (d < 1.6) h += q[3] * (.22 * peak((d - 1.12) / .22) - (d < 1 ? (1 - d * d) ** .8 : 0)); }
       T[i] = on * tile * bump(x, s, p.mud); H[i] = on * h + T[i] + slowly(A, i, few) * on;
       L[i] = clamp((.10 + lv * peak(x / .40) + .75 * r / .04 * peak((ax - 1.48) / .32) + 1.15 * b / .12 * peak((e + .55) / .55) + .8 * g / .04 * peak((e + .12) / .36) + .22 * ss(-1.6, -.2, e)) * (1 - .85 * peak((ax - RUT) / .26)) * (1 - .55 * p.mud) * ss(.55, .05, e), 0, 1); }

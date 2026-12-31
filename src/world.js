@@ -104,7 +104,7 @@ function groundMaterial(hq, wet, kind = 'road') { const N = rich(hq) ? 1024 : 51
       float far=1.+7.*smoothstep(14.,55.,vDist);
       // All that does not hang on the layers comes first, and is boiled down to a few numbers: what waits while the layers are read takes room, and with too much of it small chips
       // work on half as many spots at once.
-      float worn=rut*road, new=now.a*road, tone=(1.-.24*worn*(1.-mud))*(.66+.36*lo)*(1.-.16*road*smoothstep(.9,1.15,lo))*(1.+.20*road*loose*(1.-mud))*(1.-.34*new)*(1.-.34*vL.z*road*(1.-mud)*(.25+.75*rut)*step(e,40.))*(1.+tuft)${wet ? '*(1.-.3*(1.-mud)*road*smoothstep(.93,1.10,lo)*(.30+.70*rut))' : ''}, brown=smoothstep(.80,1.12,lo+(n3-.3)*.8); // hollows, wheel tracks, patches, mud that wheels have brought
+      float worn=rut*road, new=now.a*road, tone=(1.-.10*worn*(1.-mud))*(.66+.36*lo)*(1.-.16*road*smoothstep(.9,1.15,lo))*(1.+.20*road*loose*(1.-mud))*(1.-.34*new)*(1.-.34*vL.z*road*(1.-mud)*(.25+.75*rut)*step(e,40.))*(1.+tuft)${wet ? '*(1.-.3*(1.-mud)*road*smoothstep(.93,1.10,lo)*(.30+.70*rut))' : ''}, brown=smoothstep(.80,1.12,lo+(n3-.3)*.8); // hollows, wheel tracks, patches, mud that wheels have brought
       gOpen=clamp(1.+(sh.r-low)*${hq ? '7.' : '4.'},.5,1.12); gSun=mix(1.,now.r,road); vec2 tilt=vec2(sh.y*vR.z-sh.z*vR.y,sh.y*vR.y+sh.z*vR.z); tilt/=1.+.9*length(tilt);
       // The layers: gravel, loose stones, moss, leaves, forest floor. Each one's height decides how much of it shows, then its colour and its slopes are added up. One piece of program goes round for all of them.
       float fs=0.; ${hq ? `vec4 W=vec4(gv*mixA,st,ms,max(lv,fall));
@@ -115,7 +115,7 @@ function groundMaterial(hq, wet, kind = 'road') { const N = rich(hq) ? 1024 : 51
       for(int i=0;i<3;i++){ float w=i==0?max(max(gv,ms),rock):i==1?max(st,lv):fl; w*=smoothstep(.05,.15,w); if(w>.02){
         bool cl=i==0&&rock>ms, on=i==0?gv>=ms||cl:st>=lv; vec2 by=i==0?cl?vec2(.156,7.):on?vec2(.62,0.):vec2(.56,2.):i==1?on?vec2(.36,1.):vec2(.50,3.):vec2(.47,5.); mat2 m=(i==0?mat2(1.):r1)*by.x; vec3 q=vec3(m*P,by.y); if(i==0&&!on) m*=far; vec2 ex=m*dx, ey=m*dy;
         vec3 k=textureLod(tN,q,mipAt(ex,ey,1.)).rgb; float h=w*(.12+k.b*k.b*1.6); h*=h; n+=vec3(k.rg*2.-1.,k.b)*h; if(h>.03*sum.a) sum+=vec4(textureGrad(tA,q,ex,ey).rgb,1.)*h; if(i==2) fs=h; } }`}
-      fs/=sum.a; vec3 c=sum.rgb/sum.a; n/=sum.a; gH=n.z; gN=vec3(n.xy*(1.5-.7*mix(worn,.75,mud))+tilt,0.); c*=tone*mix(.40,1.18,smoothstep(.02,.66,gH));
+      fs/=sum.a; vec3 c=sum.rgb/sum.a; n/=sum.a; gH=n.z; gN=vec3(n.xy*(1.5-.7*mix(worn,.75,mud))+tilt,0.); c*=tone*mix(.40,1.18,smoothstep(.02,.66,gH+.20*worn*(1.-mud))); // the pictures of the road have its hollows as low places too, which are not all dark
       ${WET.earth(wet)}
       float wild=rest*(1.-fs)*(1.-.75*bare); c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,1.-.2*wild-.35*bare*vG.z-.36*road*(1.-mud))*mix(mix(vec3(.80,.745,.685),vec3(.90,.84,.78),mud),mix(vec3(.55,.54,.29),vec3(.68,.50,.30),brown),wild)*(1.-.05*fs)*(1.-.25*bare-.3*shore); diffuseColor.rgb=c;`)
      .replace('#include <normal_fragment_maps>', `vec3 gT=(viewMatrix*vec4(1.,0.,0.,0.)).xyz, gB=(viewMatrix*vec4(0.,0.,1.,0.)).xyz; ${terrain ? '' : 'if(wall){ gT=(viewMatrix*vec4(-vR.z,0.,-vR.y,0.)).xyz; gB=-viewMatrix[1].xyz; }'} float nz=sqrt(max(.08,1.-dot(gN.xy,gN.xy))); normal=normalize(gT*gN.x+gB*gN.y+normal*nz);${terrain ? '' : ' normal=normalize(mix(normal,viewMatrix[1].xyz,gW));'}${wet && !terrain ? WET.ripples(hq) : ''}`)
