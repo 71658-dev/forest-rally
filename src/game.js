@@ -7,9 +7,10 @@ import { Spray, water } from './spray.js';
 import { LOOK, sky, buildWorld, loadAssets, pictures, stripMaterials, Dust, Tracks, TAIL, TAILS } from './world.js';
 import { ridges } from './scenery.js';
 import { haze, Glow, treeStrip, mirror, inPaint } from './air.js';
-import { TREE } from './plants.js';
+import { TREE } from './forest.js';
 import { Cockpit } from './cockpit.js';
 import { Shadows, surround } from './light.js';
+import { loadShade, useShade, skyAt } from './shade.js';
 import { Pace } from './pace.js';
 import { setup, squeeze, sweep } from './squeeze.js';
 import { picture } from './pictures.js';
@@ -122,7 +123,7 @@ const full = new Screen({ get: () => pads.set.full, set: v => { pads.set.full = 
 let built = '', carIn = null; const wait = ms => new Promise(r => setTimeout(r, ms));
 async function prepare() { // builds the chosen stage and light
   const key = opt.stage + opt.time + opt.q; if (built === key) return; const go = $('go'); go.disabled = $('auto').disabled = true; go.textContent = '載入中'; await wait(40);
-  setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); let next = st; await Promise.all([dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar(), opt.q === '1' || loadLess(), wait(0).then(() => { if (st?.id !== opt.stage) next = buildStage(opt.stage); }) /* the way itself needs no pictures */]); carDetail(opt.q === '1', 'menu'); if (opt.q === '1') loadLess().catch(() => { }); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; st = next; plan = speedPlan(st, 7.2 * (look.grip || 1)); if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
+  setQ(); tell(built ? '準備素材' : '下載賽車與森林', 0); let next = st; const [through] = await Promise.all([loadShade(opt.stage, opt.q === '1'), dress(opt.q === '1'), loadAssets(opt.q === '1'), carIn ||= loadCar(), opt.q === '1' || loadLess(), wait(0).then(() => { if (st?.id !== opt.stage) next = buildStage(opt.stage); }) /* the way itself needs no pictures */]); carDetail(opt.q === '1', 'menu'); if (opt.q === '1') loadLess().catch(() => { }); tell('鋪設賽段、種樹', .88); await wait(60); look = LOOK[opt.time]; st = next; useShade(st, through, opt.time === 'dusk' ? .7 : opt.time === 'fog' ? .2 : 0); plan = speedPlan(st, 7.2 * (look.grip || 1)); if (world) world.dispose(); if (skyO) { scene.remove(skyO); }
   dry_.value = look.rain ? 0 : 1; skyO = sky(look, scene); if (look.hills !== false) skyO.add(ridges(st, look, pictures().hills)); haze(look); strip?.dispose(); strip = treeStrip(R, stripMaterials(), look, TREE, rng(7)); mirror.uStrip.value = strip.texture; mirror.uLit.value.setScalar(1); if (opt.q !== '1') { glow.free(); film.free(); } scene.fog = new T.FogExp2(look.fog, look.fogD); sun.color.set(look.sun); sun.intensity = look.sunI; hemi.color.set(look.amb[0]); hemi.groundColor.set(look.amb[1]); hemi.intensity = look.amb[2]; R.toneMappingExposure = look.exp;
   { const p = new T.PMREMGenerator(R), s2 = new T.Scene(), s = skyO.clone(); s2.add(s); const f = new T.Mesh(new T.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: opt.time === 'night' ? 0x0a0d12 : look.rain ? 0x24231f : 0x4b3d2a })); f.position.y = -12; s2.add(f); const e = p.fromScene(s2, .02, 1, 3000); envT?.dispose(); envT = e; surround(R, e); scene.environment = e.texture; scene.environmentIntensity = look.env; f.geometry.dispose(); f.material.dispose(); p.dispose(); }
   const night = opt.time === 'night', lamps = opt.time !== 'dusk'; FINE.value = opt.q === '1' && film.ok ? 1 : 0; beam.intensity = night ? BEAM : 0; beam.visible = night; MAT.lamp.emissiveIntensity = lamps ? 5 : 1.8; MAT.proj.emissiveIntensity = lamps ? 6 : .1;
@@ -233,7 +234,7 @@ const camP = new T.Vector3(), camV = new T.Vector3(), camL = new T.Vector3(), v1
 const push = { f: 0, s: 0 }, wave = (t, k) => Math.sin(t * 41 + k) * .45 + Math.sin(t * 67.3 + k * 2.1) * .33 + Math.sin(t * 97.1 + k * 3.7) * .22;
 function inside(on) { // in the driver's seat the car itself is hidden once its pictures are here
   const full = cock.show(on); for (const m of car.body.children) if (m.isMesh) m.visible = !full; for (const w of car.wheels) w.piv.visible = !full; if (!full) for (const m of car.outer) m.visible = !on;
-  if (full) cock.update(car.body, look, HA, G.v.steer * 4.2, { gear: G.c.w < -.5 ? 'R' : G.c.gear, kmh: Math.round(Math.hypot(G.c.w, G.c.u) * 3.6), rpm: clamp(G.c.rpm, 0, 1), time: fmt(G.clock + G.pen), left: Math.max(0, Math.round((st.finish - G.c.s) / 10) * 10) }, G.t);
+  if (full) cock.update(car.body, look, skyAt(G.v.x, G.v.z), HA, G.v.steer * 4.2, { gear: G.c.w < -.5 ? 'R' : G.c.gear, kmh: Math.round(Math.hypot(G.c.w, G.c.u) * 3.6), rpm: clamp(G.c.rpm, 0, 1), time: fmt(G.clock + G.pen), left: Math.max(0, Math.round((st.finish - G.c.s) / 10) * 10) }, G.t);
 }
 function camera(dt) {
   if (G.watch) { if (cam.view) cam.clearViewOffset(); carDetail(opt.q === '1', 'menu'); inside(VIEWS[eyes.view].id === 'in'); if (eyes.place(G.v, car.body, cam, dt, innerWidth < innerHeight)) film.fresh = true; if (beam.visible) { const c = G.v, k = clamp(-(Math.sin(c.yaw) * (cam.position.x - c.x) + Math.cos(c.yaw) * (cam.position.z - c.z)) / 26, 0, 1); beam.intensity = BEAM * (1 - .78 * k); } /* made for the driver's eye; to someone standing in it, the road would be plain white */ cam.updateProjectionMatrix(); camInit = true; return; }

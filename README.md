@@ -169,6 +169,8 @@ npm run build   # 重新產生離線版
 | `src/bumps.js` | 車輪感覺到的路面高低，由 `tools/blender/ground.py` 產生 |
 | `src/weather.js` | 雨絲、濕路面與積水倒影 |
 | `src/light.js` | 陽光陰影（近處陰影分批重畫）與車燈 |
+| `src/shade.js` | 樹林裡的光：每個位置照到多少天空光與地面反光，讀取 `shade_*.webp` |
+| `src/forest.js` | 觀眾、房子與每一棵樹的位置，遊戲和 Blender 共用 |
 | `src/pictures.js` | 下載圖片，並請瀏覽器在背景解開 |
 | `src/detail.js` | 先用小貼圖開始遊戲，再逐步換成完整貼圖 |
 | `src/squeeze.js` | 載入時由顯示卡壓縮貼圖，並清掉換下來的賽段 |
@@ -201,6 +203,7 @@ npm run build   # 重新產生離線版
 | `tools/blender/car.py`、`tools/car-model.mjs` | 算出賽車的角落陰影、板件接縫與螺絲：先用 `car-model.mjs` 拆出模型，由 `car.py` 在 Blender 烘焙，再合回 `car.json` |
 | `tools/car-far.mjs` | 由 `car.json` 算出開車時用的精簡模型 `car_far.json`（約四分之一的三角形），賽車模型改過後要重跑 |
 | `tools/blender/ground.py` | 用 Blender 做出賽道的兩種路面：乾土（裂紋、碎石、淺胎痕）與濕泥（深胎痕、擠起的泥、積水的凹洞），拍成 `dry*` 與 `wetmud*` |
+| `tools/blender/light.py`、`tools/stage-export.mjs` | 算出樹林裡的光：`stage-export.mjs` 輸出兩個賽段的地形與每一棵樹，`light.py` 在 Blender 以光線追蹤算出每平方公尺照到多少光，存成 `shade_*` |
 | `tools/blender/cloth.py`、`gear.py`、`signs.py` | 用 Blender 模擬拱門、布條與旗子的皺褶，製作鼓風機、桿子、路牌與標竿，再由 `pack.py` 合成 |
 | `tools/starters.py` | 產生一開始用的小貼圖（`*_0.webp`），相關貼圖改過後要重跑 |
 
@@ -221,6 +224,7 @@ npm run build   # 重新產生離線版
 - 小木屋與瞭望台（`house*`、`homes.json`）：由 Claude 以 Blender 製作（`tools/blender/houses.py`）
 - 原木堆、倒木與樹樁（`timber*`）：由 Claude 以 Blender 製作（`tools/blender/timber.py`）
 - 拱門、布條、旗子、路牌與標竿（`cloth*`、`signs*`）：由 Claude 以 Blender 製作（`tools/blender/cloth.py`、`gear.py`、`signs.py`）
+- 樹林裡的光（`shade_*`）：由 Claude 以 Blender 計算（`tools/blender/light.py`）
 - 稻草捆（`bale*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`）
 - 大石頭的裂縫、石粒（`grain.webp`）與石牆的石塊：由 Claude 以 Blender 製作（`tools/blender/rocks.py`），大石頭以 Poly Haven 的掃描為底
 - 天空、遠山、林地地面、泥濺、沙塵與排氣管火焰（`sky_*`、`hills`、`floor*`、`mud`、`dust`、`flame`）：以 Gemini 生成

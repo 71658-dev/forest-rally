@@ -3,17 +3,12 @@
 import * as T from 'three';
 import { track } from './loading.js';
 import { W, rng } from './stage.js';
+import { TREE, GROWN, SORT, hk, trees } from './forest.js';
 import { inTwo, RANK } from './detail.js';
 import { shape } from './trackside.js';
 import { THIN } from './film.js';
 
-export const TREE = [[19.13, 7.19], [14.18, 6.56], [14.64, 7.24], [8.87, 6.01], [20.6, 9.45], [17.71, 8.84], [9.04, 5.94], [4.6, 5.94]]; // height, width in metres: fir a b c, young fir, pine a c, young pine, golden broadleaf
 export const CARD = [[.79, 1.65], [.72, 1.65], [.34, 1.2], [.87, .96], [.61, 1.06], [.92, 1.62], [.40, .70], [.46, .60], [.72, .92], [.95, .80]]; // dry, mixed, low, shrub, nettle, tall, bilberry, heather, bracken, seeding grass
-// The same scans in other autumn dress, as [colour of the leaves, height, width, part of the trunk below the ground]: so the wood has more kinds of trees than pictures.
-// 0 as scanned, 1 yellow birch, 2 low red rowan, 3 broadleaf still half green, 4 golden larch, 5 fir that has dried up
-const SORT = [null, [[1.02, 1.16, .50], 1.30, .92, .04], [[.64, .49, .87], .92, 1.02, .04], [[.64, 1.21, .90], 1.08, 1.10, .03], [[2.05, 1.12, .42], 1, 1, 0], [[1.33, .74, .76], .96, .84, 0]];
-// Trees and shrubs grown in Blender needle by needle (tools/blender). They stand in places that the scans had before.
-export const GROWN = [[19, 7.4], [15.5, 7], [17.5, 7], [6.4, 6.6]]; // spruce, silver birch, golden larch, rowan
 const BUSH = [[1.75, 1.75], [1.65, 2.2], [.95, 1.55], [1.25, 1.75]]; // juniper, willow, dwarf birch, bare twigs
 const SCAN = 0, TREES = 1, BUSHES = 2; // where a picture comes from
 const cam = { value: new T.Vector3() }, R_NEAR = 30;
@@ -65,7 +60,7 @@ const ENDS = '#include <alphatest_fragment>\nif(diffuseColor.a<=0.) return;';
 const THROUGH = v => `float back=max(dot(${v},uSun),0.); back=.12*back+.26*pow(back,5.); float leaf=smoothstep(-.02,.06,diffuseColor.g-diffuseColor.b); reflectedLight.directDiffuse+=diffuseColor.rgb*mix(vec3(1.),vec3(1.16,1.08,.62),leaf)*uSunC*back*(.25+.75*o2)*leaf;`;
 
 // Sunlight that the road and the open ground throw back up: warm, strongest low on the trunks and on what looks down or sideways. h: metres above the ground.
-const BOUNCE = h => `reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunC*vec3(.270,.246,.172)*(.62-.38*nw.y)*(.16+.84*exp(-max(${h},0.)*.13))*(.45+.55*o2);`;
+const BOUNCE = h => `reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunC*vec3(.270,.246,.172)*(.62-.38*nw.y)*(.16+.84*exp(-max(${h},0.)*.13))*(.45+.55*o2)\n#ifdef USE_FOG\n*vShade.y\n#endif\n;`; // vShade: see shade.js; the row of trees in the car's paint (air.js) stands nowhere
 
 // Most of a card is empty, and that is known once its picture has been read: all that follows can only thin it out further. None of it is worked out there.
 // least: the part of a spot that a leaf has to cover to show. What compares neighbours has to come before, see ENDS.
@@ -219,25 +214,11 @@ let sown = 0; export function bushes(st, out) { // returns: put a shrub here? Wi
 }
 
 // env: { A, TIME, SUN, SUNC }; returns the function to call each frame with the car and the camera's place
-export function buildPlants({ env, st, root, lods, hq, r, addHit, cz, hk, glades = [] }) {
+export function buildPlants({ env, st, root, lods, hq, r, addHit, cz, glades = [] }) {
   const t0 = performance.now();
   const { A } = env, { x0, z0, nx, nz, D, dist } = st.grid, WX = (nx - 1) * D, WZ = (nz - 1) * D, group = (l, size, mats, shadow, far) => { const cc = new Map(), o = [], s = env.SUN.value, sun = p => p[0] * s.x + (p[1] + p[4] / 2) * s.y + p[2] * s.z; if (shadow) l = l.slice().sort((a, b) => sun(b) - sun(a)); /* nearest to the sun first: in the shadow maps they hide the ones behind */ for (const p of l) { const k = Math.floor(p[0] / size) + ',' + Math.floor(p[2] / size); (cc.get(k) || cc.set(k, []).get(k)).push(p); } for (const q of cc.values()) { const m = plants(q, mats, shadow); root.add(m); lods.push([m, far]); o.push(m); } return o; };
-  const L_ = [], N_ = [], ups = [];
-  { const w = rng(st.def.seed * 7 + 5), v = rng(st.def.seed * 23 + 9), used = new Map(), free = (x, z, r_) => { const a = Math.floor(x / 4), b = Math.floor(z / 4); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of used.get(hk(a + i, b + j)) || []) if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < r_ * r_) return false; const k = hk(a, b); (used.get(k) || used.set(k, []).get(k)).push([x, z]); return true; };
-    const want = Math.round(WX * WZ / (hq ? 17 : 27)); for (let i = 0; i < want; i++) { const x = x0 + r() * WX, z = z0 + r() * WZ, d0 = dist[Math.round((z - z0) / D) * nx + Math.round((x - x0) / D)]; if (d0 < W + 1.5 || d0 > 170) continue; const clear = st.fbm(x * .017, z * .017, 2); if (clear < -.30 && d0 > 12) continue; if (r() > (d0 < 45 ? 1 : d0 < 90 ? .72 : .5)) continue;
-      const L = d0 < 26 ? st.locate(x, z) : null, d = L ? L.d : d0; if (d < W + 3.1 || (d < W + 5.5 && r() < .5)) continue; if (cz.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 64)) continue;
-      const zone = st.fbm(x * .011 + 9, z * .011, 2) + (r() - .5) * .30, edge = d < 15; let k = edge && r() < .42 ? (r() < .28 ? 7 : r() < .72 ? 3 : 6) : zone > .06 ? (r() < .55 ? 4 : 5) : (r() < .38 ? 0 : r() < .6 ? 1 : 2); if (!edge && r() < .13) k = zone > .06 ? 6 : 3;
-      const small = k === 3 || k === 6 || k === 7, sc = k === 7 ? 1.15 + r() * .7 : small ? .38 + r() ** 1.4 * .72 : .72 + r() * .42; if (!free(x, z, small ? 1.4 : 2.5)) continue;
-      const yaw = r() * 6.283, tint = .74 + r() * .46; if (glades.some(([a, b, R]) => (a - x) ** 2 + (b - z) ** 2 < R * R)) continue; // room for a building
-      // Which dress it wears has its own random numbers, so that every tree keeps its place. Larches stand in groups, birches also deeper in the wood.
-      const a = w(), larch = st.fbm(x * .021 + 40, z * .021 + 7, 2); let kd = k, sz = sc; if (k === 3 && !edge && a < .45) { kd = 7; sz = 1.1 + w() * .6; }
-      const so = kd === 7 ? (a < .20 ? 1 : a < .32 ? 3 : a < .48 ? 1 : a < .64 ? 2 : a < .80 ? 3 : 0) : (kd === 2 || kd === 3) && larch > .10 && a > .35 ? 4 : kd < 4 && a > .975 ? 5 : 0, [, fh, fw, sink] = SORT[so] || [, 1, 1, 0], h = TREE[kd][0] * sz * fh;
-      // Birches, larches and half of the rowans are grown ones; spruces stand in groups between the scanned firs.
-      const e = v(), spruce = st.fbm(x * .017 + 13, z * .017 + 51, 2) * 1.3 + .42, g = so === 4 ? 2 : so === 1 ? 1 : kd === 7 && so !== 3 && e < .6 ? 3 : kd < 4 && !so && e < spruce ? 0 : -1;
-      const ty = d > st.EDGE ? st.gridY(x, z) : st.ground(x, z, L ? L.i : -1);
-      if (g >= 0) { const H = h * (g === 1 ? 1.22 : g === 3 ? 1.12 : 1), k = .92 + v() * .2; N_.push([x, ty - .10, z, yaw, H, H * GROWN[g][1] / GROWN[g][0] * k * (g === 0 && H < 7 ? 1.25 : 1), g, .80 + (tint - .74) * .75, d]); }
-      else L_.push([x, ty - .12 - h * sink, z, yaw, h, TREE[kd][1] * sz * fw, kd, tint, d, so]); if (d < 40) addHit(x, z, small ? .12 : .20); }
-    for (const [l, mats] of [[L_, plantMaterial(env, A.tr, A.trn, 16, 4, 8, 2, false, hq)], [N_, plantMaterial(env, A.tr2, A.tr2n, 16, 2, 8, 2, false, hq, TREES)]]) group(l, 80, mats, true, hq ? 460 : 380).forEach((m, _, l) => { m.renderOrder = .5; /* after all that is near, before the ground */ if (!_) ups.push(tidy(l)); }); if (hq) for (const l of [L_, N_]) ups.push(nearTrees(env, l.filter(l => l[8] < 48), root, l === N_)); }
+  const [L_, N_] = trees({ st, hq, r, cz, glades, addHit }), ups = [];
+  for (const [l, mats] of [[L_, plantMaterial(env, A.tr, A.trn, 16, 4, 8, 2, false, hq)], [N_, plantMaterial(env, A.tr2, A.tr2n, 16, 2, 8, 2, false, hq, TREES)]]) group(l, 80, mats, true, hq ? 460 : 380).forEach((m, _, l) => { m.renderOrder = .5; /* after all that is near, before the ground */ if (!_) ups.push(tidy(l)); }); if (hq) for (const l of [L_, N_]) ups.push(nearTrees(env, l.filter(l => l[8] < 48), root, l === N_));
   const skip = () => false;
   { // taller clumps standing in the short grass
     const l = [], b = [], shrub = bushes(st, b); for (let i = 0; i < st.N; i++) for (let k = 0; k < (hq ? 24 : 15); k++) { const sd = r() < .5 ? -1 : 1, q = r(), o = sd * (W + .75 + q ** 1.35 * 12), a = st.T[i], j = r() * 2, x = st.X[i] + Math.cos(a) * o - Math.sin(a) * j, z = st.Z[i] - Math.sin(a) * o - Math.cos(a) * j, L = st.locate(x, z, i); if (L.d < W + .7) continue; const u = st.fbm(x * .09, z * .09, 2), v = st.fbm(x * .035 + 30, z * .035, 2), near = L.d - W; if (r() > (near < 4.5 ? .55 + u * 1.6 : .34 + u * 1.5)) continue;

@@ -1,4 +1,4 @@
-# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber|cloth|signs]
+# Puts the pictures from trees.py together as the files the game loads:  python tools/blender/pack.py <folder> [trees|near|trees2|near2|shrubs|low|bale|rocks|houses|timber|cloth|signs|light]
 import sys, os, json
 import numpy as np
 from PIL import Image
@@ -45,6 +45,11 @@ def near(TREES, name, cols):  # the boughs as flat pictures, and where they hang
     json.dump(dict(w=W, h=Hh, k=K), open(f'{SRC}/{name}.json', 'w'), separators=(',', ':'))
 if 'near' in todo: near(WOOD, 'near', 4)
 if 'near2' in todo: near(TREES, 'near2', 4)
+if 'light' in todo:  # from light.py: the light of the sky, below it the same as the mean of some metres around, for what stands there and would else lie in its own shade, and below that the sunlight on the ground close by, which it throws back up
+    from scipy.ndimage import gaussian_filter as soft
+    for k in ('forest', 'forest_s', 'mountain', 'mountain_s'):
+        z = np.load(f'{D}/{k}.npz'); m = float(z['m']); sky, sun = (z[n].astype(np.float32) for n in ('sky', 'sun')); sky /= 1.25; wide = soft(sky, 5 / m, mode='nearest'); sky = soft(sky, 1.6 / m, mode='nearest'); sun = soft(sun, 3.2 / m, mode='nearest') / .5
+        i = Image.fromarray((np.vstack([sky, wide, sun]).clip(0, 1) * 255 + .5).astype(np.uint8), 'L').convert('RGB'); i.save(f'{SRC}/shade_{k}.webp', quality=60, method=6); print(k, i.size, os.path.getsize(f'{SRC}/shade_{k}.webp'))
 if 'bale' in todo:  # front, back and top below each other, the two ends beside them; straw in the shade is darker
     C = np.zeros((1024, 1024, 4)); N = np.zeros((1024, 1024, 3)); N[:] = (.5, .5, 1)
     for k, x, y, w, h in (('front', 0, 0, 640, 320), ('back', 0, 336, 640, 320), ('top', 0, 672, 640, 352), ('left', 660, 0, 352, 320), ('right', 660, 336, 352, 320)):
