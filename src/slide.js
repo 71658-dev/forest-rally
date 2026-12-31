@@ -15,10 +15,10 @@ export class Slide {
   drive(c, dt) {
     if (this.car !== c) { this.car = c; this.hand = this.foot = false; this.t = 99; this.slip = 0; } // t: seconds since the handbrake was pulled or let go
     const { st } = this, here = c.s / 2, v = Math.hypot(c.w, c.u), slip = v > 3 && c.w > 0 ? Math.atan2(c.u, c.w) : 0, swing = (slip - this.slip) / dt; this.slip = slip; this.t += dt;
-    // need: the part of the grip it takes to come to the middle of the road a little ahead, + to the left
-    const to = here + 1.45 + v * .34, x = at(st.X, to) - c.x, z = at(st.Z, to) - c.z, need = clamp(2 * Math.sin(Math.atan2(-x, -z) - c.yaw + slip) / Math.hypot(x, z) * v * v / (GRIP * this.grip * (1 - MUD * c.wet)), -1.6, 1.6);
+    // need: the part of the grip it takes to come to the line of the cars (stage.js) a little ahead, + to the left
+    const to = here + 1.45 + v * .34, x = at(st.LX, to) - c.x, z = at(st.LZ, to) - c.z, need = clamp(2 * Math.sin(Math.atan2(-x, -z) - c.yaw + slip) / Math.hypot(x, z) * v * v / (GRIP * this.grip * (1 - MUD * c.wet)), -1.6, 1.6);
     // want: the angle for the bend that comes in a moment, 35 degrees for the tightest and none for a gentle one. out: how far the tail is out by now, and going: how fast it goes further
-    const k = at(st.K, here + v * .095), side = k < 0 ? -1 : 1, bend = Math.abs(k), want = 2.4 * Math.sqrt(bend) * clamp((bend - .004) / .004, 0, 1), out = slip * side, going = swing * side, tight = need * side;
+    const k = at(st.LK, here + v * .095), side = k < 0 ? -1 : 1, bend = Math.abs(k), want = 2.4 * Math.sqrt(bend) * clamp((bend - .004) / .004, 0, 1), out = slip * side, going = swing * side, tight = need * side;
     // The turn that the pull gives the car carries on after it, so it is let go early. Out of one corner straight into the next the tail swings across by itself, and needs no pull
     if (this.hand ? out + .18 * going > want * 1.2 || this.t > .8 || v < 6 : this.t > 3.2 && want > .14 && out + .32 * Math.max(0, going) < want * .85 && tight > .1 && v > 7 && c.air <= 0 && c.surf > .6) { this.hand = !this.hand; this.t = 0; }
     // on: 0 while the car rolls, 1 in a slide, where it may be a little faster than planned before the foot goes to the brake. Once there it stays until the car is slow enough, or the brake lights would flicker

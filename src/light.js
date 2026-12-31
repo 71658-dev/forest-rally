@@ -50,6 +50,9 @@ swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3
   if(receiveShadow) directLight.color*=sunSeen();
   #endif
+  #ifdef RELIEF
+  directLight.color*=gSun; // ruts and heaps shade themselves, see skin.js
+  #endif
   RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);`);
 // The surroundings mirrored in a rough surface look the same as their light from all around, which has just been read: no second reading for them.
 swap('lights_fragment_maps', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', `
