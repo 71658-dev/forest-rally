@@ -11,25 +11,6 @@ const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), V = new T.
 const place = (x, y, z, yaw = 0, sx = 1, sy = sx, sz = sx, pitch = 0, roll = 0) => new T.Matrix4().compose(V.set(x, y, z), Q.setFromEuler(E.set(pitch, yaw, roll, 'YXZ')), S.set(sx, sy, sz));
 const beside = (st, i, o) => [st.X[i] + Math.cos(st.T[i]) * o, st.Z[i] - Math.sin(st.T[i]) * o];
 
-// ---------- rock with moss on the upper sides ----------
-// Six boulders and three blocks for walls, broken and pressed into pictures in Blender (tools/blender/rocks.py); smooth quality has the versions with fewer corners.
-export const rockShapes = (A, hq) => A.rocks.map(a => { const { P, N, U, I } = a[hq ? 0 : 1], g = new T.BufferGeometry(); for (const [k, v, n, by] of [['position', P, 3, 1000], ['normal', N, 3, 99], ['uv', U, 2, 4096]]) g.setAttribute(k, new T.Float32BufferAttribute(v.map(x => x / by), n)); g.setIndex(I); return g; });
-export function rockMaterial(A, color) {
-  const m = new T.MeshStandardMaterial({ map: A.rock, normalMap: A.rockn, roughness: .95, color });
-  m.onBeforeCompile = s => {
-    s.uniforms.tA = { value: A.alb }; s.uniforms.tG = { value: A.grain };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vUp; varying vec3 vAt;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp=normalize(mat3(instanceMatrix)*normal); vAt=(instanceMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vUp; varying vec3 vAt; uniform mediump sampler2DArray tA; uniform sampler2D tG; vec3 gr; float mossy;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        gr=texture2D(tG,vMapUv*vec2(9.5,5.)).rgb; diffuseColor.rgb*=.40+1.2*gr.b; // crystals and pits, which the picture of the whole rock is too small for
-        vec3 ms=texture(tA,vec3(vAt.xz*.55+vAt.y*.2,2.)).rgb, big=textureLod(tA,vec3(vAt.xz*.09,2.),5.).rgb;
-        diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.45); mossy=.9*smoothstep(.62,.98,vUp.y+(ms.g-.32)*1.3+(big.g-.32)*1.6); diffuseColor.rgb=mix(diffuseColor.rgb,ms*vec3(.50,.56,.20),mossy);`)
-      .replace('#include <normal_fragment_maps>', 'vec3 plain=normal;\n' + T.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy=mapN.xy*normalScale+(gr.rg*2.-1.)*.75;') + '\nnormal=normalize(mix(normal,plain,mossy*.7));');
-  };
-  m.customProgramCacheKey = () => 'mossRock'; return m;
-}
-
 // The cabin and the raised hide, built board by board in Blender (tools/blender/houses.py): simple shapes with pictures of the real ones on them. K: how much sky a corner sees.
 function building({ P, N, U, K, I }) { const g = new T.BufferGeometry(); for (const [k, v, n, by] of [['position', P, 3, 1000], ['normal', N, 3, 99], ['uv', U, 2, 4096]]) g.setAttribute(k, new T.Float32BufferAttribute(v.map((x, i) => k === 'uv' && i % 2 ? x / by * 2 : x / by), n)); g.setAttribute('color', new T.Float32BufferAttribute(K.flatMap(k => [k / 99, k / 99, k / 99]), 3)); g.setIndex(I); g.computeBoundingSphere(); return g; }
 
@@ -57,7 +38,7 @@ export function ridges(st, look, photo, data) {
 }
 
 // ---------- everything placed along the stage ----------
-export function scenery({ env, st, look, root, lods, hq, addHit, near, up, sites, crowd, rocks }) {
+export function scenery({ env, st, look, root, lods, hq, addHit, near, up, sites, crowd, stones }) {
   const { A, TIME } = env, q = rng(st.def.seed * 31 + 7), high = st.id === 'mountain', spots = root.userData.spots = sites.map(s => [s.kind, s.x, s.z]), pick = a => a[Math.floor(q() * a.length)], range = (a, b) => a + q() * (b - a);
   const roadAt = (x, z) => { const { x0, z0, nx, nz, D, dist } = st.grid, i = Math.round((x - x0) / D), j = Math.round((z - z0) / D); return i < 0 || j < 0 || i >= nx || j >= nz ? 0 : dist[j * nx + i]; };
   const blocked = (x, z, R) => { let hit = false; near(x, z, (a, b, r) => { if ((a - x) ** 2 + (b - z) ** 2 < (R + r) ** 2) hit = true; }); return hit; }, quiet = (x, z, R) => crowd.every(c => (c.x - x) ** 2 + (c.z - z) ** 2 > R * R) && sites.every(c => (c.x - x) ** 2 + (c.z - z) ** 2 > 81);
@@ -81,13 +62,13 @@ export function scenery({ env, st, look, root, lods, hq, addHit, near, up, sites
       const R = range(.8, high ? 2.2 : 1.5), L = st.locate(x, z, i); if (L.d < W + 3 + R || blocked(x, z, R * .7)) continue; made++; spots.push(['rock', x, z]); one(x, z, i, R, .1);
       for (let k = 0, m = 3 + q() * 4; k < m; k++) { const a = q() * 6.28, r = R * range(1, 1.9), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, s = R * range(.28, .65); if (st.locate(px, pz, i).d > W + 2.6 + s && !blocked(px, pz, -.1)) one(px, pz, i, s, .15); }
       for (let k = 0; k < (hq ? 9 : 4); k++) { const a = q() * 6.28, r = R * range(1.2, 2.8), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (st.locate(px, pz, i).d > W + 1.2) one(px, pz, i, range(.07, .24), .1); } }
-    const mat = rockMaterial(A, new T.Color(1.55, 1.5, 1.42)); sets.forEach((l, k) => copies(rocks[k], mat, l, hq ? 170 : 110));
+    sets.forEach((l, k) => { for (const [at, , , c] of l) stones.add(k, at, c); });
   }
   const straight = (i, n) => { for (let k = 0; k <= n; k += 3) if (Math.abs(st.K[Math.min(st.N - 1, i + k)]) > .012) return false; return true; }, runs = (n, len, f) => { const used = []; for (let made = 0, t = 0; t < 700 && made < n; t++) { const i = 36 + Math.floor(q() * (st.N - 110)), sd = q() < .5 ? -1 : 1; if (!straight(i, len) || used.some(([a, s]) => s === sd && Math.abs(a - i) < len + 12)) continue; const [x, z] = beside(st, i + (len >> 1), sd * (W + 5)); if (!quiet(x, z, 24 + len)) continue; used.push([i, sd]); spots.push([high ? 'wall' : 'fence', x, z]); f(i, sd); made++; } };
   if (high) { // dry stone walls
-    const stone = rocks.slice(6), l = [];
+    const l = [];
     runs(12, 14, (i, sd) => { const o = sd * (W + 4.4); for (let s = 0; s < 28; s += .4) { const j = i + Math.floor(s / 2), f = s / 2 % 1, a = beside(st, j, o), b = beside(st, j + 1, o), x = a[0] + (b[0] - a[0]) * f, z = a[1] + (b[1] - a[1]) * f; if (blocked(x, z, .15) && !l.some(e => Math.hypot(e[1] - x, e[2] - z) < 1.4)) continue; const y = st.ground(x, z, j), end = Math.min(s, 27.6 - s), n = end < .5 ? 2 : end < 1.2 ? 3 : 4; let h = -.05; const al = [-Math.sin(st.T[j]), -Math.cos(st.T[j])]; for (let r = 0; r < n; r++) { const big = range(.09, .16) * (r ? 1 : 1.25), e = range(-.2, .2), wide = range(.15, .33); l.push([place(x + al[0] * e + range(-.05, .05), y + h + big, z + al[1] * e + range(-.05, .05), st.T[j] + Math.PI / 2 + range(-.5, .5), wide, big * 1.15, range(.18, .27) * (1 - r * .07), range(-.2, .2), range(-.28, .28)), x, z, range(.55, 1.3)]); h += big * 1.7; } if (Math.round(s / .4) % 2 === 0) addHit(x, z, .24); } });
-    const mat = rockMaterial(A, new T.Color(1.5, 1.62, 1.75)); stone.forEach((g, k) => copies(g, mat, l.filter((_, i) => i % 3 === k), hq ? 130 : 75));
+    l.forEach(([at, , , c], i) => stones.add(6 + i % 3, at, c, null, hq ? 150 : 90));
   } else { // split-rail fences
     const b = [], rails = []; runs(13, 15, (i, sd) => { const o = sd * (W + 4.5), at = []; for (let k = 0; k <= 15; k++) { const [x, z] = beside(st, i + k, o); at.push([x, st.ground(x, z, i + k), z, blocked(x, z, .12)]); } at.forEach(([x, y, z, bad], k) => { if (bad) return; b.push([place(x, y + .42, z, q() * 6.28, .1, 1.25, .1, range(-.06, .06), range(-.06, .06)), x, z, range(.7, 1.1)]); const n = at[k + 1]; if (!n || n[3]) return; const mx = (x + n[0]) / 2, mz = (z + n[2]) / 2, l = Math.hypot(n[0] - x, n[2] - z), yaw = Math.atan2(n[0] - x, n[2] - z); if (blocked(mx, mz, .1)) return; addHit(x, z, .12); addHit(mx, mz, .1);
       for (const h of [.38, .82]) { if (q() < .07) continue; const slip = q() < .05 ? -.3 : 0; rails.push([place(mx, (y + n[1]) / 2 + h + slip / 2, mz, yaw, range(.06, .085), range(.09, .12), l * 1.06, Math.atan2(y - n[1] - slip, l) + range(-.015, .015)), mx, mz, range(.7, 1.15)]); } }); });
