@@ -42,7 +42,7 @@ export class Relief {
     if (p.wash > 1e-3 && ax < 1.7) h += p.wash * Math.sin((p.phase + .25 * Math.sin(x * 2.1 + s * .4) + .3 * p.lump) * 2 * Math.PI) * ss(.2, .6, ax) * ss(1.6, 1.1, ax);
     if (p.pool > .002) h -= p.pool * ss(.06, .42, st.fbm(s * .19, o * .34 + 40, 2)) * ss(-.1, -1.3, e);
     if (p.mud > .05) h += p.mud * .030 * st.fbm(s * 2.6 + 31, o * 3.1, 2); // clods
-    if (p.shore) h += p.shore * (.11 * st.fbm(s * .5, o * .45 + 77, 2) + .05 * st.fbm(s * 1.9, o * 1.7 + 7, 2)); // the edge of the water in a ford is no straight line
+    if (p.shore) h += p.shore * (.075 * st.fbm(s * .5, o * .45 + 77, 2) + .035 * st.fbm(s * 1.9, o * 1.7 + 7, 2)); // the edge of the water in a ford is no straight line
     for (const q of p.holes) { let d = Math.hypot(s - q[0], o - q[1]) / q[2]; if (d < 1.8) d *= 1 + .5 * st.fbm(s * 4 + 9, o * 4, 2); if (d < 1.6) h += q[3] * (.22 * bell((d - 1.12) / .22) - (d < 1 ? (1 - d * d) ** .8 : 0)); }
     return on * (h + (.8 - .3 * p.mud) * bump(x, s, p.mud) * (.35 + .65 * p.bare)) + (ax < 6 ? st.fbm(s * .5, o * .5 + 9, 2) * .014 * on : 0);
   }
@@ -54,7 +54,7 @@ export class Relief {
     for (let i = 0; i < n; i++) { const o = o0 + i * d, e = Math.abs(o) - p.half; if (e > ON) { H[i] = T[i] = 0; L[i] = e < .55 ? this.loose(s, o) : 0; continue; } const x = o - p.line, ax = Math.abs(x), right = o > 0, b = right ? p.b1 : p.b0, g = right ? p.e1 : p.e0, k = x > 0 ? 1 : 0, r = k ? p.r1 : p.r0, on = e < -.25 ? 1 : ss(ON, -.25, e);
       const up = p.mid * peak(x / .34) + r * peak((ax - 1.46) / .24) + b * peak((e + .62) / .42) + g * peak((e + .16) / .24); let h = up - p.deep[k] * peak((ax - p.at[k]) / .27); if (up > .006) h += up * .6 * fbm(s * 2.3, o * 2.9, 2); if (p.old > .002) h -= p.old * peak((Math.abs(o - p.side) - RUT) / .22);
       if (wash && ax < 1.7) h += p.wash * Math.sin((p.phase + .25 * Math.sin(x * 2.1 + s * .4) + .3 * p.lump) * 2 * Math.PI) * ss(.2, .6, ax) * ss(1.6, 1.1, ax); if (p.pool > .002) h -= slowly(B, i, few) * ss(-.1, -1.3, e); if (p.mud > .05) h += p.mud * .030 * fbm(s * 2.6 + 31, o * 3.1, 2);
-      if (p.shore) h += p.shore * (.11 * fbm(s * .5, o * .45 + 77, 2) + .05 * fbm(s * 1.9, o * 1.7 + 7, 2));
+      if (p.shore) h += p.shore * (.075 * fbm(s * .5, o * .45 + 77, 2) + .035 * fbm(s * 1.9, o * 1.7 + 7, 2));
       for (const q of p.holes) { let d = Math.hypot(s - q[0], o - q[1]) / q[2]; if (d < 1.8) d *= 1 + .5 * fbm(s * 4 + 9, o * 4, 2); if (d < 1.6) h += q[3] * (.22 * peak((d - 1.12) / .22) - (d < 1 ? (1 - d * d) ** .8 : 0)); }
       T[i] = on * tile * bump(x, s, p.mud); H[i] = on * h + T[i] + slowly(A, i, few) * on;
       L[i] = clamp((.10 + lv * peak(x / .40) + .75 * r / .04 * peak((ax - 1.48) / .32) + 1.15 * b / .12 * peak((e + .55) / .55) + .8 * g / .04 * peak((e + .12) / .36) + .22 * ss(-1.6, -.2, e)) * (1 - .85 * peak((ax - RUT) / .26)) * (1 - .55 * p.mud) * ss(.55, .05, e), 0, 1); }

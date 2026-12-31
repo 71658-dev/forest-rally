@@ -8,8 +8,8 @@ import { Relief } from './relief.js';
 
 const WIDE = 10, LONG = 128, BACK = 24, LEVELS = 5, REACH = 11; // metres across and along; how much of it lies behind the camera; sizes in which the picture is kept, each half of the one before; rows to each side that can shade a place
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, half = T.DataUtils.toHalfFloat;
-// What the ground shader needs. uRing: from where to where along the road the picture is filled; uNet: where the net is, which way it looks (+1 along the road), and whether there is one
-export const SURFACE = { tShape: { value: null }, tState: { value: null }, uRing: { value: new T.Vector2(1, 0) }, uNet: { value: new T.Vector4(0, 1, 0, 0) }, tWay: { value: null } };
+// What the ground shader needs. uRing: from where to where along the road the picture is filled; uNet: where the net is, which way it looks (+1 along the road), and whether there is one; uSpan: middle and half the length of the bridge, under which the land falls away
+export const SURFACE = { tShape: { value: null }, tState: { value: null }, uRing: { value: new T.Vector2(1, 0) }, uNet: { value: new T.Vector4(0, 1, 0, 0) }, uSpan: { value: new T.Vector2(-1e4, 0) }, tWay: { value: null } };
 
 export class Skin {
   constructor(st, look, hq, R) {
@@ -22,7 +22,7 @@ export class Skin {
     { // where the road runs, for each metre and 12 m beyond both ends: x, z, height, direction | slope across, half width, slope along, line of the cars | wet, mud on the wheels, end of the gravel on the left and on the right
       const m = Math.ceil(st.len) + 26, w = 1024, h = Math.ceil(m / w) * 3, px = new Float32Array(w * h * 4); for (let i = 0; i < m; i++) { const s = i - 12, q = st.frame(s), o = ((i / w | 0) * 3 * w + i % w) * 4, mix = A => A[q.a] + (A[q.a + 1] - A[q.a]) * q.t; px.set([q.x, q.z, q.y, q.th], o); px.set([q.bank, q.half, q.slope, mix(st.line)], o + w * 4); px.set([mix(st.wet), mix(st.carry), st.verge(s, 0), st.verge(s, 1)], o + w * 8); }
       const t = this.way = new T.DataTexture(px, w, h, T.RGBAFormat, T.FloatType); t.needsUpdate = true; }
-    SURFACE.tShape.value = this.shape; SURFACE.tState.value = this.state; SURFACE.tWay.value = this.way; SURFACE.uRing.value.set(1, 0); SURFACE.uNet.value.set(0, 1, 0, 0);
+    SURFACE.tShape.value = this.shape; SURFACE.tState.value = this.state; SURFACE.tWay.value = this.way; SURFACE.uRing.value.set(1, 0); SURFACE.uNet.value.set(0, 1, 0, 0); if (st.spans[0]) SURFACE.uSpan.value.set(st.spans[0].s, st.spans[0].long - .1); else SURFACE.uSpan.value.set(-1e4, 0);
   }
   dispose() { this.shape.dispose(); this.state.dispose(); this.way.dispose(); }
   at(r) { return ((r % this.rows) + this.rows) % this.rows * this.cols; } // where row r begins

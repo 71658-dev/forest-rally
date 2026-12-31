@@ -61,7 +61,7 @@ function groundMaterial(hq, wet, kind = 'road') { const N = rich(hq) ? 1024 : 51
       .replace('#include <begin_vertex>', net ? 'vec3 transformed=nAt; vR=vec3(nS,nC,nN); vG=vec4(nO,wC.x,0.,abs(nU)); vL=vec3(wB.w,nU<0.?wC.z:wC.w,wC.y);' : `#include <begin_vertex>\nvR=aR; vG=aG; vL=aL;
         if(abs(aG.x)<5.&&aG.w<1.) transformed.y+=textureLod(tShape,vec2(aG.x*.1+.5,aR.x/128.),${hq ? '2.' : '1.'}).r*smoothstep(uRing.x,uRing.x+3.,aR.x)*smoothstep(uRing.y,uRing.y-8.,aR.x);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      ${terrain ? '' : 'varying vec3 vR,vL; varying vec4 vG; uniform sampler2D tShape,tState; uniform vec2 uRing; uniform vec4 uNet; float mud=0.,gSun=1.,gOpen=1.; bool wall=false;'} uniform mediump sampler2DArray tA,tN; vec2 vW; ${PARS} vec3 gN; float gH,gW,vDist;
+      ${terrain ? '' : 'varying vec3 vR,vL; varying vec4 vG; uniform sampler2D tShape,tState; uniform vec2 uRing,uSpan; uniform vec4 uNet; float mud=0.,gSun=1.,gOpen=1.; bool wall=false;'} uniform mediump sampler2DArray tA,tN; vec2 vW; ${PARS} vec3 gN; float gH,gW,vDist;
       float mipAt(vec2 a,vec2 b,float n){ float x=dot(a,a),y=dot(b,b); return .5*log2(max(1e-12,max(min(x,y),max(x,y)/(n*n))))+${logN.toFixed(1)}; }
       ${terrain ? '' : WET.pars(hq)}`)
      .replace('#include <map_fragment>', terrain ? `
@@ -80,7 +80,7 @@ function groundMaterial(hq, wet, kind = 'road') { const N = rich(hq) ? 1024 : 51
       // vR: metres along the road, and its direction. vG: metres to the right of its middle, how wet it is, how rocky the bank, and how far it is to the end of the road's own shape (1).
       // vL: where the cars drive (metres to the right of the middle), how far the gravel goes on this side, how much mud the wheels have brought.
       // e: metres beyond the edge of the gravel, less than 0 on it. gx: metres to the right of the line of the cars, and along the road.
-      ${hq && !net ? 'if(uNet.z>.5&&vG.w<.994){ float q=(vR.x-uNet.x)*uNet.y; if(q>-13.9&&q<61.9) discard; } // there the fine net is\n      ' : ''}vW=cameraPosition.xz+vWay.xz; vec2 P=vW, dx=dFdx(P)*uJit.w, dy=dFdy(P)*uJit.w, gx=vec2(vG.x-vL.x,vR.x); float e=abs(vG.x)-vL.y; vDist=length(vViewPosition);
+      ${!hq ? '' : net ? 'if(abs(vR.x-uSpan.x)<uSpan.y) discard; // a bridge leads over what is below it\n      ' : 'if(uNet.z>.5&&vG.w<.994&&abs(vR.x-uSpan.x)>=uSpan.y){ float q=(vR.x-uNet.x)*uNet.y; if(q>-13.9&&q<61.9) discard; } // there the fine net is\n      '}vW=cameraPosition.xz+vWay.xz; vec2 P=vW, dx=dFdx(P)*uJit.w, dy=dFdy(P)*uJit.w, gx=vec2(vG.x-vL.x,vR.x); float e=abs(vG.x)-vL.y; vDist=length(vViewPosition);
       // The face of a bank is seen from the side, so the pictures of the ground lie on it that way: along the road and down. Seen from above they would be drawn out long.
       float up=dot(normalize(vNormal),viewMatrix[1].xyz), face=smoothstep(.88,.70,up)*smoothstep(.2,.8,e); { vec2 q=vec2(vR.x,-cameraPosition.y-vWay.y), qx=dFdx(q)*uJit.w, qy=dFdy(q)*uJit.w; wall=up<.72&&e>.5; if(wall){ P=q; dx=qx; dy=qy; } }
       // The shape of the surface (skin.js): sh: height, slope along and across, loose stones; now: sun, loose stones, water, what the wheels have turned up. near: 1 where it is known. low: the mean height around
@@ -105,7 +105,7 @@ function groundMaterial(hq, wet, kind = 'road') { const N = rich(hq) ? 1024 : 51
       // All that does not hang on the layers comes first, and is boiled down to a few numbers: what waits while the layers are read takes room, and with too much of it small chips
       // work on half as many spots at once.
       float worn=rut*road, new=now.a*road, tone=(1.-.10*worn*(1.-mud))*(.66+.36*lo)*(1.-.16*road*smoothstep(.9,1.15,lo))*(1.+.20*road*loose*(1.-mud))*(1.-.34*new)*(1.-.34*vL.z*road*(1.-mud)*(.25+.75*rut)*step(e,40.))*(1.+tuft)${wet ? '*(1.-.3*(1.-mud)*road*smoothstep(.93,1.10,lo)*(.30+.70*rut))' : ''}, brown=smoothstep(.80,1.12,lo+(n3-.3)*.8); // hollows, wheel tracks, patches, mud that wheels have brought
-      gOpen=clamp(1.+(sh.r-low)*${hq ? '7.' : '4.'},.5,1.12); gSun=mix(1.,now.r,road); vec2 tilt=vec2(sh.y*vR.z-sh.z*vR.y,sh.y*vR.y+sh.z*vR.z); tilt/=1.+.9*length(tilt);
+      gOpen=clamp(1.+(sh.r-low)*${hq ? '7.' : '4.'},.5,1.12); gSun=mix(1.,now.r,road); vec2 tilt=vec2(sh.y*vR.z-sh.z*vR.y,sh.y*vR.y+sh.z*vR.z); tilt/=1.+1.6*length(tilt);
       // The layers: gravel, loose stones, moss, leaves, forest floor. Each one's height decides how much of it shows, then its colour and its slopes are added up. One piece of program goes round for all of them.
       float fs=0.; ${hq ? `vec4 W=vec4(gv*mixA,st,ms,max(lv,fall));
       for(int i=0;i<6;i++){ bool cl=i==5&&wall; float w=i<4?W[i]:i<5?fl:cl?rock:gv*(1.-mixA); w*=smoothstep(.05,.15,w); if(w>.02){
