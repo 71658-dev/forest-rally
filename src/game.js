@@ -36,15 +36,18 @@ const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`
 const soft = opt.q !== '1' || !wide; // fine quality softens edges in a buffer of its own (film.js), so its canvas need not do it again
 const cvs = $('view'), R = new T.WebGLRenderer({ canvas: cvs, antialias: soft, context: cvs.getContext('webgl2', { alpha: false, antialias: soft, stencil: false, powerPreference: 'high-performance' }) });
 R.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.material.id - b.material.id || (a.object.near ?? a.z) - (b.object.near ?? b.z) || a.id - b.id); // near: see world.js; what is in front goes first and spares the work behind it
+// The drivers of these collect what they are told and start late, so the chip would wait for the script and then not be done in time. Handed over bit by bit, it begins at once, and there is time for a third more points.
+// Chips that draw in tiles (phones, tablets, Macs) would have to put each picture away and fetch it again each time.
+const eager = !touch && /Windows NT|X11; Linux/.test(navigator.userAgent); if (eager) { const gl = R.getContext(), f = R.renderBufferDirect; let n = 0; R.renderBufferDirect = (cam, scene, geo, mat, o, group) => { f(cam, scene, geo, mat, o, group); if (++n % 32 === 0) gl.flush(); }; }
 R.debug.checkShaderErrors = /^(localhost|127\.)/.test(location.hostname); // asking for messages makes the page wait for each shader
 setup(R, /SwiftShader|Basic Render|llvmpipe/i.test(gpu));
 // Fine quality puts the picture on the canvas together from smaller ones (film.js), so the canvas stays finer than what is drawn, in few steps, as each change of its size costs a picture or two.
 let ratio = 1, most = 1; const grid = () => { if (opt.q !== '1' || !film.ok) { R.setPixelRatio(ratio); return; } const c = Math.min(most, Math.round(ratio * MORE * 8) / 8); if (R.getPixelRatio() !== c) R.setPixelRatio(c); film.part = ratio / c; };
-const setQ = () => { most = ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); grid(); pace.limits(ratio, Math.min(ratio, opt.q === '1' && film.ok ? touch ? .6 : .5 : touch ? .75 : .6)); shade.size(opt.q === '1'); MAT.paint.clearcoat = .8; MAT.paint.roughness = 1; }; R.toneMapping = T.CustomToneMapping; // see film.js
+const setQ = () => { most = ratio = Math.min(devicePixelRatio || 1, opt.q === '1' ? 1.75 : touch ? 1.35 : 1); grid(); const as = 'pace' + opt.q; pace.limits(ratio, Math.min(ratio, opt.q === '1' && film.ok ? touch ? .6 : .5 : touch ? .75 : .6), store.get(as), v => store.set(as, v)); shade.size(opt.q === '1'); MAT.paint.clearcoat = .8; MAT.paint.roughness = 1; }; R.toneMapping = T.CustomToneMapping; // see film.js
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .12, 3000); sweep(scene);
-const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; grid(); size(); });
+const shade = new Shadows(R, scene), sun = shade.sun, hemi = new T.HemisphereLight(); scene.add(hemi); const pace = new Pace(r => { ratio = r; grid(); }); pace.clock(R.getContext()); if (eager) pace.other = 1.5;
 let stale = 1; const size = () => { stale = opt.q === '1' ? 12 : 1; /* pictures to draw though the game stands still: in fine quality it takes some to make one */ const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
-let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size); cvs.addEventListener('webglcontextrestored', () => { size(); reset(); });
+let envT, strip, dust, tracks, skyO, world, st, look, plan; addEventListener('resize', size); cvs.addEventListener('webglcontextrestored', () => { size(); reset(); pace.clock(R.getContext()); });
 
 // ---------- car ----------
 const dirt = { value: 0 }, dry_ = { value: 1 }, splash = { value: null }, car = { root: new T.Group(), body: new T.Group(), wheels: [], ghost: null }; scene.add(car.root); car.root.add(car.body);
@@ -282,8 +285,8 @@ function tick() {
 let last = 0, acc = 0, padT = 0, shown = -1; // shown: the camera of the last picture
 const _wayL = { i: 0, a: 0, t: 0, s: 0, off: 0, d: 0, th: 0 };
 function frame(now) {
-  requestAnimationFrame(frame); curPad = firstPad(); padMenu.frame(Math.min(.1, padT ? (now - padT) / 1000 : 0)); padT = now; if (!st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; const real = Math.min(dt, .5); if (dt > .1) dt = .1; if (G.mode === 'pause' && !G.res && !stale && shown === opt.cam) return; /* the picture stands still: rest */ if (G.watch) { watching(real); if (G.still) { if (eyes.busy) stale = opt.q === '1' ? 12 : 1; if (!stale && shown === opt.cam) return; } } if (shown !== opt.cam) size(); draw(dt); stale = Math.max(0, stale - 1); shown = opt.cam;
-  if (G.mode === 'run' && !G.still) pace.frame(real); else pace.rest(); // keep it fluid on slower machines
+  requestAnimationFrame(frame); const due = pace.due(now); curPad = firstPad(); padMenu.frame(Math.min(.1, padT ? (now - padT) / 1000 : 0)); padT = now; if (!due || !st || !world || !car.helm || G.hold || G.mode === 'load') return; let dt = last ? (now - last) / 1000 : 0; last = now; const real = Math.min(dt, .5); if (dt > .1) dt = .1; if (G.mode === 'pause' && !G.res && !stale && shown === opt.cam) return; /* the picture stands still: rest */ if (G.watch) { watching(real); if (G.still) { if (eyes.busy) stale = opt.q === '1' ? 12 : 1; if (!stale && shown === opt.cam) return; } } if (shown !== opt.cam) size(); pace.start(now); draw(dt); pace.stop(); stale = Math.max(0, stale - 1); shown = opt.cam;
+  if ((G.mode === 'run' || G.mode === 'count') && !G.still) pace.frame(real); else pace.rest(); // keep it fluid on slower machines
 }
 function draw(dt, render = true) {
   const c = G.c, still = G.watch && G.still; if (!still) G.t += dt; G.land = G.hit = 0; if (G.res > 0) countIn(dt); const th = G.mode !== 'count' && !(G.res > 0); if (th !== pThint) { pThint = th; H_THINT.hidden = th; }

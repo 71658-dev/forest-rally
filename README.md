@@ -164,7 +164,8 @@ npm run build   # 重新產生離線版
 | `src/game.js` | 主程式：畫面、操作、計時、選單 |
 | `src/sim.js` | 車輛物理（四輪懸吊、輪胎、傳動、碰撞）與自動駕駛 |
 | `src/stage.js` | 兩個賽段的路線與地形 |
-| `src/world.js` | 天空、地面、路面、石頭 |
+| `src/world.js` | 天空、地面、路面 |
+| `src/rocks.js` | 大石頭、岩石與石牆的石塊：只畫視野內的，依畫面上的大小選三種細節之一 |
 | `src/dust.js` | 沙塵與水花：每團沙塵是 32 格會翻滾散開的雲，每片水幕是 16 格會裂成水滴的水，依太陽方向混合六個方向的受光；也畫飛起的碎石、水滴與泥點 |
 | `src/spray.js` | 水窪的位置，以及車輪壓過時水往哪裡噴 |
 | `src/bumps.js` | 車輪感覺到的路面高低，由 `tools/blender/ground.py` 產生 |
@@ -175,8 +176,9 @@ npm run build   # 重新產生離線版
 | `src/pictures.js` | 下載圖片，並請瀏覽器在背景解開 |
 | `src/detail.js` | 先用小貼圖開始遊戲，再逐步換成完整貼圖 |
 | `src/squeeze.js` | 載入時由顯示卡壓縮貼圖，並清掉換下來的賽段 |
-| `src/scenery.js` | 林下植物、岩石、圍籬、石牆、草捆、旗幟、小木屋、落葉與遠山 |
+| `src/scenery.js` | 林下植物、圍籬，以及岩石與石牆的位置、草捆、旗幟、小木屋、落葉與遠山 |
 | `src/plants.js` | 樹木與草叢，近處用立體枝葉，遠處換成圖片 |
+| `src/outlines.js` | 每種遠樹圖片的輪廓，空白處不必畫；`trees.webp` 或 `trees2.webp` 改過後要重跑 `python tools/outlines.py` |
 | `src/crowd.js` | 觀眾 |
 | `src/trackside.js` | 擺放拱門與彎道牌，以及警示帶、原木堆 |
 | `src/cloth.js` | 充氣拱門、布條、旗子，以及它們的桿子、拉帶和鼓風機 |
@@ -191,7 +193,7 @@ npm run build   # 重新產生離線版
 | `src/screen.js` | 全螢幕與手機轉橫向 |
 | `src/app.webmanifest` | 安裝到主畫面時的名稱、圖示與全螢幕設定 |
 | `src/gamepad.js` | 用手把操作選單與暫停，以及駕駛時的震動 |
-| `src/pace.js` | 依電腦速度自動調整解析度 |
+| `src/pace.js` | 讓每張畫面在螢幕上停留一樣久，再依顯示卡實際花的時間決定畫多少點 |
 | `src/loading.js` | 載入畫面與進度 |
 | `src/*.webp`、`src/*.json` | 貼圖與模型 |
 | `offline/fonts/` | 離線版用的字型，只含目前用到的中文字 |
@@ -200,7 +202,7 @@ npm run build   # 重新產生離線版
 | `rally_car_27/` | 賽車原始檔：Blender 檔、GLB、算圖與建模程式 |
 | `tools/` | 開發伺服器與離線版打包程式 |
 | `tools/blender/` | 樹木與灌木的產生程式：`trees.py` 用 Blender 長出植物並拍照，`far.py` 由近處的樹拍出遠處的樹，`pack.py` 合成遊戲貼圖 |
-| `tools/blender/houses.py`、`timber.py`、`rocks.py` | 用 Blender 製作小木屋與瞭望台、原木堆與倒木、石頭的裂縫和石牆 |
+| `tools/blender/houses.py`、`timber.py`、`rocks.py` | 用 Blender 製作小木屋與瞭望台、原木堆與倒木、石頭的裂縫和石牆。`rocks.py -- thin` 只重算石頭從遠處看的簡化形狀 |
 | `tools/blender/car.py`、`tools/car-model.mjs` | 算出賽車的角落陰影、板件接縫與螺絲：先用 `car-model.mjs` 拆出模型，由 `car.py` 在 Blender 烘焙，再合回 `car.json` |
 | `tools/car-far.mjs` | 由 `car.json` 算出開車時用的精簡模型 `car_far.json`（約四分之一的三角形），賽車模型改過後要重跑 |
 | `tools/blender/ground.py` | 用 Blender 做出賽道的兩種路面：乾土（裂紋、碎石、淺胎痕）與濕泥（深胎痕、擠起的泥、積水的凹洞），拍成 `dry*` 與 `wetmud*` |

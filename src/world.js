@@ -8,7 +8,8 @@ import { hk, crowds, landmarks } from './forest.js';
 import { trackside, stakesAndTape } from './trackside.js';
 import { picture, unpacked } from './pictures.js';
 import { inTwo, starter, groundLater, RANK } from './detail.js';
-import { rockMaterial, rockShapes, scenery } from './scenery.js';
+import { scenery } from './scenery.js';
+import { Stones } from './rocks.js';
 import { WET, rain } from './weather.js';
 import { DOME } from './light.js';
 
@@ -154,7 +155,7 @@ function pebbles(root, geo, mat, list) {
 
 export function buildWorld(st, look, scene, hq) {
   const root = new T.Group(), r = rng(st.def.seed * 7 + 1), up = []; scene.add(root);
-  WET.dark.value = look.sunI < 2 && !look.rain ? 1.9 : .84; const gm = groundMaterial(hq, !!look.rain), tm = groundMaterial(hq, !!look.rain, true), lods = [], M = new T.Matrix4(), Q = new T.Quaternion(), V = new T.Vector3(), Sc = new T.Vector3(), Y = new T.Vector3(0, 1, 0), col = new T.Color();
+  WET.dark.value = look.sunI < 2 && !look.rain ? 1.9 : .84; const gm = groundMaterial(hq, !!look.rain), tm = groundMaterial(hq, !!look.rain, true), lods = [], M = new T.Matrix4(), Q = new T.Quaternion(), V = new T.Vector3(), Sc = new T.Vector3(), Y = new T.Vector3(0, 1, 0);
   { // terrain
     const { x0, z0, nx, nz, D, H, dist } = st.grid, P = new Float32Array(nx * nz * 3), U = new Float32Array(nx * nz * 2), I = new Uint32Array((nx - 1) * (nz - 1) * 6); let q = 0;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, d = dist[k], x = x0 + i * D, z = z0 + j * D; P[k * 3] = x; P[k * 3 + 1] = H[k] - (d < W + 2 ? 1.3 : d < st.EDGE ? .42 : 0); P[k * 3 + 2] = z; U[k * 2] = x * .27; U[k * 2 + 1] = z * .27; if (i < nx - 1 && j < nz - 1) { I[q++] = k; I[q++] = k + nx; I[q++] = k + 1; I[q++] = k + 1; I[q++] = k + nx; I[q++] = k + nx + 1; } }
@@ -173,12 +174,12 @@ export function buildWorld(st, look, scene, hq) {
   }
   // ---- forest ----
   const hit = new Map(), addHit = (x, z, R) => { const k = hk(Math.floor(x / 8), Math.floor(z / 8)); (hit.get(k) || hit.set(k, []).get(k)).push([x, z, R]); };
-  const [crowd, cz] = crowds(st), env = { A, TIME, SUN, SUNC, LEAF }, sites = landmarks(st, cz), veg = buildPlants({ env, st, root, lods, hq, r, addHit, cz, glades: sites.flatMap(s => s.clear) }); let boulders;
+  const [crowd, cz] = crowds(st), env = { A, TIME, SUN, SUNC, LEAF }, sites = landmarks(st, cz), veg = buildPlants({ env, st, root, lods, hq, r, addHit, cz, glades: sites.flatMap(s => s.clear) }), stones = new Stones(A, hq);
   { // rocks: mossy boulders off the road, loose stones along its edges
-    const geo = rockShapes(A, hq), mt = rockMaterial(A, new T.Color(1.5, 1.42, 1.32)), mp = new T.MeshStandardMaterial({ map: A.rock, roughness: .95, color: new T.Color(1.55, 1.4, 1.2) }), chip = (k, fine) => { const g = new T.IcosahedronGeometry(1, fine), p = g.attributes.position; for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); const q = 1 + .75 * st.fbm(V.x * 1.1 + k * 7, V.y * 1.1 + V.z * 1.7 + k, 2); p.setXYZ(i, V.x * q * 1.15, V.y * q * .72, V.z * q); } g.computeVertexNormals(); return g; }; boulders = geo.slice(); const sets = Array.from({ length: 10 }, () => []);
+    const mp = new T.MeshStandardMaterial({ map: A.rock, roughness: .95, color: new T.Color(1.55, 1.4, 1.2) }), chip = (k, fine) => { const g = new T.IcosahedronGeometry(1, fine), p = g.attributes.position; for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); const q = 1 + .75 * st.fbm(V.x * 1.1 + k * 7, V.y * 1.1 + V.z * 1.7 + k, 2); p.setXYZ(i, V.x * q * 1.15, V.y * q * .72, V.z * q); } g.computeVertexNormals(); return g; }; const sets = Array.from({ length: 10 }, () => []);
     for (let i = 0; i < 300; i++) { const s = Math.floor(r() * (st.N - 1)), o = (r() < .5 ? -1 : 1) * (W + 1.9 + r() * 15), x = st.X[s] + Math.cos(st.T[s]) * o, z = st.Z[s] - Math.sin(st.T[s]) * o, R = .10 + r() ** 4 * .75, L = st.locate(x, z, s); if (L.d < W + 1.3 + R * 1.5) continue; sets[Math.floor(r() * 6)].push([x, st.ground(x, z, s) - R * .22, z, R]); if (R > .30) addHit(x, z, R * 1.05); }
     for (let i = 0; i < (hq ? 5200 : 1900); i++) { const s = Math.floor(r() * (st.N - 1)), e = r() < .72, o = e ? (r() < .5 ? -1 : 1) * (W - .35 + (r() + r() - 1) * 1.1) : (r() - .5) * 2 * W, j = r() * 2, x = st.X[s] + Math.cos(st.T[s]) * o - Math.sin(st.T[s]) * j, z = st.Z[s] - Math.sin(st.T[s]) * o - Math.cos(st.T[s]) * j, R = (.010 + r() ** 5 * .055) * (e ? 1.25 : .8); sets[6 + Math.floor(r() * 4)].push([x, st.ground(x, z, s), z, R]); }
-    sets.forEach((l, k) => { const big = k < 6, cc = new Map(); for (const p of l) { const q = Math.floor(p[0] / (big ? 100 : 60)) + ',' + Math.floor(p[2] / (big ? 100 : 60)); (cc.get(q) || cc.set(q, []).get(q)).push(p); } const loose = []; for (const c of cc.values()) { if (!big) { for (const [x, y, z, R] of c) { M.compose(V.set(x, y, z), Q.setFromEuler(new T.Euler((r() - .5) * .5, r() * 6.28, (r() - .5) * .5)), Sc.set(R, R * (.8 + r() * .5), R)); loose.push({ x, z, R, m: M.toArray(), b: .7 + r() * .5 }); } continue; } const m = new T.InstancedMesh(geo[k], mt, c.length); c.forEach(([x, y, z, R], i) => { M.compose(V.set(x, y, z), Q.setFromEuler(new T.Euler((r() - .5) * .5, r() * 6.28, (r() - .5) * .5)), Sc.set(R, R * (.8 + r() * .5), R)); m.setMatrixAt(i, M); const b = .7 + r() * .5; m.setColorAt(i, col.setRGB(b, b * .97, b * .93)); }); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); root.add(m); lods.push([m, 300]); } if (!big) up.push(pebbles(root, [chip(k - 5, 1), chip(k - 5, 0)], mp, loose)); });
+    sets.forEach((l, k) => { const big = k < 6, cc = new Map(); for (const p of l) { const q = Math.floor(p[0] / (big ? 100 : 60)) + ',' + Math.floor(p[2] / (big ? 100 : 60)); (cc.get(q) || cc.set(q, []).get(q)).push(p); } const loose = []; for (const c of cc.values()) { if (!big) { for (const [x, y, z, R] of c) { M.compose(V.set(x, y, z), Q.setFromEuler(new T.Euler((r() - .5) * .5, r() * 6.28, (r() - .5) * .5)), Sc.set(R, R * (.8 + r() * .5), R)); loose.push({ x, z, R, m: M.toArray(), b: .7 + r() * .5 }); } continue; } c.forEach(([x, y, z, R]) => { M.compose(V.set(x, y, z), Q.setFromEuler(new T.Euler((r() - .5) * .5, r() * 6.28, (r() - .5) * .5)), Sc.set(R, R * (.8 + r() * .5), R)); stones.add(k, M, .7 + r() * .5, [.97, .92, .87]); }); } if (!big) up.push(pebbles(root, [chip(k - 5, 1), chip(k - 5, 0)], mp, loose)); });
   }
   { // crowd behind tape
     const people = [], posts = [], tape = []; for (const c of crowd) { const o0 = c.side * (W + 5.4); let prev = null; for (let k = -7; k <= 7; k++) { const i = Math.max(0, Math.min(st.N - 1, c.i + k)), p = [st.X[i] + Math.cos(st.T[i]) * o0, st.Z[i] - Math.sin(st.T[i]) * o0], y = st.ground(p[0], p[1], i); if (k % 2 == 0) { posts.push([p[0], y, p[1]]); if (prev) tape.push([prev, [p[0], y + .95, p[1]]]); prev = [p[0], y + .95, p[1]]; } }
@@ -190,7 +191,7 @@ export function buildWorld(st, look, scene, hq) {
   // ---- arches, corner boards, timber ----
   const near = (x, z, f) => { const a = Math.floor(x / 8), b = Math.floor(z / 8); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = hit.get(hk(a + i, b + j)); if (l) for (const h of l) f(h[0], h[1], h[2]); } };
   trackside({ env, root, lods, st, addHit, near, up, r, free: (x, z) => !cz.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 500) });
-  scenery({ env, st, look, root, lods, hq, addHit, near, up, sites, crowd: crowd.map((c, i) => ({ ...c, x: cz[i][0], z: cz[i][1] })), rocks: boulders });
+  scenery({ env, st, look, root, lods, hq, addHit, near, up, sites, crowd: crowd.map((c, i) => ({ ...c, x: cz[i][0], z: cz[i][1] })), stones }); up.push(stones.build(root, look.far || Infinity));
   if (look.rain) rain({ root, up, TIME, look, hq });
   if (look.bank) up.push((t, c, cam) => scene.fog.density = look.fogD * (1 + look.bank * Math.sin(cam.x * .019 + t * .04) * Math.sin(cam.z * .016 + 1)));
   const cut = look.far || Infinity;

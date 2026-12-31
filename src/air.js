@@ -33,7 +33,8 @@ export class Glow {
     this.bright = mat({ t: tx(), p: px(), k: { value: .7 }, tT: tx() }, `${SEEN} uniform sampler2D t;uniform vec2 p;uniform float k;vec3 g(vec2 o){vec3 c=seen(texture2D(t,v+o*p).rgb)*edge(v);c*=c;return c*smoothstep(k,1.,max(c.r,max(c.g,c.b)));}
       void main(){gl_FragColor=vec4((g(vec2(-1.,-1.))+g(vec2(1.,-1.))+g(vec2(-1.,1.))+g(vec2(1.,1.)))*.25,1.);}`, { toneMapped: false });
     this.down = mat({ t: tx(), p: px() }, `uniform sampler2D t;uniform vec2 p;void main(){gl_FragColor=vec4(texture2D(t,v).rgb*.5+(texture2D(t,v+p).rgb+texture2D(t,v-p).rgb+texture2D(t,v+vec2(p.x,-p.y)).rgb+texture2D(t,v+vec2(-p.x,p.y)).rgb)*.125,1.);}`);
-    this.up = mat({ t: tx(), p: px() }, `uniform sampler2D t;uniform vec2 p;void main(){vec2 q=vec2(p.x,-p.y);gl_FragColor=vec4((texture2D(t,v+p)+texture2D(t,v-p)+texture2D(t,v+q)+texture2D(t,v-q)).rgb/6.+(texture2D(t,v+vec2(2.*p.x,0.))+texture2D(t,v-vec2(2.*p.x,0.))+texture2D(t,v+vec2(0.,2.*p.y))+texture2D(t,v-vec2(0.,2.*p.y))).rgb/12.,.85);}`, { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.SrcAlphaFactor });
+    // w: what the sun shafts (r) and the glow count for in the finished one
+    this.up = mat({ t: tx(), p: px(), r: tx(), w: { value: new T.Vector4() } }, `uniform sampler2D t,r;uniform vec2 p;uniform vec4 w;void main(){vec2 q=vec2(p.x,-p.y);gl_FragColor=vec4(((texture2D(t,v+p)+texture2D(t,v-p)+texture2D(t,v+q)+texture2D(t,v-q)).rgb/6.+(texture2D(t,v+vec2(2.*p.x,0.))+texture2D(t,v-vec2(2.*p.x,0.))+texture2D(t,v+vec2(0.,2.*p.y))+texture2D(t,v-vec2(0.,2.*p.y))).rgb/12.)*w.a+(w.r>0.?texture2D(r,v).rgb*w.rgb:vec3(0.)),.85*w.a);}`, { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.SrcAlphaFactor });
     this.rays = mat({ t: tx(), s: { value: this.s }, asp: { value: 1 } }, `uniform sampler2D t;uniform vec3 s;uniform float asp;void main(){vec2 d=(s.xy-v)/32.*.94,p=v;vec3 c=vec3(0.);float w=1.;
       for(int i=0;i<32;i++){vec2 o=(p-s.xy)*vec2(asp,1.);vec2 e=step(vec2(0.),p)*step(p,vec2(1.));c+=texture2D(t,p).rgb*w*exp(-dot(o,o)*5.)*e.x*e.y;w*=.97;p+=d;}gl_FragColor=vec4(c/21.*s.z,1.);}`);
   }
@@ -43,13 +44,13 @@ export class Glow {
   compile(rt) { const R = this.R; return [this.bright, this.down, this.up, this.rays].map(m => { this.quad.material = m; R.setRenderTarget(rt); return R.compileAsync(this.scene, this.cam); }); } // ahead of the first picture
   pass(m, to, src) { if (src) { m.uniforms.t.value = src; const i = src.image; m.uniforms.p?.value.set(1 / i.width, 1 / i.height); } this.quad.material = m; this.R.setRenderTarget(to); this.R.render(this.scene, this.cam); }
   draw(cam, look, amount, from, u) { // from: the picture before the lens (film.js), whose settings u then hold the glow
-    const R = this.R, { lv, s } = (this.fit(), this), auto = R.autoClear, a = look.glow[1] * amount; R.autoClear = false; this.bright.uniforms.tT.value = u.tT.value;
+    const R = this.R, { lv, s } = (this.fit(), this), w = this.up.uniforms.w.value, end = this.end ||= new T.Vector4(), auto = R.autoClear, a = look.glow[1] * amount; R.autoClear = false; this.bright.uniforms.tT.value = u.tT.value;
     this.bright.uniforms.k.value = look.glow[0]; this.pass(this.bright, lv[0], from); for (let i = 1; i < lv.length; i++) this.pass(this.down, lv[i], lv[i - 1].texture);
     // the sun's place on the screen; the shafts fade out as it leaves the picture
     s.set(...look.dir).normalize().transformDirection(cam.matrixWorldInverse); const front = -s.z; let k = 0; if (front > .05) { s.applyMatrix4(cam.projectionMatrix); const out = Math.max(Math.abs(s.x), Math.abs(s.y)); k = 1 - Math.min(1, Math.max(0, (out - .9) / .7)); s.set(s.x / 2 + .5, s.y / 2 + .5, 0); }
-    s.z = k * k * (3 - 2 * k); const sh = look.shaft; if (s.z > 0 && (sh[0] > 0 || sh[1] > 0 || sh[2] > 0)) { this.rays.uniforms.asp.value = this.w / this.h; this.pass(this.rays, this.ray, lv[1].texture); u.uG.value.set(sh[0] * amount, sh[1] * amount, sh[2] * amount, a); } else u.uG.value.set(0, 0, 0, a);
-    for (let i = lv.length - 1; i > 0; i--) this.pass(this.up, lv[i - 1], lv[i].texture);
-    u.tG.value = lv[0].texture; u.tR.value = this.ray.texture; R.autoClear = auto;
+    s.z = k * k * (3 - 2 * k); const sh = look.shaft; if (s.z > 0 && (sh[0] > 0 || sh[1] > 0 || sh[2] > 0)) { this.rays.uniforms.asp.value = this.w / this.h; this.pass(this.rays, this.ray, lv[1].texture); end.set(sh[0] * amount, sh[1] * amount, sh[2] * amount, a); } else end.set(0, 0, 0, a);
+    this.up.uniforms.r.value = this.ray.texture; for (let i = lv.length - 1; i > 0; i--) { if (i > 1) w.set(0, 0, 0, 1); else w.copy(end); this.pass(this.up, lv[i - 1], lv[i].texture); }
+    u.tG.value = lv[0].texture; R.autoClear = auto;
   }
 }
 

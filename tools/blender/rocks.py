@@ -1,9 +1,10 @@
 # Gives the scanned boulders sharp breaks, cracks and grain, makes stones for walls, and presses their detail into pictures:
 #   blender -b --factory-startup -P tools/blender/rocks.py -- <folder> [numbers]      then: python tools/blender/pack.py <folder> rocks
 # 0-5 are the boulders, made from the scans in tools/blender/scan (Poly Haven, CC0), which keep their shape and their place in the picture; 6-8 are blocks for the dry stone walls.
-import bpy, sys, os, json
+# With 'thin' in place of the folder: only works out anew how the stones of src/rocks.json look from afar, with a quarter and with a twelfth of the corners.
+import bpy, bmesh, sys, os, json
 import numpy as np
-a = sys.argv[sys.argv.index('--') + 1:]; out = a[0]; todo = [int(x) for x in a[1:]] or list(range(9)); os.makedirs(out, exist_ok=True)
+a = sys.argv[sys.argv.index('--') + 1:]; out = a[0]; todo = [int(x) for x in a[1:]] or list(range(9)); out == 'thin' or os.makedirs(out, exist_ok=True)
 SCAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scan'); OLD = json.load(open(os.path.join(SCAN, 'rocks.json'))); PX = 1024
 sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.view_settings.view_transform = 'Raw'
 for o in list(bpy.data.objects): bpy.data.objects.remove(o)
@@ -60,6 +61,29 @@ def surface(scan):  # granite: grains of three minerals, broad stains, lichen in
     at = N.new('ShaderNodeAttribute'); at.attribute_name = 'crack'; c = mix(ramp(at.outputs['Fac'], (.15, 0.), (.9, .80)), c, (.13, .12, .11) if scan else (.045, .040, .034)); L.new(c, em.inputs[0])
     b1 = N.new('ShaderNodeBump'); b1.inputs['Strength'].default_value = .55; b1.inputs['Distance'].default_value = .012; L.new(tex('ShaderNodeTexNoise', 30, 9), b1.inputs['Height']); b2 = N.new('ShaderNodeBump'); b2.inputs['Strength'].default_value = .35; b2.inputs['Distance'].default_value = .005; L.new(li, b2.inputs['Height']); L.new(b1.outputs[0], b2.inputs['Normal']); L.new(b2.outputs[0], df.inputs['Normal'])
     return m, lambda k: L.new((em if k else df).outputs[0], out_.inputs[0])
+
+def thin():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'rocks.json'); G = json.load(open(path))
+    for k, lv in enumerate(G):
+        d = lv[0]; P = np.array(d['P'], float).reshape(-1, 3); N = nrm(np.array(d['N'], float).reshape(-1, 3)); U = np.array(d['U'], float).reshape(-1, 2); I = np.array(d['I']).reshape(-1, 3); made = [d, lv[1]] if k > 5 else [d]
+        q, w = np.unique(np.round(P / 2), axis=0, return_inverse=True); w = w.ravel(); at = np.array([P[w == i].mean(0) for i in range(len(q))]); way = nrm(np.array([N[w == i].sum(0) for i in range(len(q))])); T = np.array([t for t in I if len(set(w[t])) == 3])  # corners that lie on each other become one, so that no cracks open
+        for want in ((14,) if k > 5 else (140, 46)):
+            me = bpy.data.meshes.new('t'); me.from_pydata((at / 1000).tolist(), [], w[T].tolist()); lay = me.uv_layers.new(name='u'); lay.data.foreach_set('uv', (U[T].reshape(-1, 2) / 4096).ravel()); o = bpy.data.objects.new('t', me); sc.collection.objects.link(o)
+            bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if len(e.link_faces) > 2]); bm.to_mesh(me); bm.free()  # one of them is folded into itself, which the modifier would not touch
+            bpy.context.view_layer.update(); active(o); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.seams_from_islands(); bpy.ops.object.mode_set(mode='OBJECT')
+            r = want / len(T)
+            for go in range(8):  # the modifier stops early where pictures meet, so ask for less until it is there
+                t = o.copy(); t.data = o.data.copy(); sc.collection.objects.link(t); mod(t, 'DECIMATE', ratio=max(.004, r), use_collapse_triangulate=True); n = len(t.data.polygons)
+                if n <= want * 1.12 or go == 7: break
+                r *= .8 * want / n + .1; bpy.data.objects.remove(t)
+            m = t.data; p = points(m) * 1000; vi = np.empty(len(m.loops), int); m.loops.foreach_get('vertex_index', vi); uv = np.empty(len(m.loops) * 2); m.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2) * 4096
+            big = np.abs(P).max(0); p *= np.minimum(1.06, big / np.maximum(1, np.abs(p).max(0)))  # what was cut off made it a little smaller
+            near = ((p[:, None] - at[None]) ** 2).sum(2).argmin(1); nn = way[near]; key, first, inv = np.unique(np.round(np.c_[vi, uv]), axis=0, return_index=True, return_inverse=True); v = vi[first]
+            made.append(dict(P=np.round(p[v]).astype(int).ravel().tolist(), N=np.round(nn[v] * 99).astype(int).ravel().tolist(), U=np.round(uv[first]).astype(int).ravel().tolist(), I=inv.ravel().tolist())); print('ROCK', k, want, '->', n, 'triangles,', len(v), 'corners', flush=True)
+            for x in (t, o): bpy.data.objects.remove(x)
+        G[k] = made
+    json.dump(G, open(path, 'w'), separators=(',', ':')); print('KB', os.path.getsize(path) >> 10)
+if out == 'thin': thin(); sys.exit()
 skins = [surface(True), surface(False)]
 
 for k in todo:

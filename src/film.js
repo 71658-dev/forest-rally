@@ -26,6 +26,7 @@ const SQUEEZED = T.ReinhardToneMapping, OPEN = 'vec3 open_(vec3 c){ c*=c; return
 // Shared by all materials: x: 1 while pictures are put together; y: changes the pattern of dots from one picture to the next;
 // z: levels of detail by which textures are read finer, as the picture on the screen has more points than the one drawn; w: the same as a factor.
 export const JIT = { value: new Float32Array([0, 0, 0, 1]) };
+export const LINES = { value: 1080 }; // points that are drawn from top to bottom
 export const RIM = { value: new T.Vector2() }; T.ShaderMaterial.prototype.onBeforeCompile = s => { s.uniforms.uRim = RIM; };
 { // Leaves cover a part of a pixel. Without several samples per pixel, that part of the pictures shows the leaf, and the others what is behind it.
   const swap = (name, from, to) => { const s = T.ShaderChunk[name], r = s.replace(from, to); if (r === s) throw new Error('three.js shader changed: ' + name); T.ShaderChunk[name] = r; };
@@ -64,7 +65,7 @@ export class Film {
   constructor(R) {
     this.R = R; this.ok = R.extensions.has('EXT_color_buffer_float'); const gl = R.getContext(); this.smooth = gl.getContextAttributes().antialias; /* the canvas softens edges by itself */ this.cam = new T.Camera(); this.scene = new T.Scene(); this.quad = new T.Mesh(new T.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
     this.size = new T.Vector2(); this.last = new T.Matrix4(); this.lastCar = new T.Matrix4(); this.pos = new T.Vector3(1e9, 0, 0); this.p = new T.Vector3(); this.m = new T.Matrix4(); this.part = 1; this.turn = 0; this.fresh = true; this.puffs = null; // dust and water, see dust.js
-    const v = x => ({ value: x }), u = this.u = { tD: v(null), uP: v(new T.Vector4()), uNF: v(new T.Vector2()), uJ: v(new T.Vector2()), tC: v(null), tE: v(null), uK: v(new T.Vector2()), tH: v(null), tS: v(null), tG: v(null), tR: v(null), tL: v(null), tM: v(null), tN: v(null), tW: v(null), tT: v(null), tP: v(null), uAir: v(0), uAt: v(0), uG: v(new T.Vector4()), uPx: v(new T.Vector2()), uBlur: v(new T.Vector2()), uPo: v(new T.Vector2()), uPrev: v(new T.Matrix4()), uPrevCar: v(new T.Matrix4()), uCar: v(new T.Matrix4()), uShut: v(0), uIn: v(0), uT: v(0), uNew: v(1), uTurn: v(0), uLamp: v(new T.Vector3()), uAim: v(new T.Vector3()), uSide: v(new T.Vector3()), uUp: v(new T.Vector3()), uSunV: v(new T.Vector4()), uBeam: v(0), toneMappingExposure: v(1) };
+    const v = x => ({ value: x }), u = this.u = { tD: v(null), uP: v(new T.Vector4()), uNF: v(new T.Vector2()), uJ: v(new T.Vector2()), tC: v(null), tE: v(null), uK: v(new T.Vector2()), tH: v(null), tS: v(null), tG: v(null), tL: v(null), tM: v(null), tN: v(null), tW: v(null), tT: v(null), tP: v(null), uAir: v(0), uAt: v(0), uPx: v(new T.Vector2()), uBlur: v(new T.Vector2()), uPo: v(new T.Vector2()), uPrev: v(new T.Matrix4()), uPrevCar: v(new T.Matrix4()), uCar: v(new T.Matrix4()), uShut: v(0), uIn: v(0), uT: v(0), uNew: v(1), uTurn: v(0), uLamp: v(new T.Vector3()), uAim: v(new T.Vector3()), uSide: v(new T.Vector3()), uUp: v(new T.Vector3()), uSunV: v(new T.Vector4()), uBeam: v(0), toneMappingExposure: v(1) };
     const mat = (f, o) => new T.ShaderMaterial({ uniforms: u, vertexShader: QV, fragmentShader: SPACE + f, depthTest: false, depthWrite: false, toneMapped: false, ...o });
     // r: how open a spot is, g: light of the lamps that the air throws back, b: how much of the sun reaches it past what stands close by, a: linear depth for bilateral blur
     this.shade = mat(`uniform vec2 uPx; uniform float uIn,uBeam,uTurn; uniform vec3 uLamp,uAim,uSide,uUp; uniform vec4 uSunV; uniform mat4 uCar; ${CAR} // the car has a shadow map of its own
@@ -88,9 +89,13 @@ export class Film {
     this.look = mat(`layout(location=0) out highp vec4 l; layout(location=1) out highp vec4 m; layout(location=2) out highp vec4 n; layout(location=3) out highp vec2 w;
       uniform sampler2D tC,tS; uniform highp sampler2D tE; uniform mat4 uPrev,uPrevCar,uCar; uniform vec2 uPx,uK; uniform float uIn;
       vec3 light(vec3 c,vec3 s){ c*=c; c/=max(1.-c,vec3(.004)); c=c*mix(s.r*s.b,1.,smoothstep(.8,3.,dot(c,vec3(.3,.6,.1))))+vec3(1.,.90,.74)*s.g; return sqrt(c/(1.+c)); }
-      void main(){ ivec2 c=ivec2(gl_FragCoord.xy), top=ivec2(1./uPx+.5)-1; vec4 k=texelFetch(tC,c,0), a=k; vec3 b=k.rgb*k.rgb; for(int i=0;i<8;i++){ ivec2 o=ivec2[8](ivec2(-1),ivec2(1,-1),ivec2(-1,1),ivec2(1),ivec2(0,-1),ivec2(-1,0),ivec2(1,0),ivec2(0,1))[i]; vec4 e=texelFetch(tC,clamp(c+o,ivec2(0),top),0); float g=i<4?.1:.32; a+=e*g; b+=e.rgb*e.rgb*g; } a/=2.68; b=sqrt(max(vec3(0.),b/2.68-a.rgb*a.rgb));
-        float near=texelFetch(tD,c,0).r; ivec2 best=c; for(int i=0;i<4;i++){ ivec2 o=clamp(c+ivec2((i&1)*2-1,(i&2)-1),ivec2(0),top); float z=texelFetch(tD,o,0).r; if(z<near){ near=z; best=o; } } // of what is around here, the nearest: its edge comes along with it, and single leaves are blurred like what is beside them
-        vec2 t=(vec2(best)+.5)*uPx; vec3 p=at(t,dist(near)); bool own; float rm=1., hid=0.; if(uIn>.5){ own=p.z>-2.5; rm=own?0.:1.; } else { vec3 cp=(uCar*vec4(p,1.)).xyz, qf=abs(cp-vec3(0.,.84,.05)); own=qf.x<1.12&&qf.y<.76&&qf.z<2.30; vec3 qr=abs(cp-vec3(0.,.8,.05))-vec3(1.1,.72,2.3); rm=smoothstep(.05,1.6,length(max(qr,vec3(0.)))); }
+      void main(){ ivec2 c=ivec2(gl_FragCoord.xy);
+        #define C(x,y) textureLodOffset(tC,v,0.,ivec2(x,y))
+        #define D(x,y) textureLodOffset(tD,v,0.,ivec2(x,y)).r
+        vec4 k=C(0,0), q0=C(-1,-1), q1=C(1,-1), q2=C(-1,1), q3=C(1,1), p0=C(0,-1), p1=C(-1,0), p2=C(1,0), p3=C(0,1), z=vec4(D(-1,-1),D(1,-1),D(-1,1),D(1,1)); float near=D(0,0);
+        vec4 a=(k+(q0+q1+q2+q3)*.1+(p0+p1+p2+p3)*.32)/2.68; vec3 b=(k.rgb*k.rgb+(q0.rgb*q0.rgb+q1.rgb*q1.rgb+q2.rgb*q2.rgb+q3.rgb*q3.rgb)*.1+(p0.rgb*p0.rgb+p1.rgb*p1.rgb+p2.rgb*p2.rgb+p3.rgb*p3.rgb)*.32)/2.68; b=sqrt(max(vec3(0.),b-a.rgb*a.rgb));
+        vec2 t=v; if(z.x<near){ near=z.x; t=v-uPx; } if(z.y<near){ near=z.y; t=v+vec2(uPx.x,-uPx.y); } if(z.z<near){ near=z.z; t=v+vec2(-uPx.x,uPx.y); } if(z.w<near){ near=z.w; t=v+uPx; } // of what is around here, the nearest: its edge comes along with it, and single leaves are blurred like what is beside them
+        vec3 p=at(t,dist(near)); bool own; float rm=1., hid=0.; if(uIn>.5){ own=p.z>-2.5; rm=own?0.:1.; } else { vec3 cp=(uCar*vec4(p,1.)).xyz, qf=abs(cp-vec3(0.,.84,.05)); own=qf.x<1.12&&qf.y<.76&&qf.z<2.30; vec3 qr=abs(cp-vec3(0.,.8,.05))-vec3(1.1,.72,2.3); rm=smoothstep(.05,1.6,length(max(qr,vec3(0.)))); }
         vec4 q=(own?uPrevCar:uPrev)*vec4(p,1.); w=t-uJ-(q.xy/q.w*.5+.5);
         if(!own){ vec2 f=v-uJ-w+uK; hid=min(1.,.75*(smoothstep(.92,.80,dist(texture2D(tE,f+uPx*.8).r)/q.w)+smoothstep(.92,.80,dist(texture2D(tE,f-uPx*.8).r)/q.w))); } // what was seen there says nothing about it
         vec3 s=texture2D(tS,v).rgb; float gone=1.-a.a; s.rb=mix(s.rb,vec2(1.),gone); /* dust hangs in front of the shade */
@@ -108,16 +113,16 @@ export class Film {
         gl_FragColor=vec4(o+(grain(gl_FragCoord.xy+uTurn*61.)-.5)/1023.,step(n.a,.02)); }`);
     // The tone curve as a table, for each colour of the buffer: made once for a stage.
     this.curve = mat(`\n#include <tonemapping_pars_fragment>\n${OPEN}${TONE} uniform float uAt; void main(){ vec2 c=(gl_FragCoord.xy-.5)/${TAB - 1}.; gl_FragColor=vec4(tone(open_(min(vec3(c,uAt),vec3(.998)))),1.); }`);
-    // Blur of what rushes past, sharpening, tone, and the glow of air.js on top.
+    // Blur of what rushes past, sharpening, tone, and the glow of air.js on top. All that waits for nothing is read first: the chip then fetches it in one go, which saves a tenth of the time.
     this.lens = mat(`${SEEN}${OPEN}
-      uniform sampler2D tC,tW,tN,tG,tR,tP; uniform float uAir; uniform vec4 uG; uniform vec2 uPo,uPx; uniform float uShut,uT;
-      void main(){ float n=grain(gl_FragCoord.xy+fract(uT*7.)*61.); vec4 k=textureLod(tC,v,0.); vec3 c=k.rgb; float still=1.;
-        if(uShut>0.&&k.a<.5){ vec2 mv=textureLod(tW,v+uJ,0.).xy*uShut*textureLod(tN,v+uJ,0.).a; float l=length(mv); mv*=min(1.,.035/max(l,1e-5)); still=1.-smoothstep(.0005,.004,l);
-          if(l>.0008){ vec4 s=vec4(c*c,1.); vec2 o=v+mv*(n/6.-.5); mv/=6.; for(int i=0;i<6;i++){ vec4 e=textureLod(tC,o,0.); s+=vec4(e.rgb*e.rgb,1.)*(1.-e.a); o+=mv; } c=sqrt(s.rgb/s.a); } } // the car goes along with the camera and stays sharp
-        if(still>0.){ vec2 h=uPo*.5; vec3 d=k.rgb*2.-textureLod(tC,v+h,0.).rgb-textureLod(tC,v-h,0.).rgb; c+=clamp(d*.66,-.07,.07)*still; /* each of the two reads is the mean of four points */ }
+      uniform sampler2D tC,tW,tN,tG,tP; uniform float uAir; uniform vec2 uPo; uniform float uShut,uT;
+      void main(){ float n=grain(gl_FragCoord.xy+fract(uT*7.)*61.); vec2 h=uPo*.5, q=v+uJ; vec4 k=textureLod(tC,v,0.); vec3 c=k.rgb, d=textureLod(tC,v+h,0.).rgb+textureLod(tC,v-h,0.).rgb, g=textureLod(tG,v,0.).rgb; vec2 mv=textureLod(tW,q,0.).xy*(uShut*textureLod(tN,q,0.).a*step(k.a,.5)); // the car goes along with the camera and stays sharp
+        float l=length(mv); mv*=min(1.,.035/max(l,1e-5)); float still=1.-smoothstep(.0005,.004,l);
+        if(l>.0008){ vec2 o=v+mv*(n/6.-.5); mv/=6.; vec4 a=textureLod(tC,o,0.), b=textureLod(tC,o+mv,0.), e=textureLod(tC,o+mv*2.,0.), f=textureLod(tC,o+mv*3.,0.), x=textureLod(tC,o+mv*4.,0.), y=textureLod(tC,o+mv*5.,0.);
+          vec4 s=vec4(c*c,1.)+vec4(a.rgb*a.rgb,1.)*(1.-a.a)+vec4(b.rgb*b.rgb,1.)*(1.-b.a)+vec4(e.rgb*e.rgb,1.)*(1.-e.a)+vec4(f.rgb*f.rgb,1.)*(1.-f.a)+vec4(x.rgb*x.rgb,1.)*(1.-x.a)+vec4(y.rgb*y.rgb,1.)*(1.-y.a); c=sqrt(s.rgb/s.a); }
+        c+=clamp((k.rgb*2.-d)*.66,-.07,.07)*still; // each of the two reads in d is the mean of four points
         if(uAir>0.){ vec4 a=textureLod(tP,v,0.); if(a.a>.001){ c=open_(c)*(1.-a.a)+a.rgb; c=sqrt(c/(1.+c)); } } // dust and water
-        vec3 o=seen(c)*edge(v); o+=(n-.5)*.018*(1.-.6*dot(o,vec3(.33)));
-        vec3 g=textureLod(tG,v,0.).rgb*uG.a; if(uG.r>0.) g+=textureLod(tR,v,0.).rgb*uG.rgb; g=min(sqrt(g),vec3(1.))*min(1.,max(g.r,max(g.g,g.b))*70.); gl_FragColor=vec4(g+o*(1.-g),1.); }`);
+        vec3 o=seen(c)*edge(v); o+=(n-.5)*.018*(1.-.6*dot(o,vec3(.33))); g=min(sqrt(g),vec3(1.))*min(1.,max(g.r,max(g.g,g.b))*70.); gl_FragColor=vec4(g+o*(1.-g),1.); }`);
   }
   // part: how many points are drawn along a side for each one that the canvas could have at most
   fit() { const { x: X, y: Y } = this.R.getDrawingBufferSize(this.size), x = Math.max(2, Math.round(X * this.part)), y = Math.max(2, Math.round(Y * this.part)), u = this.u;
@@ -128,7 +133,7 @@ export class Film {
   free() { this.drop(); this.table?.dispose(); this.table = null; for (const h of this.kept || []) h.dispose(); this.kept = null; this.w = this.W = 0; }
   // Smooth quality: straight to the canvas. If that was made for fine quality, it does not soften edges, so a buffer that does comes between.
   plain(scene, cam) {
-    const R = this.R, { x, y } = R.getDrawingBufferSize(this.size); RIM.value.set(1 / x, 1 / y); const all = () => { R.render(scene, cam); if (!this.air(cam, y)) return; const wipe = R.autoClear; R.autoClear = false; R.render(this.puffs.scene, cam); R.autoClear = wipe; }; if (this.smooth) { all(); return; }
+    const R = this.R, { x, y } = R.getDrawingBufferSize(this.size); RIM.value.set(1 / x, 1 / y); LINES.value = y; const all = () => { R.render(scene, cam); if (!this.air(cam, y)) return; const wipe = R.autoClear; R.autoClear = false; R.render(this.puffs.scene, cam); R.autoClear = wipe; }; if (this.smooth) { all(); return; }
     if (this.flat?.width !== x || this.flat.height !== y) { this.flat?.dispose(); this.flat = new T.WebGLRenderTarget(x, y, { samples: 4, colorSpace: T.SRGBColorSpace, internalFormat: 'RGBA8' }); this.flat.isXRRenderTarget = true; /* three.js then treats it like the canvas: finished colours */ }
     R.setRenderTarget(this.flat); all(); this.u.tC.value = this.flat.texture; this.pass(this.copy, null);
   }
@@ -142,7 +147,7 @@ export class Film {
   pass(m, to) { const R = this.R, wipe = R.autoClear; R.autoClear = TILES; this.quad.material = m; R.setRenderTarget(to); R.render(this.scene, this.cam); R.autoClear = wipe; }
   // what: seconds since the last picture, the car, whether we sit in it, no motion blur, the lamps (at night), time; glow: works out the glow of the finished picture
   draw(scene, cam, { dt, car, inside, still, beam, sun, t }, glow) {
-    const R = this.R, u = this.u; RIM.value.set(0, 0); if (!this.ok) { R.render(scene, cam); return; } this.flat?.dispose(); this.flat = null; this.fit();
+    const R = this.R, u = this.u; RIM.value.set(0, 0); if (!this.ok) { R.render(scene, cam); return; } this.flat?.dispose(); this.flat = null; this.fit(); LINES.value = this.h;
     // each picture is moved by a part of a point, in an order that soon has every place covered
     const e = cam.projectionMatrix.elements, V = cam.matrixWorldInverse, e8 = e[8], e9 = e[9], now = this.p.setFromMatrixPosition(cam.matrixWorld), jump = now.distanceTo(this.pos) > 6; this.pos.copy(now); this.turn = (this.turn + 1) % 24; const jx = halton(this.turn + 1, 2) - .5, jy = halton(this.turn + 1, 3) - .5; if (jump || inside !== this.wasIn) this.fresh = true; this.wasIn = inside;
     u.uPrev.value.multiplyMatrices(this.last, cam.matrixWorld); this.last.multiplyMatrices(cam.projectionMatrix, V); u.uCar.value.copy(car.matrixWorld).invert().multiply(cam.matrixWorld); u.uPrevCar.value.multiplyMatrices(this.lastCar, u.uCar.value); this.lastCar.multiplyMatrices(this.last, car.matrixWorld);
