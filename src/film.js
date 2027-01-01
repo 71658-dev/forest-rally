@@ -102,7 +102,7 @@ export class Film {
       // The sun in the haze: the way to a spot goes through light and through the shade of the trees, which the two maps of shadows know, and only what lies in the light throws some of it back.
       // uRays: how bright, how many metres, how much of the light a metre of air throws about.
       uniform highp sampler2DShadow tSunN,tSunF; uniform mat4 uSunN,uSunF; uniform vec3 uRays;
-      float shine(vec3 p){ vec4 q=uSunN*vec4(p,1.); if(max(abs(q.x-.5),abs(q.y-.5))<.49) return texture(tSunN,vec3(q.xy,q.z-.0015)); q=uSunF*vec4(p,1.); return texture(tSunF,vec3(q.xy,q.z-.0015)); }
+      float shine(vec3 p){ vec4 q=uSunN*vec4(p,1.); if(max(abs(q.x-.5),abs(q.y-.5))<.49) return textureLod(tSunN,vec3(q.xy,q.z-.0015),0.); q=uSunF*vec4(p,1.); return textureLod(tSunF,vec3(q.xy,q.z-.0015),0.); } // with the level named, as chips do not like to find it in a loop
       void main(){ vec2 u=(floor(v/uPx+.25)+.5)*uPx; /* the middle of a point of the picture: between two, chance would choose which is read, and lines appear */ float z=far(u), open=1., mist=0., lit=1., g=fract(grain(gl_FragCoord.xy)+uTurn); vec3 p=at(u,z);
         if(z<70.&&(uIn<.5||z>2.5)){ vec2 e=uPx; float l=far(u-vec2(e.x,0.)),r=far(u+vec2(e.x,0.)),d=far(u-vec2(0.,e.y)),t=far(u+vec2(0.,e.y));
           vec3 dx=abs(l-z)<abs(r-z)?p-at(u-vec2(e.x,0.),l):at(u+vec2(e.x,0.),r)-p, dy=abs(d-z)<abs(t-z)?p-at(u-vec2(0.,e.y),d):at(u+vec2(0.,e.y),t)-p, n=normalize(cross(dx,dy));
@@ -154,8 +154,7 @@ export class Film {
       uniform sampler2D tC,tW,tN,tG,tP; uniform float uAir; uniform vec2 uPo; uniform float uShut,uT;
       void main(){ float n=grain(gl_FragCoord.xy+fract(uT*7.)*61.); vec2 h=uPo*.5, q=v+uJ; vec4 k=textureLod(tC,v,0.); vec3 c=k.rgb, d=textureLod(tC,v+h,0.).rgb+textureLod(tC,v-h,0.).rgb, g=textureLod(tG,v,0.).rgb; vec2 mv=textureLod(tW,q,0.).xy*(uShut*textureLod(tN,q,0.).a*step(k.a,.5)); // the car goes along with the camera and stays sharp
         float l=length(mv); mv*=min(1.,.035/max(l,1e-5)); float still=1.-smoothstep(.0005,.004,l);
-        if(l>.0008){ vec2 o=v+mv*(n/6.-.5); mv/=6.; vec4 a=textureLod(tC,o,0.), b=textureLod(tC,o+mv,0.), e=textureLod(tC,o+mv*2.,0.), f=textureLod(tC,o+mv*3.,0.), x=textureLod(tC,o+mv*4.,0.), y=textureLod(tC,o+mv*5.,0.);
-          vec4 s=vec4(c*c,1.)+vec4(a.rgb*a.rgb,1.)*(1.-a.a)+vec4(b.rgb*b.rgb,1.)*(1.-b.a)+vec4(e.rgb*e.rgb,1.)*(1.-e.a)+vec4(f.rgb*f.rgb,1.)*(1.-f.a)+vec4(x.rgb*x.rgb,1.)*(1.-x.a)+vec4(y.rgb*y.rgb,1.)*(1.-y.a); c=sqrt(s.rgb/s.a); }
+        if(l>.0008){ vec2 o=v+mv*(n*.1-.5); mv*=.1; vec4 s=vec4(c*c,1.)*mix(1.,.15,smoothstep(.002,.012,l)); /* what rushes by leaves an even smear, not a line with a veil around it */ for(int i=0;i<10;i++){ vec4 a=textureLod(tC,o,0.); s+=vec4(a.rgb*a.rgb,1.)*(1.-a.a); o+=mv; } c=sqrt(s.rgb/s.a); }
         c+=clamp((k.rgb*2.-d)*.66,-.07,.07)*still; // each of the two reads in d is the mean of four points
         if(uAir>0.){ vec4 a=textureLod(tP,v,0.); if(a.a>.001){ c=open_(c)*(1.-a.a)+a.rgb; c=sqrt(c/(1.+c)); } } // dust and water
         vec3 o=seen(c)*edge(v); o+=(n-.5)*.018*(1.-.6*dot(o,vec3(.33))); g=min(sqrt(g),vec3(1.))*min(1.,max(g.r,max(g.g,g.b))*70.); gl_FragColor=vec4(g+o*(1.-g),1.); }`);
