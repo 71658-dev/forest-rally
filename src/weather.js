@@ -1,6 +1,6 @@
 // Rain and wet ground. Fog and light of each weather are set in LOOK (world.js) and drawn by air.js.
 import * as T from 'three';
-import { FINE, swift } from './film.js';
+import { FINE, swift, BACK, BEHIND } from './film.js';
 import { mirror } from './air.js';
 
 // ---------- wet road ----------
@@ -14,15 +14,17 @@ export const WET = {
   pars: hq => `uniform sampler2D uStrip; uniform vec3 uLit; uniform float uT,uMud; float gN2,gS=1.;
     vec2 ring(vec2 p,float r){ vec2 i=floor(p); vec3 h=fract(sin(vec3(dot(i,vec2(12.98,78.23)),dot(i,vec2(39.35,11.13)),dot(i,vec2(73.16,52.24))))*43758.55); float t=fract(uT*r+h.z); vec2 d=fract(p)-.3-.4*h.xy; float l=length(d), w=(l-t*.42)*26.; return d/(l+.01)*sin(w)*exp(-w*w*.12)*(1.-t)*(1.-t); }
     vec3 forest(vec3 sky,vec3 r){ float side=r.x*vR.y-r.z*vR.z, along=-r.x*vR.z-r.z*vR.y, far=(9.-sign(side)*vG.x)/max(abs(side),.02), h=far*max(r.y,0.);
-      vec2 u=vec2((vR.x+along*far)/64.+step(0.,side)*.37,clamp(h/20.,.02,.98)); vec4 k=textureLod(uStrip,u,clamp(log2(far*.12),0.,5.)); k.a*=smoothstep(1.,.85,h/20.); return mix(sky,k.rgb/max(k.a,.25)*uLit,min(.8,k.a)); }`,
+      vec2 u=vec2((vR.x+along*far)/64.+step(0.,side)*.37,clamp(h/20.,.02,.98)); vec4 k=textureLod(uStrip,u,clamp(log2(far*.12),0.,5.)); k.a*=smoothstep(1.,.85,h/20.); return mix(sky,k.rgb/max(k.a,.25)*uLit,min(.8,k.a)); }
+    ${hq ? BEHIND : ''}vec3 mirrored(vec3 sky,vec3 v,vec3 n,vec3 way){ vec3 r=inverseTransformDirection(reflect(-v,n),viewMatrix), c=forest(sky,r); ${hq ? 'r.y=max(r.y,.02); vec4 b=behind(way,normalize(r)); c=mix(c,b.rgb,b.a); ' : ''}return c; }`, // what stands there, as far as the last picture shows it, or else the strip of trees and the sky
   // gW: how much water stands here
   pools: 'gW=road*smoothstep(.0,.13,damp-gH*.46); gN.xy*=(1.-.35*road)*(1.-gW); c*=mix(mix(.70,.46,road),.34,gW);',
   // the road: hard dry earth, and mud with water in its tracks and hollows (now.b, from skin.js; pool: how much of it is close by); in rain the dry stretches are wet too
   earth: rain => 'gW=road*smoothstep(.01,.17,now.b-(gH-.45)*.14); ' + (rain ? 'gN.xy*=(1.-.35*road*(1.-mud))*(1.-gW); c*=mix(mix(.70,mix(.46,.80,mud),road),mix(.34,.55,mud),gW);' : 'gN.xy*=1.-gW; c*=(1.-.46*gW)*mix(1.,uMud,mud);') + SOAK,
-  rough: rain => rain ? 'float roughnessFactor=mix(mix(.86,mix(.36,.42,mud),road),.04,gW);' : 'float roughnessFactor=mix(mix(mix(.98,.84,worn),mix(.58,.30,soak),mud),.06,gW);',
+  rough: (rain, hq) => rain ? `float roughnessFactor=mix(mix(.86,mix(${hq ? '.27,.33' : '.36,.42'},mud),road),.04,gW);` : 'float roughnessFactor=mix(mix(mix(.98,.84,worn),mix(.58,.30,soak),mud),.06,gW);',
   ripples: hq => `if(gW>.3&&vDist<${hq ? 24 : 12}.){ vec2 q=ring(vW*3.1,1.5)${hq ? '+ring(vW*4.7+.37,1.9)' : ''}; q*=.16*gW*smoothstep(${hq ? 24 : 12}.,4.,vDist); normal=normalize(normal+gT*q.x+gB*q.y); }`,
-  reflect: rain => `#include <lights_fragment_maps>\nmaterial.specularColor=vec3(${rain ? 'mix(.07,.24,gW)' : 'mix(.04,mix(.045,.20*(.6+.9*n3),gW),mud)'}); /* a little more mirror than real water, to read at speed */ if(gW${rain ? '' : '*mud'}>.05) radiance=mix(radiance,forest(radiance,inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix)),gW);`,
-  uniforms: TIME => ({ uT: TIME, uStrip: mirror.uStrip, uLit: mirror.uLit, uMud: WET.dark })
+  // In fine quality what is only wet mirrors too, blurred by its grain: each picture follows one ray of many, and together they make the blur.
+  reflect: (rain, hq) => `#include <lights_fragment_maps>\nmaterial.specularColor=vec3(${rain ? hq ? 'mix(.07+.09*road,.24,gW)' : 'mix(.07,.24,gW)' : 'mix(.04,mix(.045,.20*(.6+.9*n3),gW),mud)'}); /* a little more mirror than real water, to read at speed */ ${hq ? `{ float film=max(gW,${rain ? '.75*road' : '.5*soak'})${rain ? '' : '*mud'}; if(film>.05){ vec2 h=fract(vec2(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))),37.43*fract(dot(gl_FragCoord.xy,vec2(.00583715,.06711056))))+uJit.y*vec2(1.,1.618))-.5; radiance=mix(radiance,mirrored(radiance,geometryViewDir,normalize(geometryNormal+(gT*h.x+gB*h.y)*.36*(1.-gW)),vWay),film); } }` : `if(gW${rain ? '' : '*mud'}>.05) radiance=mix(radiance,mirrored(radiance,geometryViewDir,geometryNormal,vWay),gW);`}`,
+  uniforms: TIME => ({ uT: TIME, uStrip: mirror.uStrip, uLit: mirror.uLit, uMud: WET.dark, ...BACK })
 };
 
 // ---------- falling rain ----------

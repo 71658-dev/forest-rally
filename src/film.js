@@ -66,6 +66,22 @@ export const FINE = { value: 0 };
 export const brief = m => Object.assign(m, { blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor });
 // The same for thin lines, like rain: alpha has four steps only, so a faint drop would leave it as it was. Here any drop takes all of it.
 export const swift = m => Object.assign(brief(m), { blendDstAlpha: T.ZeroFactor });
+
+// ---------- what water mirrors ----------
+// Water shows what really stands behind it: the ray that it throws back is followed through the last picture until it goes behind something there. In fine quality only, as it takes a picture that is kept and knows its distances.
+// uBack: from metres around the camera to a place in the last picture; uBackCar: the same for what goes along with the car; uCarAt: where that is; w: 1 if there is a last picture.
+export const BACK = { tBack: { value: null }, tFar: { value: null }, uBack: { value: new T.Matrix4() }, uBackCar: { value: new T.Matrix4() }, uCarAt: { value: new T.Vector4() } };
+export const BEHIND = `uniform sampler2D tBack; uniform highp sampler2D tFar; uniform mat4 uBack,uBackCar; uniform vec4 uCarAt;
+  vec4 shown(vec2 u){ vec2 e=abs(u-.5); vec3 c=textureLod(tBack,u,0.).rgb; c*=c; return vec4(min(c/max(1.-c,vec3(.004)),vec3(40.)),smoothstep(.5,.44,max(e.x,e.y))); }
+  // p: metres from the camera, r: the way of the ray. alpha: 0 where the last picture does not tell
+  vec4 behind(vec3 p,vec3 r){ if(uCarAt.w<.5) return vec4(0.); bool own=distance(p,uCarAt.xyz)<5.; /* what is mirrored there is the car */ mat4 m=own?uBackCar:uBack; vec4 a=m*vec4(p,1.), d=m*vec4(r,0.), q; vec2 u, n=vec2(textureSize(tFar,0)); float z, t0=0., t=.09*(1.+.27*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uJit.y));
+    for(int i=0;i<30;i++){ q=a+d*t; if(q.w<.3) break; u=q.xy/q.w*.5+.5; if(max(abs(u.x-.5),abs(u.y-.5))>.5) break; z=texelFetch(tFar,ivec2(u*n),0).a;
+      if(q.w>z*1.002+.02){ float lo=t0, hi=t; for(int k=0;k<5;k++){ float c=.5*(lo+hi); q=a+d*c; z=texelFetch(tFar,ivec2((q.xy/q.w*.5+.5)*n),0).a; if(q.w>z*1.002+.02) hi=c; else lo=c; }
+        q=a+d*hi; u=q.xy/q.w*.5+.5; z=texelFetch(tFar,ivec2(u*n),0).a; if(q.w-z<(own?3.:.15+.03*z)+2.*(hi-lo)) return shown(u); } // or else it only passes behind something thin
+      t0=t; t*=1.27; }
+    if(d.w>0.){ u=d.xy/d.w*.5+.5; if(max(abs(u.x-.5),abs(u.y-.5))<.5&&texelFetch(tFar,ivec2(u*n),0).a>45.) return shown(u); } // nothing in its way: the sky, or the woods far off
+    return vec4(0.); }
+`;
 const AIR = .6; // points of the layer of dust and water for each one drawn, along a side: what rushes by is soft anyway
 const MORE = 1.7; // points on the screen for each one drawn, along a side
 
@@ -155,6 +171,7 @@ export class Film {
     const R = this.R, u = this.u; if (!this.ok) { this.plain(scene, cam); return; } this.flat?.dispose(); this.flat = null; this.fit(); LINES.value = this.h;
     // each picture is moved by a part of a point, in an order that soon has every place covered
     const e = cam.projectionMatrix.elements, V = cam.matrixWorldInverse, e8 = e[8], e9 = e[9], now = this.p.setFromMatrixPosition(cam.matrixWorld), jump = now.distanceTo(this.pos) > 6; this.pos.copy(now); this.turn = (this.turn + 1) % 24; const jx = halton(this.turn + 1, 2) - .5, jy = halton(this.turn + 1, 3) - .5; if (jump || inside !== this.wasIn) this.fresh = true; this.wasIn = inside;
+    { const o = this.m.makeTranslation(now.x, now.y, now.z), ready = !this.fresh && this.kept?.[1] && this.a; BACK.uBack.value.multiplyMatrices(this.last, o); BACK.uBackCar.value.copy(car.matrixWorld).invert().multiply(o).premultiply(this.lastCar); const c = car.matrixWorld.elements; BACK.uCarAt.value.set(c[12] - now.x, c[13] - now.y, c[14] - now.z, ready ? 1 : 0); BACK.tBack.value = ready ? this.kept[1].texture : null; BACK.tFar.value = ready ? this.a.texture : null; }
     u.uPrev.value.multiplyMatrices(this.last, cam.matrixWorld); this.last.multiplyMatrices(cam.projectionMatrix, V); u.uCar.value.copy(car.matrixWorld).invert().multiply(cam.matrixWorld); u.uPrevCar.value.multiplyMatrices(this.lastCar, u.uCar.value); this.lastCar.multiplyMatrices(this.last, car.matrixWorld);
     const more = Math.log2(this.w / this.W) - .4; JIT.value.set([1, this.turn * .61803 % 1, more, 2 ** more]); e[8] = e8 + 2 * jx / this.w; e[9] = e9 + 2 * jy / this.h; u.uK.value.copy(u.uJ.value); u.uJ.value.set(-jx / this.w, -jy / this.h); u.tE.value = this.full.depthTexture; [this.full, this.other] = [this.other, this.full]; // the last picture's distances are kept for one more
     u.uP.value.set(e[0], e[5], e[8], e[9]);
