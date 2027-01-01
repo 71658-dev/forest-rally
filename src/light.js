@@ -39,9 +39,9 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
 swap('shadowmap_pars_fragment', 'uniform sampler2D directionalShadowMap[', 'uniform highp sampler2DShadow directionalShadowMap[');
 // The three maps look along the same sun, so the place of a spot on one of them tells its place on the others: far less to hand over from the corners of a triangle to each spot in it.
 const OVER = new Float32Array(4), DIM = { value: 0 }, MAPS = new Float32Array(15), COORD = 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', ONE = u => `\n#if NUM_DIR_LIGHT_SHADOWS == 3\nvarying highp vec4 vSunAt;${u}\n#else\n${COORD}\n#endif\n`;
-swap('shadowmap_pars_vertex', COORD, ONE(` uniform highp vec3 uSunMaps[5]; uniform highp vec4 uCloud; ${CLOUD}`)); /* uCloud: the shadows of clouds lie across the light like the far map does. They are wide and soft, so the corners of things are enough to tell them */ swap('shadowmap_pars_fragment', COORD, ONE(' uniform highp vec3 uSunMaps[5];'));
+swap('shadowmap_pars_vertex', COORD, ONE(` uniform highp vec3 uSunMaps[5]; uniform highp vec4 uCloud; uniform float uDim; ${CLOUD}`)); /* uCloud: the shadows of clouds lie across the light like the far map does. They are wide and soft, so the corners of things are enough to tell them */ swap('shadowmap_pars_fragment', COORD, ONE(' uniform highp vec3 uSunMaps[5];'));
 swap('shadowmap_vertex', /#pragma unroll_loop_start\s*for \( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i \+\+ \) \{[\s\S]*?#pragma unroll_loop_end/, m => `#if NUM_DIR_LIGHT_SHADOWS == 3
-  vSunAt=vec4((directionalShadowMatrix[0]*(worldPosition+vec4(shadowWorldNormal*directionalLightShadows[0].shadowNormalBias,0.))).xyz,0.); vSunAt.w=cloud((vSunAt.xyz*uSunMaps[0]+uSunMaps[1]).xy*uCloud.xy+uCloud.zw);
+  vSunAt=vec4((directionalShadowMatrix[0]*(worldPosition+vec4(shadowWorldNormal*directionalLightShadows[0].shadowNormalBias,0.))).xyz,0.); if(uDim>0.) vSunAt.w=cloud((vSunAt.xyz*uSunMaps[0]+uSunMaps[1]).xy*uCloud.xy+uCloud.zw);
 #else
 ${m}
 #endif`);

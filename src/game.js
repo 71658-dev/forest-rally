@@ -78,7 +78,7 @@ const skin = {}; function dress(hq) { // the painted shell has pictures: colours
   return Promise.all([pic(hq ? 'carpaint.webp' : 'carpaint_s.webp', true), pic('carpaint_r.webp'), pic('mud.webp'), hq && pic('carpaint_n.webp')]).then(([a, b, m, n]) => { splash.value = cock.mud.value = m; MAT.paint.map = a; MAT.paint.roughnessMap = b; MAT.paint.normalMap = n || null; MAT.paint.needsUpdate = true; });
 }
 MAT.glass.onBeforeCompile = inPaint; const glow = new Glow(R), film = new Film(R);
-const BEAM = 1900, beam = new T.SpotLight(0xfdf6ec, 0, 190, .8, 1, 1.12); beam.position.set(0, .74, -2.05); beam.target.position.set(0, -.30, -30); car.body.add(beam, beam.target); // both headlights and the lamps between them, in one
+const BEAM = 1600, beam = new T.SpotLight(0xfdf6ec, 0, 190, .8, 1, 1.12); beam.position.set(0, .74, -2.05); beam.target.position.set(0, -.30, -30); car.body.add(beam, beam.target); // both headlights and the lamps between them, in one
 // The car has three sets of triangles, joined from the same points: all of them (menu and bonnet view in fine quality), about half (car_low.json: the same in
 // smooth quality), and about a quarter (car_far.json: while driving with the car some metres ahead, where the difference is less than a point on the screen).
 const less = {}; async function loadLess() { await Promise.all([['low', 'car_low.json'], ['far', 'car_far.json']].map(async ([k, u]) => { if (less[k]) return;
