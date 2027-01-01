@@ -25,7 +25,7 @@
 
 ## 擬真短片
 
-[![擬真短片的片段：27 號賽車駛過起點、飛越坡頂、壓過水窪濺起大片泥水，最後衝過終點](docs/film.webp)](docs/film.mp4)
+[![擬真短片的片段：27 號賽車駛過起點、飛越坡頂、壓過水窪濺起大片泥水，最後衝過終點](docs/film.webp)](https://71658-dev.github.io/forest-rally/short-film.mp4)
 
 點畫面可以看 30 秒的完整短片（720p，有聲音）。從起跑、跳坡、甩尾、壓過水窪到衝過終點，共八個鏡頭。
 
@@ -221,7 +221,8 @@ npm run build   # 重新產生離線版
 | `src/loading.js` | 載入畫面與進度 |
 | `src/*.webp`、`src/*.json` | 貼圖與模型 |
 | `offline/fonts/` | 離線版用的字型，只含目前用到的中文字 |
-| `docs/` | README 用的圖片與短片 |
+| `docs/` | README 用的圖片 |
+| `src/short-film.mp4` | 30 秒擬真短片，只給 README 連結，遊戲不會下載它 |
 | `forest_rally_assets/` | 原始素材圖，遊戲用的貼圖由此加工而成 |
 | `rally_car_27/` | 賽車原始檔：Blender 檔、GLB、算圖與建模程式 |
 | `tools/` | 開發伺服器與離線版打包程式 |
