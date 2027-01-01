@@ -52,10 +52,10 @@ swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma
   #if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )
   IncidentLight spot0=directLight;
   #endif
-  DirectionalLight directionalLight=directionalLights[0]; getDirectionalLightInfo(directionalLight,directLight);
+  DirectionalLight directionalLight=directionalLights[0]; getDirectionalLightInfo(directionalLight,directLight); float sunHere=1.; // how much of the sun nothing keeps away, for plants that it shines through
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3
   directLight.color*=1.-uDim*vSunAt.w;
-  if(receiveShadow) directLight.color*=sunSeen();
+  if(receiveShadow){ sunHere=sunSeen(); directLight.color*=sunHere; }
   #endif
   #ifdef RELIEF
   directLight.color*=gSun; // ruts and heaps shade themselves, see skin.js

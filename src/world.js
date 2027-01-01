@@ -20,7 +20,7 @@ import { BLOW } from './wind.js';
 
 export const LOOK = {
   dusk: { sun: 0xffc48e, sunI: 11, leaf: .58, dir: [-.70, .30, -.45], fog: 0xcfa888, fogD: .0034, amb: [0xb6c6dc, 0x7a6348, .85], env: .58, exp: .98, near: .55, lit: [.05, .13], dust: [.78, .62, .46], water: [.30, .27, .225], sky: .62,
-    haze: [.96, .80, .61, .0019], puff: [.32, 1.0], cabin: 4, glow: [.80, .16], shaft: [.62, .46, .30], rays: [1.6, 70, .006], wind: .9, clouds: .68 },
+    haze: [.96, .80, .61, .0019], puff: [.32, 1.0], cabin: 4, glow: [.80, .16], shaft: [.42, .31, .20], rays: [1.6, 70, .006], wind: .9, clouds: .68 },
   night: { sun: 0xa8c0ea, sunI: 1.2, dir: [.45, .50, -.4], fog: 0x0f1a30, fogD: .0060, amb: [0x4a689c, 0x222a38, 1.0], env: .30, exp: 1.3, near: .35, dust: [.17, .17, .19], water: [.030, .033, .036], sky: .05,
     haze: [.16, .23, .36, .0022], puff: [.42, .20], cabin: 1.9, glow: [.48, .36], shaft: [.30, .40, .60], wind: .55 },
   // leaf: part of the sun that plants get. They stand in each other's shade, which is not worked out for them
@@ -57,6 +57,7 @@ export async function loadAssets(hq) {
 const TIME = { value: 0 }, SUN = { value: new T.Vector3() }, SUNC = { value: new T.Color() }, LEAF = { value: 1 }, FULL = new T.Color();
 export const sunlight = k => SUNC.value.copy(FULL).multiplyScalar(k); // what plants get of the sun where the car is, 1 when no cloud is before it
 // kind: 'land' for the net of the terrain, 'road' for the road and what is beside it, 'net' for the fine net that takes the place of the road close by (skin.js)
+const DEEP = '.038'; // metres from the top of the moss to the earth under it
 function groundMaterial(hq, wet, kind = 'road') { const N = rich(hq) ? 1024 : 512, logN = Math.log2(N), terrain = kind === 'land', net = kind === 'net';
   const m = new T.MeshStandardMaterial({ roughness: .96, metalness: 0 }); m.defines[terrain ? 'MATTE' : 'DOME'] = m.defines.GROUND = ''; if (!hq) m.defines.PLAIN = ''; if (!terrain) m.defines.RELIEF = '';
   m.onBeforeCompile = s => { s.uniforms.tA = { value: A.alb }; s.uniforms.tN = { value: A.nrm }; Object.assign(s.uniforms, GROUND, { tDome: DOME }); if (!terrain) Object.assign(s.uniforms, WET.uniforms(TIME), SURFACE);
@@ -67,7 +68,9 @@ function groundMaterial(hq, wet, kind = 'road') { const N = rich(hq) ? 1024 : 51
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       ${terrain ? '' : 'varying vec3 vR,vL; varying vec4 vG; uniform sampler2D tShape,tState; uniform vec2 uRing,uSpan; uniform vec4 uNet; float mud=0.,gSun=1.,gOpen=1.; bool wall=false;'} uniform mediump sampler2DArray tA,tN; vec2 vW; ${PARS} vec3 gN; float gH,gW,vDist;
       float mipAt(vec2 a,vec2 b,float n){ float x=dot(a,a),y=dot(b,b); return .5*log2(max(1e-12,max(min(x,y),max(x,y)/(n*n))))+${logN.toFixed(1)}; }
-      ${terrain ? '' : WET.pars(hq)}`)
+      ${terrain ? '' : WET.pars(hq)}${hq && !terrain ? `
+      // Moss, leaves and needles have a depth for who comes close: follows the eye into the surface until it meets the height that the picture holds there. s: how far that leads sideways in the picture down to the bottom
+      vec2 sunk(vec3 q,vec2 s,vec2 ex,vec2 ey){ float d=0., was=0., high=1.; for(int e=0;e<8;e++){ float h=1.-textureGrad(tN,vec3(q.xy+s*d,q.z),ex,ey).b; if(h<=d){ float a=high-was, b=d-h; d=mix(was,d,a/max(a+b,1e-4)); break; } was=d; high=h; d+=.125; } return s*d; }` : ''}`)
      .replace('#include <map_fragment>', terrain ? `
       vW=cameraPosition.xz+vWay.xz; vec2 P=vW, dx=dFdx(P)*uJit.w, dy=dFdy(P)*uJit.w; vDist=length(vViewPosition);
       float px=.5*log2(max(1e-10,min(dot(dx,dx),dot(dy,dy))))+${(logN + 1).toFixed(1)}; vec3 b1=textureLod(tA,vec3(P*.013,2.),px-6.27).rgb, b2=textureLod(tA,vec3(P*.0041+.3,1.),px-7.93).rgb; float lo=b1.g*1.9+b2.r*.8;
@@ -112,9 +115,9 @@ function groundMaterial(hq, wet, kind = 'road') { const N = rich(hq) ? 1024 : 51
       float worn=rut*road, new=now.a*road, tone=(1.-.10*worn*(1.-mud))*(.66+.36*lo)*(1.-.16*road*smoothstep(.9,1.15,lo))*(1.+.20*road*loose*(1.-mud))*(1.-.34*new)*(1.-.34*vL.z*road*(1.-mud)*(.25+.75*rut)*step(e,40.))*(1.+tuft)${wet ? '*(1.-.3*(1.-mud)*road*smoothstep(.93,1.10,lo)*(.30+.70*rut))' : ''}, brown=smoothstep(.80,1.12,lo+(n3-.3)*.8); // hollows, wheel tracks, patches, mud that wheels have brought
       gOpen=clamp(1.+(sh.r-low)*${hq ? '7.' : '4.'},.5,1.12)*(1.+.9*face); /* a bank sees the bright road before it, not only the sky */ gSun=mix(1.,now.r,road); vec2 tilt=vec2(sh.y*vR.z-sh.z*vR.y,sh.y*vR.y+sh.z*vR.z); tilt/=1.+1.6*length(tilt);
       // The layers: gravel, loose stones, moss, leaves, forest floor. Each one's height decides how much of it shows, then its colour and its slopes are added up. One piece of program goes round for all of them.
-      float fs=0.; ${hq ? `vec4 W=vec4(gv*mixA,st,ms,max(lv,fall));
+      float fs=0.; ${hq ? `vec4 W=vec4(gv*mixA,st,ms,max(lv,fall)); float close_=wall?0.:smoothstep(12.,7.,vDist); vec2 slant=vWay.xz*${DEEP}/max(-vWay.y,.32*length(vWay.xz));
       for(int i=0;i<6;i++){ bool cl=i==5&&wall; float w=i<4?W[i]:i<5?fl:cl?rock:gv*(1.-mixA); w*=smoothstep(.05,.15,w); if(w>.02){
-        mat2 m=cl?mat2(.226,0.,0.,.156):(i==0||i==2?mat2(1.):r1)*(i<4?vec4(.62,.36,.56,.50)[i]:.47); vec3 q=vec3(m*P,i<4?float(i):i<5?5.:cl?7.:0.); if(i==2) m*=far; vec2 ex=m*dx, ey=m*dy;
+        mat2 m=cl?mat2(.226,0.,0.,.156):(i==0||i==2?mat2(1.):r1)*(i<4?vec4(.62,.36,.56,.50)[i]:.47); vec3 q=vec3(m*P,i<4?float(i):i<5?5.:cl?7.:0.); if(i==2) m*=far; vec2 ex=m*dx, ey=m*dy; if(close_>0.&&i>1&&i<5&&w>.15) q.xy+=sunk(q,m*slant,ex,ey)*close_;
         vec3 k=textureGrad(tN,q,ex,ey).rgb; float h=w*(.12+k.b*k.b*1.6); h*=h; n+=vec3(k.rg*2.-1.,k.b)*h; if(h>.03*sum.a) sum+=vec4(textureGrad(tA,q,ex,ey).rgb,1.)*h; if(i==4) fs=h; } }` : `// What lies on the road and what lies beside it hardly ever share a spot, so they take turns: the stronger of gravel and moss, of loose stones and leaves.
       lv=max(lv,fall);
       for(int i=0;i<3;i++){ float w=i==0?max(max(gv,ms),rock):i==1?max(st,lv):fl; w*=smoothstep(.05,.15,w); if(w>.02){
@@ -122,7 +125,7 @@ function groundMaterial(hq, wet, kind = 'road') { const N = rich(hq) ? 1024 : 51
         vec3 k=textureLod(tN,q,mipAt(ex,ey,1.)).rgb; float h=w*(.12+k.b*k.b*1.6); h*=h; n+=vec3(k.rg*2.-1.,k.b)*h; if(h>.03*sum.a) sum+=vec4(textureGrad(tA,q,ex,ey).rgb,1.)*h; if(i==2) fs=h; } }`}
       fs/=sum.a; vec3 c=sum.rgb/sum.a; n/=sum.a; gH=n.z; gN=vec3(n.xy*(1.5-.7*mix(worn,.75,mud))+tilt,0.); c*=tone*mix(.40,1.18,smoothstep(.02,.66,gH+.20*worn*(1.-mud))); // the pictures of the road have its hollows as low places too, which are not all dark
       ${WET.earth(wet)}
-      float wild=rest*(1.-fs)*(1.-.75*bare); c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,1.-.2*wild-.35*bare*vG.z-.36*road*(1.-mud))*mix(mix(vec3(.80,.745,.685),vec3(.90,.84,.78),mud),mix(vec3(.55,.54,.29),vec3(.68,.50,.30),brown),wild)*(1.-.05*fs)*(1.-.25*bare-.3*shore)*mix(vec3(1.),vec3(1.62,1.45,1.22),max(0.,bare-shore)*(1.-vG.z)*(1.-road)); diffuseColor.rgb=c;`) // earth is lighter and warmer than rock
+      float wild=rest*(1.-fs)*(1.-.75*bare); c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,1.-.2*wild-.35*bare*vG.z-.36*road*(1.-mud))*mix(mix(vec3(.80,.745,.685),vec3(.90,.84,.78),mud),mix(vec3(.55,.54,.29),vec3(.68,.50,.30),brown),wild)*(1.-.05*fs)*(1.-.25*bare-.3*shore)*mix(vec3(1.),mix(vec3(.92,.74,.56),vec3(1.50,1.30,1.05),smoothstep(.22,.50,n3*.6+n4*.4)),max(0.,bare-shore)*(1.-vG.z)*(1.-road)); diffuseColor.rgb=c;`) // earth is lighter and warmer than rock, and darker where roots and damp come out of it
      .replace('#include <normal_fragment_maps>', `vec3 gT=(viewMatrix*vec4(1.,0.,0.,0.)).xyz, gB=(viewMatrix*vec4(0.,0.,1.,0.)).xyz; ${terrain ? '' : 'if(wall){ gT=(viewMatrix*vec4(-vR.z,0.,-vR.y,0.)).xyz; gB=-viewMatrix[1].xyz; }'} float nz=sqrt(max(.08,1.-dot(gN.xy,gN.xy))); normal=normalize(gT*gN.x+gB*gN.y+normal*nz);${terrain ? '' : ' normal=normalize(mix(normal,viewMatrix[1].xyz,gW));'}${wet && !terrain ? WET.ripples(hq) : ''}`)
      .replace('#include <roughnessmap_fragment>', terrain ? `float roughnessFactor=${wet ? '.86' : '.98'};` : WET.rough(wet, hq)); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', (!terrain ? WET.reflect(wet, hq) : '#include <lights_fragment_maps>') + `
       #if NUM_SPOT_LIGHTS > 0
