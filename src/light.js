@@ -112,7 +112,7 @@ swap('cube_uv_reflection_fragment', 'texture2D( envMap, uv ).rgb', 'textureLod( 
 // Headlights: a bright band low over the road that fades out sideways and upwards, instead of a round spot. They are aimed far ahead: what is close to the car gets only what they spill, or banks beside the road would burn out white.
 swap('lights_pars_begin', /float angleCos = dot\( light\.direction, spotLight\.direction \);\s*float spotAttenuation = getSpotAttenuation\([^;]*;/, `
   vec3 bAx=-spotLight.direction,bSd=normalize(cross(bAx,viewMatrix[1].xyz)),bUp=cross(bSd,bAx); float bF=dot(-light.direction,bAx),bX=dot(-light.direction,bSd)/max(bF,.05),bY=dot(-light.direction,bUp)/max(bF,.05); bX*=bX; float bD=bY*bY; bY=bD*(bY>0.?1.:.3);
-  float bL=length(lVector), spotAttenuation=smoothstep(.05,.45,bF)*bL/(bL+11.)*(exp(-bX*14.-bD*130.)+.30*exp(-bX*2.1-bY*30.)*min(1.,bL/16.)+.045*exp(-bX*.9-bY*5.));`);
+  float bL=length(lVector), spotAttenuation=smoothstep(.05,.45,bF)*bL*bL/(bL*bL+150.)*(exp(-bX*14.-bD*130.)+.30*exp(-bX*2.1-bY*30.)*min(1.,bL/16.)+.045*exp(-bX*.9-bY*5.));`);
 
 const NEAR = 42, CAR = [3.1, 6.6], LOTS = 8, GO = 4.5; // GO: how far the car may be from the middle of the map before the next one is begun
 // What three.js takes for the map of a light. It draws into target, but the materials read its depth. The one colour is there only because there has to be one.
