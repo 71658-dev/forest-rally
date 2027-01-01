@@ -2,16 +2,16 @@
 import * as T from 'three';
 import { track } from './loading.js';
 import { W, smooth as ss, rng } from './stage.js';
-import { loadCrowd, buildCrowd } from './crowd.js';
+import { loadCrowd, buildCrowd, flashes } from './crowd.js';
 import { loadPlants, buildPlants, plantMaterial } from './plants.js';
-import { hk, crowds, landmarks } from './forest.js';
+import { hk, crowds, landmarks, fans } from './forest.js';
 import { trackside, stakesAndTape } from './trackside.js';
 import { picture, unpacked, rich } from './pictures.js';
 import { inTwo, starter, groundLater, RANK } from './detail.js';
 import { scenery } from './scenery.js';
 import { streams } from './stream.js';
 import { Stones } from './rocks.js';
-import { WET, rain } from './weather.js';
+import { WET, rain, patter } from './weather.js';
 import { DOME } from './light.js';
 import { GROUND, PARS, LIGHTS, SHADE } from './under.js';
 import { Skin, SURFACE, NET, net } from './skin.js';
@@ -22,7 +22,7 @@ export const LOOK = {
   dusk: { sun: 0xffc48e, sunI: 11, leaf: .58, dir: [-.70, .30, -.45], fog: 0xcfa888, fogD: .0034, amb: [0xb6c6dc, 0x7a6348, .85], env: .58, exp: .98, near: .55, dust: [.78, .62, .46], water: [.30, .27, .225], sky: .62,
     haze: [.96, .80, .61, .0019], puff: [.32, 1.0], cabin: 4, glow: [.80, .16], shaft: [.62, .46, .30], wind: .9, clouds: .68 },
   night: { sun: 0xa8c0ea, sunI: 1.2, dir: [.45, .50, -.4], fog: 0x0f1a30, fogD: .0060, amb: [0x4a689c, 0x222a38, 1.0], env: .30, exp: 1.3, near: .35, dust: [.17, .17, .19], water: [.030, .033, .036], sky: .05,
-    haze: [.16, .23, .36, .0022], puff: [.42, .20], cabin: 1.9, glow: [.42, .42], shaft: [.30, .40, .60], wind: .55 },
+    haze: [.16, .23, .36, .0022], puff: [.42, .20], cabin: 1.9, glow: [.48, .36], shaft: [.30, .40, .60], wind: .55 },
   // leaf: part of the sun that plants get. They stand in each other's shade, which is not worked out for them
   // near: how dark the shadows of small things close by are (film.js)
   // dust, water: their colours in the air; puff: how much of the light on them comes from everywhere, and from the sun (dust.js);
@@ -201,8 +201,8 @@ export function buildWorld(st, look, scene, hq, R) { // R: the renderer
     { const q = rng(st.def.seed * 5 + 3), { relief } = skin; for (let i = 0; i < (hq ? 9000 : 5200); i++) { const s = 6 + q() * (st.len - 20), a = Math.floor(s / 2), o = (q() * 2 - 1) * (st.half[a] + .5), l = relief.loose(s, o), b = q(), c = q(), d = q(); if (b > .10 + l) continue; const f = st.frame(s), x = f.x + Math.cos(f.th) * o, z = f.z - Math.sin(f.th) * o, R = (hq ? .018 : .012) + c ** 4 * .045; sets[6 + Math.floor(d * 4)].push([x, st.ground(x, z, a) + relief.at(s, o) + R * .1, z, R]); } } // the larger ones on the road, where gravel lies loose; those closer by are in gravel.js
     sets.forEach((l, k) => { const big = k < 6, cc = new Map(); for (const p of l) { const q = Math.floor(p[0] / (big ? 100 : 60)) + ',' + Math.floor(p[2] / (big ? 100 : 60)); (cc.get(q) || cc.set(q, []).get(q)).push(p); } const loose = []; for (const c of cc.values()) { if (!big) { for (const [x, y, z, R] of c) { M.compose(V.set(x, y, z), Q.setFromEuler(new T.Euler((r() - .5) * .5, r() * 6.28, (r() - .5) * .5)), Sc.set(R, R * (.8 + r() * .5), R)); loose.push({ x, z, R, m: M.toArray(), b: .7 + r() * .5 }); } continue; } c.forEach(([x, y, z, R]) => { M.compose(V.set(x, y, z), Q.setFromEuler(new T.Euler((r() - .5) * .5, r() * 6.28, (r() - .5) * .5)), Sc.set(R, R * (.8 + r() * .5), R)); stones.add(k, M, .7 + r() * .5, [.97, .92, .87]); }); } if (!big) up.push(pebbles(root, [chip(k - 5, 1), chip(k - 5, 0)], mp, loose)); });
   }
-  { // crowd behind tape
-    const people = [], posts = [], tape = []; for (const c of crowd) { const o0 = c.side * (W + 5.4); let prev = null; for (let k = -7; k <= 7; k++) { const i = Math.max(0, Math.min(st.N - 1, c.i + k)), p = st.beside(i, o0), y = st.ground(p[0], p[1], i); if (k % 2 == 0) { posts.push([p[0], y, p[1]]); if (prev) tape.push([prev, [p[0], y + .95, p[1]]]); prev = [p[0], y + .95, p[1]]; } }
+  const people = [], posts = [], tape = []; { // crowd behind tape
+    for (const c of crowd) { const o0 = c.side * (W + 5.4); let prev = null; for (let k = -7; k <= 7; k++) { const i = Math.max(0, Math.min(st.N - 1, c.i + k)), p = st.beside(i, o0), y = st.ground(p[0], p[1], i); if (k % 2 == 0) { posts.push([p[0], y, p[1]]); if (prev) tape.push([prev, [p[0], y + .95, p[1]]]); prev = [p[0], y + .95, p[1]]; } }
       const mine = []; let left = 12, tries = 0; while (left > 0 && tries++ < 60) { const n = Math.min(left, 1 + Math.floor(r() * 3.6)), s = c.i + (r() - .5) * 13, i = Math.max(0, Math.min(st.N - 2, Math.floor(s))), o = W + 6.0 + r() ** 1.5 * 3; // little groups of friends
         for (let e = 0; e < n; e++) { const oo = c.side * (o + (r() - .5) * .5), al = (s - i) * 2 + (e - (n - 1) / 2) * (.62 + r() * .18), [x0, z0] = st.beside(i, oo), x = x0 + Math.sin(st.T[i]) * al, z = z0 + Math.cos(st.T[i]) * al; if (mine.some(p => (p[0] - x) ** 2 + (p[2] - z) ** 2 < .30)) continue; mine.push([x, st.ground(x, z, i), z, Math.atan2(st.X[i] - x, st.Z[i] - z) + (r() - .5) * .5 - (e - (n - 1) / 2) * c.side * .22, .95 + r() * .09, r()]); left--; } } people.push(mine); }
     up.push(buildCrowd({ root, groups: people, hq }));
@@ -212,7 +212,9 @@ export function buildWorld(st, look, scene, hq, R) { // R: the renderer
   const near = (x, z, f) => { const a = Math.floor(x / 8), b = Math.floor(z / 8); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = hit.get(hk(a + i, b + j)); if (l) for (const h of l) f(h[0], h[1], h[2]); } };
   trackside({ env, root, lods, st, addHit, near, up, r, free: (x, z) => !cz.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 500) });
   scenery({ env, st, look, root, lods, hq, addHit, near, up, sites, crowd: crowd.map((c, i) => ({ ...c, x: cz[i][0], z: cz[i][1] })), stones }); streams({ env, st, root, lods, hq, ground: gm, rain: !!look.rain, stones, addHit }); up.push(stones.build(root, look.far || Infinity));
-  if (look.rain) rain({ root, up, TIME, look, hq });
+  { const all = fans(st, near), q = rng(st.def.seed * 43 + 1), posts = [], tape = []; for (const { tape: t } of all) if (t) { t.forEach((p, k) => { posts.push(p); if (k) tape.push([[t[k - 1][0], t[k - 1][1] + .95, t[k - 1][2]], [p[0], p[1] + .95, p[2]]]); }); } // with random numbers of their own
+    up.push(buildCrowd({ root, groups: all.map(f => f.people), hq })); stakesAndTape(A, root, posts, tape, up, q); up.push(flashes(root, [...people, ...all.map(f => f.people)], look)); }
+  if (look.rain) { rain({ root, up, TIME, look, hq }); if (rich(hq)) patter({ st, root, up, TIME, look, hq }); }
   if (look.bank) up.push((t, c, cam) => scene.fog.density = look.fogD * (1 + look.bank * Math.sin(cam.x * .019 + t * .04) * Math.sin(cam.z * .016 + 1)));
   const cut = look.far || Infinity;
   // Groups of the same tree or stone share their points on the chip, but each is told once where its own places are. Sharing the whole geometry too, they would tell the chip anew for every group in every picture.

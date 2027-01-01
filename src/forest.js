@@ -16,6 +16,20 @@ export function crowds(st) {
   return [st.crowd, st.crowd.map(c => st.beside(c.i, c.side * (W + 7.5)))];
 }
 
+// Smaller groups who watch from farther off: where cars land after a jump, by the fords and the bridges, and on top of the banks in corners. They take what room is left when all else has its place, so nothing has to give way to them.
+// near(x, z, f): calls f(x, z, radius) for all that stands close by. Gives the groups, each a list of [x, y, z, yaw, size, random number], and for those on level ground also the line of their tape
+export function fans(st, near) {
+  const q = rng(st.def.seed * 41 + 23), out = [], taken = st.crowd.map(c => st.beside(c.i, c.side * (W + 7.5))), { rise, brow } = st.side, want = [], clamp = i => Math.max(4, Math.min(st.N - 5, Math.round(i)));
+  for (const n of st.notes) if (n.jump) for (const sd of [-1, 1]) want.push([n.s + 40, sd, sd > 0 ? 6 : 4]); for (const f of st.fords) for (const sd of [-1, 1]) want.push([f.s + sd * 14, sd, 5]); for (const b of st.spans) want.push([b.s + 15, q() < .5 ? -1 : 1, 4]);
+  for (const n of st.notes) if (n.dir) for (const sd of [n.dir, -n.dir]) want.push([n.s + n.len * (.35 + .4 * q()), sd, 3 + Math.floor(q() * 4)]); for (let k = 0; k < 14; k++) want.push([90 + q() * (st.finish - 130), q() < .5 ? -1 : 1, 2]); // and a few who have found a place of their own
+  for (const [s, sd, size] of want) { const i = clamp(s / 2), j = (sd > 0 ? st.N : 0) + i, high = rise[j] > 1.3, [cx, cz] = st.beside(i, sd * (W + 8)); if (taken.some(([a, b]) => (a - cx) ** 2 + (b - cz) ** 2 < 34 * 34) || rise[j] < -1.2) continue; const mine = [];
+    for (let t = 0; t < 70 && mine.length < size; t++) { const k = clamp(i + (q() - .5) * 6), o = high ? brow[(sd > 0 ? st.N : 0) + k] + .7 + q() ** 1.5 * 2.6 : 7 + q() ** 1.4 * 3.2, a = (q() - .5) * 2, [x0, z0] = st.beside(k, sd * (W + o)), x = x0 - Math.sin(st.T[k]) * a, z = z0 - Math.cos(st.T[k]) * a, L = st.locate(x, z), y = st.land(x, z, k), e = L.e - W, F = st.streamAt(x, z), turn = q(), tall = q(), own = q();
+      if (e < (high ? 2.4 : 6.2) || Math.abs(L.s - s) > 24 || F.d < F.w + 1.6 || mine.some(p => (p[0] - x) ** 2 + (p[2] - z) ** 2 < .42) || Math.max(Math.abs(st.land(x + .5, z, k) - st.land(x - .5, z, k)), Math.abs(st.land(x, z + .5, k) - st.land(x, z - .5, k))) > .5) continue;
+      let clear = true; near(x, z, (a, b, r) => { if ((a - x) ** 2 + (b - z) ** 2 < (r + .6) ** 2) clear = false; }); if (clear) mine.push([x, y, z, Math.atan2(st.X[k] - x, st.Z[k] - z) + (turn - .5) * .7, .95 + tall * .09, own]); }
+    if (mine.length < 2) continue; taken.push([cx, cz]); out.push({ people: mine, tape: high ? null : [-3, -1, 1, 3].map(d => { const k = clamp(i + d), [x, z] = st.beside(k, sd * (W + 6)); return [x, st.land(x, z, k), z]; }) }); }
+  return out;
+}
+
 // ---------- buildings, chosen before the trees so that they get a clearing ----------
 export function landmarks(st, crowd) {
   const q = rng(st.def.seed * 13 + 3), out = [], far = (x, z, R) => crowd.every(([a, b]) => (a - x) ** 2 + (b - z) ** 2 > R * R) && out.every(p => (p.x - x) ** 2 + (p.z - z) ** 2 > 110 ** 2);

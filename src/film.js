@@ -115,7 +115,7 @@ export class Film {
     // Chips that share their memory with the processor take longer to write this down than to work it out: so it is packed as small as it goes, 16 bytes for each spot.
     this.look = mat(`layout(location=0) out highp vec4 l; layout(location=1) out highp vec4 m; layout(location=2) out highp vec4 n; layout(location=3) out highp vec2 w;
       uniform sampler2D tC,tS; uniform highp sampler2D tE; uniform mat4 uPrev,uPrevCar,uCar; uniform vec2 uPx,uK; uniform float uIn;
-      vec3 light(vec3 c,vec3 s){ c*=c; c/=max(1.-c,vec3(.004)); c=c*mix(s.r*s.b,1.,smoothstep(.8,3.,dot(c,vec3(.3,.6,.1))))+vec3(1.,.90,.74)*s.g; return sqrt(c/(1.+c)); }
+      vec3 light(vec3 c,vec3 s){ c*=c; c/=max(1.-c,vec3(.004)); c=c*mix(s.r*s.b,1.,smoothstep(.8,3.,dot(c,vec3(.3,.6,.1))))+vec3(1.,.95,.86)*s.g; return sqrt(c/(1.+c)); }
       void main(){ ivec2 c=ivec2(gl_FragCoord.xy);
         #define C(x,y) textureLodOffset(tC,v,0.,ivec2(x,y))
         #define D(x,y) textureLodOffset(tD,v,0.,ivec2(x,y)).r
@@ -177,7 +177,7 @@ export class Film {
     u.uP.value.set(e[0], e[5], e[8], e[9]);
     try { this.squeezed(() => { R.setRenderTarget(this.full); R.render(scene, cam); }); } finally { e[8] = e8; e[9] = e9; JIT.value.set([0, 0, 0, 1]); }
     u.tD.value = this.full.depthTexture; u.uNF.value.set(cam.near, cam.far); u.uIn.value = inside ? 1 : 0; u.uT.value = t; u.uTurn.value = this.turn * .61803 % 1; u.uShut.value = still || jump || !(dt > 0) ? 0 : Math.min(.4, 1 / 150 / dt); // the shutter is open for 1/150 s, so that the verge rushes by and can still be seen
-    if (beam) { u.uLamp.value.setFromMatrixPosition(beam.matrixWorld).applyMatrix4(V); u.uAim.value.setFromMatrixPosition(beam.target.matrixWorld).applyMatrix4(V).sub(u.uLamp.value).normalize(); u.uUp.value.set(0, 1, 0).transformDirection(V); u.uSide.value.crossVectors(u.uAim.value, u.uUp.value).normalize(); u.uUp.value.crossVectors(u.uSide.value, u.uAim.value); } u.uBeam.value = beam ? .55 : 0;
+    if (beam) { u.uLamp.value.setFromMatrixPosition(beam.matrixWorld).applyMatrix4(V); u.uAim.value.setFromMatrixPosition(beam.target.matrixWorld).applyMatrix4(V).sub(u.uLamp.value).normalize(); u.uUp.value.set(0, 1, 0).transformDirection(V); u.uSide.value.crossVectors(u.uAim.value, u.uUp.value).normalize(); u.uUp.value.crossVectors(u.uSide.value, u.uAim.value); } u.uBeam.value = beam ? .42 : 0;
     { const m = this.mist, P = this.puffs, any = this.air(cam, m.height); u.uAir.value = any ? 1 : 0; if (any) { P.u.tD.value = u.tD.value; P.u.uNF.value.copy(u.uNF.value); P.u.uDot.value.x = this.w / m.width; const a = R.getClearAlpha(); R.setClearAlpha(0); R.setRenderTarget(m); R.render(P.scene, cam); R.setClearAlpha(a); u.tP.value = m.texture; } }
     this.p.set(...sun).normalize().transformDirection(V); u.uSunV.value.set(this.p.x, this.p.y, this.p.z, sun[3]);
     this.pass(this.shade, this.a); u.tS.value = this.a.texture; u.uBlur.value.set(u.uPx.value.x * 2.6, 0); this.pass(this.soft, this.b); u.tS.value = this.b.texture; u.uBlur.value.set(0, u.uPx.value.y * 2.6); this.pass(this.soft, this.a); u.tS.value = this.a.texture;

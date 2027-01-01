@@ -109,10 +109,10 @@ export function surround(R, env) {
   if (surround.check) { let e = 0, n = 0; for (let i = 0; i < w * h; i++) { const y = 1 - (2 * i + 1) / (w * h), a = i * 2.39996323, r = Math.sqrt(1 - y * y), x = Math.cos(a) * r, z = Math.sin(a) * r, b = [1, x, y, z, x * y, y * z, z * x, y * y, x * x - z * z]; for (let c = 0; c < 3; c++) { let v = 0; for (let j = 0; j < 9; j++) v += b[j] * AROUND[j * 3 + c]; e = Math.max(e, Math.abs(v - px[i * 4 + c])); n += px[i * 4 + c]; } } console.log('surround worst', e.toFixed(4), 'mean', (n / w / h / 3).toFixed(4)); }
 }
 swap('cube_uv_reflection_fragment', 'texture2D( envMap, uv ).rgb', 'textureLod( envMap, uv, 0. ).rgb'); // has one level only; read like this, the choice above stays a real one on Windows
-// Headlights: a bright band low over the road that fades out sideways and upwards, instead of a round spot.
+// Headlights: a bright band low over the road that fades out sideways and upwards, instead of a round spot. They are aimed far ahead: what is close to the car gets only what they spill, or banks beside the road would burn out white.
 swap('lights_pars_begin', /float angleCos = dot\( light\.direction, spotLight\.direction \);\s*float spotAttenuation = getSpotAttenuation\([^;]*;/, `
   vec3 bAx=-spotLight.direction,bSd=normalize(cross(bAx,viewMatrix[1].xyz)),bUp=cross(bSd,bAx); float bF=dot(-light.direction,bAx),bX=dot(-light.direction,bSd)/max(bF,.05),bY=dot(-light.direction,bUp)/max(bF,.05); bX*=bX; float bD=bY*bY; bY=bD*(bY>0.?1.:.3);
-  float spotAttenuation=smoothstep(.05,.45,bF)*(exp(-bX*16.-bD*130.)+.22*exp(-bX*2.4-bY*32.)*min(1.,length(lVector)/16.)+.035*exp(-bX*.9-bY*5.));`);
+  float bL=length(lVector), spotAttenuation=smoothstep(.05,.45,bF)*bL/(bL+11.)*(exp(-bX*14.-bD*130.)+.30*exp(-bX*2.1-bY*30.)*min(1.,bL/16.)+.045*exp(-bX*.9-bY*5.));`);
 
 const NEAR = 42, CAR = [3.1, 6.6], LOTS = 8, GO = 4.5; // GO: how far the car may be from the middle of the map before the next one is begun
 // What three.js takes for the map of a light. It draws into target, but the materials read its depth. The one colour is there only because there has to be one.
