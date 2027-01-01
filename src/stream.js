@@ -34,7 +34,7 @@ function waterMaterial(A, TIME, hq, rain) {
         float n=texture(tN,vec3(p*vec2(.13,.83)+bend*.8,3.)).b*.6+texture(tN,vec3(q*vec2(.39,1.7)+bend.yx*1.4+.2,2.)).b*.5+bend.x*.16; /* drawn out along the current */ foam=smoothstep(.80-.42*vS.w,1.10-.36*vS.w,n)*smoothstep(.0,.25,vS.w)+.35*smoothstep(.035,.0,deep)*smoothstep(.5,.8,n); foam=min(foam,.7); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.35,.32),foam);`)
       .replace('#include <normal_fragment_maps>', `vec3 gT=(viewMatrix*vec4(vF.x,0.,vF.y,0.)).xyz, gB=(viewMatrix*vec4(-vF.y,0.,vF.x,0.)).xyz; normal=normalize(normal+(gT*rip.x+gB*rip.y)*.34);${rain ? WET.ripples(hq).replaceAll('vDist', 'length(vViewPosition)') : ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.07,.8,foam);')
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nmaterial.specularColor=vec3(.05); radiance=mix(radiance,forest(radiance,inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix)),.85);' + LIGHTS('vW')).replace('#include <aomap_fragment>', SHADE('vW')); };
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nmaterial.specularColor=vec3(.05); radiance=mix(radiance,mirrored(radiance,geometryViewDir,geometryNormal,vWay),.92);' + LIGHTS('vW')).replace('#include <aomap_fragment>', SHADE('vW')); };
   m.customProgramCacheKey = () => 'stream' + hq + rain; return m;
 }
 

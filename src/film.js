@@ -66,6 +66,22 @@ export const FINE = { value: 0 };
 export const brief = m => Object.assign(m, { blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor });
 // The same for thin lines, like rain: alpha has four steps only, so a faint drop would leave it as it was. Here any drop takes all of it.
 export const swift = m => Object.assign(brief(m), { blendDstAlpha: T.ZeroFactor });
+
+// ---------- what water mirrors ----------
+// Water shows what really stands behind it: the ray that it throws back is followed through the last picture until it goes behind something there. In fine quality only, as it takes a picture that is kept and knows its distances.
+// uBack: from metres around the camera to a place in the last picture; uBackCar: the same for what goes along with the car; uCarAt: where that is; w: 1 if there is a last picture.
+export const BACK = { tBack: { value: null }, tFar: { value: null }, uBack: { value: new T.Matrix4() }, uBackCar: { value: new T.Matrix4() }, uCarAt: { value: new T.Vector4() } };
+export const BEHIND = `uniform sampler2D tBack; uniform highp sampler2D tFar; uniform mat4 uBack,uBackCar; uniform vec4 uCarAt;
+  vec4 shown(vec2 u){ vec2 e=abs(u-.5); vec3 c=textureLod(tBack,u,0.).rgb; c*=c; return vec4(min(c/max(1.-c,vec3(.004)),vec3(40.)),smoothstep(.5,.44,max(e.x,e.y))); }
+  // p: metres from the camera, r: the way of the ray. alpha: 0 where the last picture does not tell
+  vec4 behind(vec3 p,vec3 r){ if(uCarAt.w<.5) return vec4(0.); bool own=distance(p,uCarAt.xyz)<5.; /* what is mirrored there is the car */ mat4 m=own?uBackCar:uBack; vec4 a=m*vec4(p,1.), d=m*vec4(r,0.), q; vec2 u, n=vec2(textureSize(tFar,0)); float z, t0=0., t=.09*(1.+.27*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+uJit.y));
+    for(int i=0;i<30;i++){ q=a+d*t; if(q.w<.3) break; u=q.xy/q.w*.5+.5; if(max(abs(u.x-.5),abs(u.y-.5))>.5) break; z=texelFetch(tFar,ivec2(u*n),0).a;
+      if(q.w>z*1.002+.02){ float lo=t0, hi=t; for(int k=0;k<5;k++){ float c=.5*(lo+hi); q=a+d*c; z=texelFetch(tFar,ivec2((q.xy/q.w*.5+.5)*n),0).a; if(q.w>z*1.002+.02) hi=c; else lo=c; }
+        q=a+d*hi; u=q.xy/q.w*.5+.5; z=texelFetch(tFar,ivec2(u*n),0).a; if(q.w-z<(own?3.:.15+.03*z)+2.*(hi-lo)) return shown(u); } // or else it only passes behind something thin
+      t0=t; t*=1.27; }
+    if(d.w>0.){ u=d.xy/d.w*.5+.5; if(max(abs(u.x-.5),abs(u.y-.5))<.5&&texelFetch(tFar,ivec2(u*n),0).a>45.) return shown(u); } // nothing in its way: the sky, or the woods far off
+    return vec4(0.); }
+`;
 const AIR = .6; // points of the layer of dust and water for each one drawn, along a side: what rushes by is soft anyway
 const MORE = 1.7; // points on the screen for each one drawn, along a side
 
@@ -99,7 +115,7 @@ export class Film {
     // Chips that share their memory with the processor take longer to write this down than to work it out: so it is packed as small as it goes, 16 bytes for each spot.
     this.look = mat(`layout(location=0) out highp vec4 l; layout(location=1) out highp vec4 m; layout(location=2) out highp vec4 n; layout(location=3) out highp vec2 w;
       uniform sampler2D tC,tS; uniform highp sampler2D tE; uniform mat4 uPrev,uPrevCar,uCar; uniform vec2 uPx,uK; uniform float uIn;
-      vec3 light(vec3 c,vec3 s){ c*=c; c/=max(1.-c,vec3(.004)); c=c*mix(s.r*s.b,1.,smoothstep(.8,3.,dot(c,vec3(.3,.6,.1))))+vec3(1.,.90,.74)*s.g; return sqrt(c/(1.+c)); }
+      vec3 light(vec3 c,vec3 s){ c*=c; c/=max(1.-c,vec3(.004)); c=c*mix(s.r*s.b,1.,smoothstep(.8,3.,dot(c,vec3(.3,.6,.1))))+vec3(1.,.95,.86)*s.g; return sqrt(c/(1.+c)); }
       void main(){ ivec2 c=ivec2(gl_FragCoord.xy);
         #define C(x,y) textureLodOffset(tC,v,0.,ivec2(x,y))
         #define D(x,y) textureLodOffset(tD,v,0.,ivec2(x,y)).r
@@ -135,7 +151,7 @@ export class Film {
   }
   // part: how many points are drawn along a side for each one that the canvas could have at most
   fit() { const { x: X, y: Y } = this.R.getDrawingBufferSize(this.size), x = Math.max(2, Math.round(X * this.part)), y = Math.max(2, Math.round(Y * this.part)), u = this.u;
-    if (this.w !== x || this.h !== y) { this.drop(); this.w = x; this.h = y;
+    if (this.w !== x || this.h !== y) { this.drop(); this.w = x; this.h = y; this.blank = true; // no distances of a last picture yet
       const scene = () => Object.assign(new T.WebGLRenderTarget(x, y, { type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2', colorSpace: T.LinearSRGBColorSpace, depthTexture: new T.DepthTexture(x, y, T.UnsignedIntType) }), { isXRRenderTarget: true }); /* three.js then uses the tone curve here too */ this.full = scene(); this.other = scene(); const half = () => new T.WebGLRenderTarget(Math.ceil(x / 2), Math.ceil(y / 2), { type: T.HalfFloatType, depthBuffer: false }); this.a = half(); this.b = half(); this.mist = new T.WebGLRenderTarget(Math.ceil(x * AIR), Math.ceil(y * AIR), { type: T.HalfFloatType, depthBuffer: false }); this.g = new T.WebGLRenderTarget(x, y, { count: 4, type: T.HalfFloatType, depthBuffer: false }); Object.assign(this.g.textures[0], { type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2' }); this.g.textures[1].type = this.g.textures[2].type = T.UnsignedByteType; this.g.textures[3].format = T.RGFormat; [u.tL.value, u.tM.value, u.tN.value, u.tW.value] = this.g.textures; u.uPx.value.set(1 / x, 1 / y); }
     if (this.W !== X || this.H !== Y) { for (const h of this.kept || []) h.dispose(); this.W = X; this.H = Y; const all = () => new T.WebGLRenderTarget(X, Y, { type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2', depthBuffer: false }); this.kept = [all(), all()]; u.uPo.value.set(1 / X, 1 / Y); this.fresh = true; } }
   drop() { for (const k of ['full', 'other', 'a', 'b', 'mist', 'g']) { this[k]?.depthTexture?.dispose(); this[k]?.dispose(); this[k] = null; } }
@@ -155,12 +171,13 @@ export class Film {
     const R = this.R, u = this.u; if (!this.ok) { this.plain(scene, cam); return; } this.flat?.dispose(); this.flat = null; this.fit(); LINES.value = this.h;
     // each picture is moved by a part of a point, in an order that soon has every place covered
     const e = cam.projectionMatrix.elements, V = cam.matrixWorldInverse, e8 = e[8], e9 = e[9], now = this.p.setFromMatrixPosition(cam.matrixWorld), jump = now.distanceTo(this.pos) > 6; this.pos.copy(now); this.turn = (this.turn + 1) % 24; const jx = halton(this.turn + 1, 2) - .5, jy = halton(this.turn + 1, 3) - .5; if (jump || inside !== this.wasIn) this.fresh = true; this.wasIn = inside;
+    { const o = this.m.makeTranslation(now.x, now.y, now.z), ready = !this.fresh && !this.blank && this.kept?.[1] && this.a; BACK.uBack.value.multiplyMatrices(this.last, o); BACK.uBackCar.value.copy(car.matrixWorld).invert().multiply(o).premultiply(this.lastCar); const c = car.matrixWorld.elements; BACK.uCarAt.value.set(inside ? 1e6 : c[12] - now.x, c[13] - now.y, c[14] - now.z, ready ? 1 : 0); this.blank = false; BACK.tBack.value = ready ? this.kept[1].texture : null; BACK.tFar.value = ready ? this.a.texture : null; }
     u.uPrev.value.multiplyMatrices(this.last, cam.matrixWorld); this.last.multiplyMatrices(cam.projectionMatrix, V); u.uCar.value.copy(car.matrixWorld).invert().multiply(cam.matrixWorld); u.uPrevCar.value.multiplyMatrices(this.lastCar, u.uCar.value); this.lastCar.multiplyMatrices(this.last, car.matrixWorld);
     const more = Math.log2(this.w / this.W) - .4; JIT.value.set([1, this.turn * .61803 % 1, more, 2 ** more]); e[8] = e8 + 2 * jx / this.w; e[9] = e9 + 2 * jy / this.h; u.uK.value.copy(u.uJ.value); u.uJ.value.set(-jx / this.w, -jy / this.h); u.tE.value = this.full.depthTexture; [this.full, this.other] = [this.other, this.full]; // the last picture's distances are kept for one more
     u.uP.value.set(e[0], e[5], e[8], e[9]);
     try { this.squeezed(() => { R.setRenderTarget(this.full); R.render(scene, cam); }); } finally { e[8] = e8; e[9] = e9; JIT.value.set([0, 0, 0, 1]); }
     u.tD.value = this.full.depthTexture; u.uNF.value.set(cam.near, cam.far); u.uIn.value = inside ? 1 : 0; u.uT.value = t; u.uTurn.value = this.turn * .61803 % 1; u.uShut.value = still || jump || !(dt > 0) ? 0 : Math.min(.4, 1 / 150 / dt); // the shutter is open for 1/150 s, so that the verge rushes by and can still be seen
-    if (beam) { u.uLamp.value.setFromMatrixPosition(beam.matrixWorld).applyMatrix4(V); u.uAim.value.setFromMatrixPosition(beam.target.matrixWorld).applyMatrix4(V).sub(u.uLamp.value).normalize(); u.uUp.value.set(0, 1, 0).transformDirection(V); u.uSide.value.crossVectors(u.uAim.value, u.uUp.value).normalize(); u.uUp.value.crossVectors(u.uSide.value, u.uAim.value); } u.uBeam.value = beam ? .55 : 0;
+    if (beam) { u.uLamp.value.setFromMatrixPosition(beam.matrixWorld).applyMatrix4(V); u.uAim.value.setFromMatrixPosition(beam.target.matrixWorld).applyMatrix4(V).sub(u.uLamp.value).normalize(); u.uUp.value.set(0, 1, 0).transformDirection(V); u.uSide.value.crossVectors(u.uAim.value, u.uUp.value).normalize(); u.uUp.value.crossVectors(u.uSide.value, u.uAim.value); } u.uBeam.value = beam ? .42 : 0;
     { const m = this.mist, P = this.puffs, any = this.air(cam, m.height); u.uAir.value = any ? 1 : 0; if (any) { P.u.tD.value = u.tD.value; P.u.uNF.value.copy(u.uNF.value); P.u.uDot.value.x = this.w / m.width; const a = R.getClearAlpha(); R.setClearAlpha(0); R.setRenderTarget(m); R.render(P.scene, cam); R.setClearAlpha(a); u.tP.value = m.texture; } }
     this.p.set(...sun).normalize().transformDirection(V); u.uSunV.value.set(this.p.x, this.p.y, this.p.z, sun[3]);
     this.pass(this.shade, this.a); u.tS.value = this.a.texture; u.uBlur.value.set(u.uPx.value.x * 2.6, 0); this.pass(this.soft, this.b); u.tS.value = this.b.texture; u.uBlur.value.set(0, u.uPx.value.y * 2.6); this.pass(this.soft, this.a); u.tS.value = this.a.texture;

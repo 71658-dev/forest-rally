@@ -6,6 +6,7 @@
 //   far   the trees and the land of the whole stage, drawn once when the stage is built
 //   car   the car alone, from a simplified model, drawn every frame; in fine quality also the loose stones around it
 import * as T from 'three';
+import { cloud, CLOUD } from './wind.js';
 
 const swap = (name, from, to) => { const s = T.ShaderChunk[name], r = s.replace(from, to); if (r === s) throw new Error('three.js shader changed: ' + name); T.ShaderChunk[name] = r; };
 swap('shadowmap_pars_fragment', /#endif\s*$/, `
@@ -15,8 +16,9 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
   // The mean over 3 x 3 such places, as PCFSoftShadowMap of three.js has it, from four readings: two neighbours at a time, nearer to the one that counts more.
   float wideCompare(highp sampler2DShadow m,vec2 size,vec3 p){ vec2 q=p.xy*size-.5,f=fract(q),b=floor(q)+.5,v=2.-f,w=1.+f; vec4 u=vec4(b-1.+1./v,b+1.+f/w)/size.xyxy; // points -1 and 0 weigh 1-f and 1, points 1 and 2 weigh 1 and f
     return (v.y*(v.x*texture(m,vec3(u.xy,p.z))+w.x*texture(m,vec3(u.zy,p.z)))+w.y*(v.x*texture(m,vec3(u.xw,p.z))+w.x*texture(m,vec3(u.zw,p.z))))/9.; }
+  uniform float uDim; // how much of the sun the clouds take away; vSunAt.w: 1 in the middle of the shadow of one
   float sunSeen(){
-    vec3 a=vSunAt,b=a*uSunMaps[0]+uSunMaps[1],c=a*uSunMaps[2]+uSunMaps[3]; float off=directionalLightShadows[2].shadowBias;
+    vec3 a=vSunAt.xyz,b=a*uSunMaps[0]+uSunMaps[1],c=a*uSunMaps[2]+uSunMaps[3]; float off=directionalLightShadows[2].shadowBias;
     #ifdef RELIEF
     c-=uSunMaps[4]; off*=.15; // the road throws no shadow on that map, so it need not keep clear of its own: stones two fingers high shade it
     #endif
@@ -36,14 +38,14 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
 #endif`);
 swap('shadowmap_pars_fragment', 'uniform sampler2D directionalShadowMap[', 'uniform highp sampler2DShadow directionalShadowMap[');
 // The three maps look along the same sun, so the place of a spot on one of them tells its place on the others: far less to hand over from the corners of a triangle to each spot in it.
-const MAPS = new Float32Array(15), COORD = 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', ONE = u => `\n#if NUM_DIR_LIGHT_SHADOWS == 3\nvarying highp vec3 vSunAt;${u}\n#else\n${COORD}\n#endif\n`;
-swap('shadowmap_pars_vertex', COORD, ONE('')); swap('shadowmap_pars_fragment', COORD, ONE(' uniform highp vec3 uSunMaps[5];'));
+const OVER = new Float32Array(4), DIM = { value: 0 }, MAPS = new Float32Array(15), COORD = 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', ONE = u => `\n#if NUM_DIR_LIGHT_SHADOWS == 3\nvarying highp vec4 vSunAt;${u}\n#else\n${COORD}\n#endif\n`;
+swap('shadowmap_pars_vertex', COORD, ONE(` uniform highp vec3 uSunMaps[5]; uniform highp vec4 uCloud; uniform float uDim; ${CLOUD}`)); /* uCloud: the shadows of clouds lie across the light like the far map does. They are wide and soft, so the corners of things are enough to tell them */ swap('shadowmap_pars_fragment', COORD, ONE(' uniform highp vec3 uSunMaps[5];'));
 swap('shadowmap_vertex', /#pragma unroll_loop_start\s*for \( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i \+\+ \) \{[\s\S]*?#pragma unroll_loop_end/, m => `#if NUM_DIR_LIGHT_SHADOWS == 3
-  vSunAt=(directionalShadowMatrix[0]*(worldPosition+vec4(shadowWorldNormal*directionalLightShadows[0].shadowNormalBias,0.))).xyz;
+  vSunAt=vec4((directionalShadowMatrix[0]*(worldPosition+vec4(shadowWorldNormal*directionalLightShadows[0].shadowNormalBias,0.))).xyz,0.); if(uDim>0.) vSunAt.w=cloud((vSunAt.xyz*uSunMaps[0]+uSunMaps[1]).xy*uCloud.xy+uCloud.zw);
 #else
 ${m}
 #endif`);
-for (const k of ['standard', 'physical', 'lambert', 'phong', 'shadow']) if (T.ShaderLib[k]) T.ShaderLib[k].uniforms.uSunMaps = { value: MAPS };
+for (const k of ['standard', 'physical', 'lambert', 'phong', 'shadow']) if (T.ShaderLib[k]) Object.assign(T.ShaderLib[k].uniforms, { uSunMaps: { value: MAPS }, uCloud: { value: OVER }, uDim: DIM });
 function maps(ls) { const a = ls[0].shadow.matrix.elements; ls.slice(1).forEach((l, k) => { const b = l.shadow.matrix.elements; for (let i = 0; i < 3; i++) { let c = i; for (const q of [i + 4, i + 8]) if (Math.abs(a[q]) > Math.abs(a[c])) c = q; const f = a[c] ? b[c] / a[c] : 0; MAPS[k * 6 + i] = f; MAPS[k * 6 + 3 + i] = b[12 + i] - f * a[12 + i]; if (k) MAPS[12 + i] = b[4 + i] * .032; } }); } // the last three: 3 cm upwards on the map of the car
 swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma unroll_loop_end/, `
   vec3 lampLight=reflectedLight.directDiffuse; // what the headlights gave, for plants that treat it apart from the sun
@@ -52,6 +54,7 @@ swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma
   #endif
   DirectionalLight directionalLight=directionalLights[0]; getDirectionalLightInfo(directionalLight,directLight);
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3
+  directLight.color*=1.-uDim*vSunAt.w;
   if(receiveShadow) directLight.color*=sunSeen();
   #endif
   #ifdef RELIEF
@@ -106,10 +109,10 @@ export function surround(R, env) {
   if (surround.check) { let e = 0, n = 0; for (let i = 0; i < w * h; i++) { const y = 1 - (2 * i + 1) / (w * h), a = i * 2.39996323, r = Math.sqrt(1 - y * y), x = Math.cos(a) * r, z = Math.sin(a) * r, b = [1, x, y, z, x * y, y * z, z * x, y * y, x * x - z * z]; for (let c = 0; c < 3; c++) { let v = 0; for (let j = 0; j < 9; j++) v += b[j] * AROUND[j * 3 + c]; e = Math.max(e, Math.abs(v - px[i * 4 + c])); n += px[i * 4 + c]; } } console.log('surround worst', e.toFixed(4), 'mean', (n / w / h / 3).toFixed(4)); }
 }
 swap('cube_uv_reflection_fragment', 'texture2D( envMap, uv ).rgb', 'textureLod( envMap, uv, 0. ).rgb'); // has one level only; read like this, the choice above stays a real one on Windows
-// Headlights: a bright band low over the road that fades out sideways and upwards, instead of a round spot.
+// Headlights: a bright band low over the road that fades out sideways and upwards, instead of a round spot. They are aimed far ahead: what is close to the car gets only what they spill, or banks beside the road would burn out white.
 swap('lights_pars_begin', /float angleCos = dot\( light\.direction, spotLight\.direction \);\s*float spotAttenuation = getSpotAttenuation\([^;]*;/, `
   vec3 bAx=-spotLight.direction,bSd=normalize(cross(bAx,viewMatrix[1].xyz)),bUp=cross(bSd,bAx); float bF=dot(-light.direction,bAx),bX=dot(-light.direction,bSd)/max(bF,.05),bY=dot(-light.direction,bUp)/max(bF,.05); bX*=bX; float bD=bY*bY; bY=bD*(bY>0.?1.:.3);
-  float spotAttenuation=smoothstep(.05,.45,bF)*(exp(-bX*16.-bD*130.)+.22*exp(-bX*2.4-bY*32.)*min(1.,length(lVector)/16.)+.035*exp(-bX*.9-bY*5.));`);
+  float bL=length(lVector), spotAttenuation=smoothstep(.05,.45,bF)*bL*bL/(bL*bL+150.)*(exp(-bX*14.-bD*130.)+.30*exp(-bX*2.1-bY*30.)*min(1.,bL/16.)+.045*exp(-bX*.9-bY*5.));`);
 
 const NEAR = 42, CAR = [3.1, 6.6], LOTS = 8, GO = 4.5; // GO: how far the car may be from the middle of the map before the next one is begun
 // What three.js takes for the map of a light. It draws into target, but the materials read its depth. The one colour is there only because there has to be one.
@@ -188,6 +191,10 @@ export class Shadows {
     const pad = [70, 40, 150], c = this.far.shadow.camera, half = k => (hi[k] - lo[k]) / 2 + pad[k]; Object.assign(c, { left: -half(0), right: half(0), top: half(1), bottom: -half(1), near: 1, far: 1 + 2 * half(2) }); c.updateProjectionMatrix();
     this.far.target.position.set(0, 0, 0); ax.forEach((a, k) => this.far.target.position.addScaledVector(a, (hi[k] + lo[k]) / 2)); this.far.position.copy(this.far.target.position).addScaledVector(this.dir, half(2) + 1); this.reset();
   }
+  // The clouds drift on. dim: how much of the sun they take away
+  drift(t, dim) { const c = this.far.shadow.camera; DIM.value = dim; OVER.set([(c.right - c.left) / 36, (c.top - c.bottom) / 36, t * .25 + 9.62, t * .08 + 13.78]); } // begun where both stages get some of it, and more of the sun
+  // How much of the sun the clouds let through to a place
+  through(x, y, z) { const e = this.far.shadow.matrix.elements; return 1 - DIM.value * (DIM.value && cloud((e[0] * x + e[4] * y + e[8] * z + e[12]) * OVER[0] + OVER[2], (e[1] * x + e[5] * y + e[9] * z + e[13]) * OVER[1] + OVER[3])); }
   follow(x, y, z, yaw, dt) {
     const v = this.v.set(x - Math.sin(yaw) * 16, y, z - Math.cos(yaw) * 16), go = this.go.subVectors(v, this.was), d = go.length(), jump = this.at.x > 1e8 || d > 15; this.was.copy(v); this.age += dt;
     if (jump) { this.at.copy(v); this.begin(); this.todo = LOTS; }

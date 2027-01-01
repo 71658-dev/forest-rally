@@ -40,12 +40,12 @@ export class Glow {
   free() { this.lv?.forEach(r => r.dispose()); this.ray?.dispose(); this.w = 0; }
   compile(rt) { const R = this.R; return [this.bright, this.down, this.up, this.rays].map(m => { this.quad.material = m; R.setRenderTarget(rt); return R.compileAsync(this.scene, this.cam); }); } // ahead of the first picture
   pass(m, to, src) { if (src) { m.uniforms.t.value = src; const i = src.image; m.uniforms.p?.value.set(1 / i.width, 1 / i.height); } this.quad.material = m; this.R.setRenderTarget(to); this.R.render(this.scene, this.cam); }
-  draw(cam, look, amount, from, u) { // from: the picture before the lens (film.js), whose settings u then hold the glow
+  draw(cam, look, amount, from, u, sunny = 1) { // from: the picture before the lens (film.js), whose settings u then hold the glow; sunny: less when a cloud is before the sun
     const R = this.R, { lv, s } = (this.fit(), this), w = this.up.uniforms.w.value, end = this.end ||= new T.Vector4(), auto = R.autoClear, a = look.glow[1] * amount; R.autoClear = false; this.bright.uniforms.tT.value = u.tT.value;
     this.bright.uniforms.k.value = look.glow[0]; this.pass(this.bright, lv[0], from); for (let i = 1; i < lv.length; i++) this.pass(this.down, lv[i], lv[i - 1].texture);
     // the sun's place on the screen; the shafts fade out as it leaves the picture
     s.set(...look.dir).normalize().transformDirection(cam.matrixWorldInverse); const front = -s.z; let k = 0; if (front > .05) { s.applyMatrix4(cam.projectionMatrix); const out = Math.max(Math.abs(s.x), Math.abs(s.y)); k = 1 - Math.min(1, Math.max(0, (out - .9) / .7)); s.set(s.x / 2 + .5, s.y / 2 + .5, 0); }
-    s.z = k * k * (3 - 2 * k); const sh = look.shaft; if (s.z > 0 && (sh[0] > 0 || sh[1] > 0 || sh[2] > 0)) { this.rays.uniforms.asp.value = this.w / this.h; this.pass(this.rays, this.ray, lv[1].texture); end.set(sh[0] * amount, sh[1] * amount, sh[2] * amount, a); } else end.set(0, 0, 0, a);
+    s.z = k * k * (3 - 2 * k); const sh = look.shaft; if (s.z > 0 && (sh[0] > 0 || sh[1] > 0 || sh[2] > 0)) { this.rays.uniforms.asp.value = this.w / this.h; this.pass(this.rays, this.ray, lv[1].texture); end.set(sh[0] * amount * sunny, sh[1] * amount * sunny, sh[2] * amount * sunny, a); } else end.set(0, 0, 0, a);
     this.up.uniforms.r.value = this.ray.texture; for (let i = lv.length - 1; i > 0; i--) { if (i > 1) w.set(0, 0, 0, 1); else w.copy(end); this.pass(this.up, lv[i - 1], lv[i].texture); }
     u.tG.value = lv[0].texture; R.autoClear = auto;
   }
