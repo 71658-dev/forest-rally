@@ -20,7 +20,7 @@ import { BLOW } from './wind.js';
 
 export const LOOK = {
   dusk: { sun: 0xffc48e, sunI: 11, leaf: .58, dir: [-.70, .30, -.45], fog: 0xcfa888, fogD: .0034, amb: [0xb6c6dc, 0x7a6348, .85], env: .58, exp: .98, near: .55, lit: [.05, .13], dust: [.78, .62, .46], water: [.30, .27, .225], sky: .62,
-    haze: [.96, .80, .61, .0019], puff: [.32, 1.0], cabin: 4, glow: [.80, .16], shaft: [.42, .31, .20], rays: [1.3, 70, .006], wind: .9, clouds: .68 },
+    haze: [.96, .80, .61, .0019], puff: [.32, 1.0], cabin: 4, glow: [.80, .16], shaft: [.42, .31, .20], rays: [.7, 70, .006], wind: .9, clouds: .68 },
   night: { sun: 0xa8c0ea, sunI: 1.2, dir: [.45, .50, -.4], fog: 0x0f1a30, fogD: .0060, amb: [0x4a689c, 0x222a38, 1.0], env: .30, exp: 1.3, near: .35, dust: [.17, .17, .19], water: [.030, .033, .036], sky: .05,
     haze: [.16, .23, .36, .0022], puff: [.42, .20], cabin: 1.9, glow: [.48, .36], shaft: [.30, .40, .60], wind: .55 },
   // leaf: part of the sun that plants get. They stand in each other's shade, which is not worked out for them
