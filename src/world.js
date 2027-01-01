@@ -16,21 +16,23 @@ import { DOME } from './light.js';
 import { GROUND, PARS, LIGHTS, SHADE } from './under.js';
 import { Skin, SURFACE, NET, net } from './skin.js';
 import { Gravel } from './gravel.js';
+import { BLOW } from './wind.js';
 
 export const LOOK = {
   dusk: { sun: 0xffc48e, sunI: 11, leaf: .58, dir: [-.70, .30, -.45], fog: 0xcfa888, fogD: .0034, amb: [0xb6c6dc, 0x7a6348, .85], env: .58, exp: .98, near: .55, dust: [.78, .62, .46], water: [.30, .27, .225], sky: .62,
-    haze: [.96, .80, .61, .0019], puff: [.32, 1.0], cabin: 4, glow: [.80, .16], shaft: [.62, .46, .30] },
+    haze: [.96, .80, .61, .0019], puff: [.32, 1.0], cabin: 4, glow: [.80, .16], shaft: [.62, .46, .30], wind: .9, clouds: .68 },
   night: { sun: 0xa8c0ea, sunI: 1.2, dir: [.45, .50, -.4], fog: 0x0f1a30, fogD: .0060, amb: [0x4a689c, 0x222a38, 1.0], env: .30, exp: 1.3, near: .35, dust: [.17, .17, .19], water: [.030, .033, .036], sky: .05,
-    haze: [.16, .23, .36, .0022], puff: [.42, .20], cabin: 1.9, glow: [.42, .42], shaft: [.30, .40, .60] },
+    haze: [.16, .23, .36, .0022], puff: [.42, .20], cabin: 1.9, glow: [.42, .42], shaft: [.30, .40, .60], wind: .55 },
   // leaf: part of the sun that plants get. They stand in each other's shade, which is not worked out for them
   // near: how dark the shadows of small things close by are (film.js)
   // dust, water: their colours in the air; puff: how much of the light on them comes from everywhere, and from the sun (dust.js);
   // hills: how thick the mist between them is, 1 where it is not given; sky: how bright its picture is (tools/blender/pack.py); rise: how far up the haze of the horizon reaches, and how thick;
   // far: nothing can be seen beyond, so nothing is drawn there; bank: how much the fog thins and thickens along the way
+  // wind: how hard it blows (wind.js); clouds: how much of the sun the shadows of clouds take away that drift over the land
   fog: { sun: 0xffd9ae, sunI: 2.3, dir: [-.62, .26, -.55], fog: 0xb9bcc0, fogD: .024, amb: [0xc3cede, 0x77705f, 1.75], env: .85, exp: .98, near: .22, dust: [.62, .57, .50], water: [.30, .295, .28], sky: .62, tint: [1, 1, 1],
-    haze: [1.10, .88, .62, .0100], puff: [1.0, .35], cabin: 3.6, glow: [.80, .20], shaft: [.42, .35, .26], sunny: .45, rise: [1.0, 1], hills: false, far: 145, bank: .28 },
+    haze: [1.10, .88, .62, .0100], puff: [1.0, .35], cabin: 3.6, glow: [.80, .20], shaft: [.42, .35, .26], sunny: .45, rise: [1.0, 1], hills: false, far: 145, bank: .28, wind: .3 },
   rain: { sun: 0xd6e0ea, sunI: 1.0, dir: [-.42, .80, -.42], fog: 0x818b93, fogD: .0062, amb: [0xb4c2d0, 0x5c574c, 1.75], env: .95, exp: .95, dust: [.56, .59, .62], water: [.30, .285, .265], sky: .62, tint: [1, 1, 1],
-    haze: [.25, .29, .32, .0020], puff: [1.1, .10], cabin: 3.2, glow: [.82, .16], shaft: [0, 0, 0], sunny: 0, rise: [.30, .96], hills: 4, far: 460, rain: [.62, .68, .74], grip: .88 }
+    haze: [.25, .29, .32, .0020], puff: [1.1, .10], cabin: 3.2, glow: [.82, .16], shaft: [0, 0, 0], sunny: 0, rise: [.30, .96], hills: 4, far: 460, rain: [.62, .68, .74], grip: .88, wind: 1.2 }
 };
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; };
 
@@ -51,7 +53,8 @@ export async function loadAssets(hq) {
   for (const k in old) if (old[k].isTexture) { old[k].userData.gone = true; old[k].dispose(); } return A;
 }
 
-const TIME = { value: 0 }, SUN = { value: new T.Vector3() }, SUNC = { value: new T.Color() }, LEAF = { value: 1 };
+const TIME = { value: 0 }, SUN = { value: new T.Vector3() }, SUNC = { value: new T.Color() }, LEAF = { value: 1 }, FULL = new T.Color();
+export const sunlight = k => SUNC.value.copy(FULL).multiplyScalar(k); // what plants get of the sun where the car is, 1 when no cloud is before it
 // kind: 'land' for the net of the terrain, 'road' for the road and what is beside it, 'net' for the fine net that takes the place of the road close by (skin.js)
 function groundMaterial(hq, wet, kind = 'road') { const N = rich(hq) ? 1024 : 512, logN = Math.log2(N), terrain = kind === 'land', net = kind === 'net';
   const m = new T.MeshStandardMaterial({ roughness: .96, metalness: 0 }); m.defines[terrain ? 'MATTE' : 'DOME'] = m.defines.GROUND = ''; if (!hq) m.defines.PLAIN = ''; if (!terrain) m.defines.RELIEF = '';
@@ -143,13 +146,13 @@ const NIGHT = `vec3 stars(vec3 k){ float w=max(length(dFdx(k)),length(dFdy(k)))*
         vec2 o=q-i-.2-.6*h.xy; float r=max(w*.62,.012), m=pow(h.z,14.)*1.6+.10*step(.62,h.z); return mix(vec3(1.,.86,.70),vec3(.80,.90,1.15),h.w)*m*exp(-dot(o,o)/(r*r))*smoothstep(.04,.30,k.y); }
       `;
 export function sky(look, scene, photo) {
-  const night = look === LOOK.night, g = new T.SphereGeometry(1400, 48, 32), d = new T.Vector3(...look.dir).normalize(), m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { t: { value: photo }, s: { value: d }, su: { value: .5 }, e: { value: look.sky }, h: { value: new T.Color(look.fog) }, sc: { value: new T.Color(look.sun) }, gl: { value: look.sunny ?? (night ? .12 : 1) }, ri: { value: new T.Vector2(...(look.rise || [.13, .86])) }, hz: { value: new T.Vector4(...look.haze).setW(look.far ? .75 : 0) } },
+  const night = look === LOOK.night, g = new T.SphereGeometry(1400, 48, 32), d = new T.Vector3(...look.dir).normalize(), m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { t: { value: photo }, s: { value: d }, su: { value: .5 }, e: { value: look.sky }, h: { value: new T.Color(look.fog) }, sc: { value: new T.Color(look.sun) }, gl: { value: look.sunny ?? (night ? .12 : 1) }, go: { value: 0 } /* how far the clouds have moved on */, ri: { value: new T.Vector2(...(look.rise || [.13, .86])) }, hz: { value: new T.Vector4(...look.haze).setW(look.far ? .75 : 0) } },
     vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `uniform sampler2D t;uniform vec3 s,h,sc;uniform float su,e,gl;uniform vec4 hz;uniform vec2 ri;varying vec3 d;
-      ${night ? NIGHT : ''}void main(){vec3 k=normalize(d);float az=atan(k.x,-k.z)-atan(s.x,-s.z),v=.5-asin(clamp(k.y,-1.,1.))/3.14159265;
+    fragmentShader: `uniform sampler2D t;uniform vec3 s,h,sc;uniform float su,e,gl,go;uniform vec4 hz;uniform vec2 ri;varying vec3 d;
+      ${night ? NIGHT : ''}void main(){vec3 k=normalize(d);float az=atan(k.x,-k.z)-atan(s.x,-s.z)+go,v=.5-asin(clamp(k.y,-1.,1.))/3.14159265;
       vec2 tu=vec2(su+az/6.2831853,1.-min(v,.518)/.529);vec4 p=textureLod(t,tu,0.);vec3 c=pow(p.rgb,vec3(1.6));c=c/(1.-c*.86)*e;${night ? 'c+=stars(k)*smoothstep(.45,1.,p.a);' : ''}float m=max(dot(k,s),0.);c+=sc*(pow(m,2600.)*14.+pow(m,90.)*.30+pow(m,9.)*.06)*gl;
       c=mix(c,mix(h,hz.rgb,pow(m,4.)*hz.w),smoothstep(ri.x,-.015,k.y)*ri.y);gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
-  SUN.value.copy(d); LEAF.value = look.leaf ?? 1; SUNC.value.set(look.sun).multiplyScalar(look.sunI * LEAF.value); const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; scene.add(o); return o;
+  SUN.value.copy(d); LEAF.value = look.leaf ?? 1; FULL.set(look.sun).multiplyScalar(look.sunI * LEAF.value); sunlight(1); BLOW.value = look.wind ?? .8; const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; scene.add(o); return o;
 }
 
 // Loose stones around the camera: a few dozen of each shape are drawn at a time, those farther off with fewer corners, and none that would be smaller than a point on the screen.

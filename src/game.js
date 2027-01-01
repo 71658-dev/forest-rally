@@ -6,7 +6,7 @@ import { newCar, place, step, speedPlan, robot } from './sim.js';
 import { Slide } from './slide.js';
 import { throwUp, water } from './spray.js';
 import { Dust, loadDust } from './dust.js';
-import { LOOK, sky, buildWorld, loadAssets, loadFar, pictures, stripMaterials } from './world.js';
+import { LOOK, sky, sunlight, buildWorld, loadAssets, loadFar, pictures, stripMaterials } from './world.js';
 import { TAIL, TAILS, hides, stands } from './under.js';
 import { ridges } from './scenery.js';
 import { haze, Glow, treeStrip, mirror, inPaint } from './air.js';
@@ -302,12 +302,13 @@ function draw(dt, render = true) {
   if (flashT > 0 && (flashT -= dt) <= 0) H_MSG.textContent = '';
   if (G.mode !== 'pause' && !still) { pose(); if (G.mode === 'run' || G.mode === 'end') { effects(dt); if (!calm) rumble.feel(dt, c, scrape(c, Math.hypot(c.w, c.u)), G.mode === 'run' && !G.watch); } if (G.watch) dust.go.copy(eyes.go); else dust.go.set(-Math.sin(v.yaw) * v.w, 0, -Math.cos(v.yaw) * v.w); dust.step(dt); }
   const gh = car.ghost, g = G.best && G.best.g; if (gh) { const q = Math.max(0, G.clock - DT + acc) * 10, i = Math.floor(q), f = q - i; gh.visible = !!(g && G.mode === 'run' && !G.watch && g[i + 1]); if (gh.visible) { const a = g[i], b = g[i + 1]; gh.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - .02, a[2] + (b[2] - a[2]) * f); gh.rotation.y = a[3] + (b[3] - a[3]) * f; if (gh.position.distanceTo(car.root.position) < 4) gh.visible = false; } }
-  car.root.updateMatrixWorld(); camera(dt || .016); skyO.position.copy(cam.position); shade.follow(v.x, v.y, v.z, v.yaw, dt);
+  shade.drift(G.t, look.clouds || 0); { const k = cock.lit = shade.through(v.x, v.y, v.z); sunlight(k); dust.u.uL.value.y = look.puff[1] * k; }
+  car.root.updateMatrixWorld(); camera(dt || .016); skyO.position.copy(cam.position); shade.follow(v.x, v.y, v.z, v.yaw, dt); { const u = skyO.material.uniforms, p = cam.position; G.sunny = shade.through(p.x, p.y, p.z); u.gl.value = (look.sunny ?? (opt.time === 'night' ? .12 : 1)) * G.sunny; u.go.value = .08 * Math.sin(G.t * .013); }
   world.update(G.t, v, cam.position, G.watch ? eyes : null); if (G.watch) snd.near = 1 / (1 + Math.max(0, eyes.far - 8) / 16); if (!still && (G.mode === 'run' || G.mode === 'count')) { if (!G.watch) hud(); snd.engine(c.rpm, G.gas || (G.mode === 'count' ? G.rev : c.w < -.8 && c.brk) || 0, Math.hypot(c.w, c.u), scrape(c, Math.hypot(c.w, c.u)), c.air > 0, c.surf, c.shift > 0, !!look.rain, c.gear, c.wet, st.spans.some(b => Math.abs(c.s - b.s) < b.long + .6), c.ford); }
   { const L = st.locate(v.x, v.z, v.hint, _wayL); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
   if (render) shoot(dt);
 }
-function shoot(dt) { dust?.light(sun); if (opt.q !== '1') { film.plain(scene, cam); return; } film.draw(scene, cam, { dt, car: car.body, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, sun: [...look.dir, look.near ?? 0], t: G.t }, (from, u) => glow.draw(cam, look, cock.root.visible ? .4 : 1, from, u)); }
+function shoot(dt) { dust?.light(sun); if (opt.q !== '1') { film.plain(scene, cam); return; } film.draw(scene, cam, { dt, car: car.body, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, sun: [...look.dir, look.near ?? 0], t: G.t }, (from, u) => glow.draw(cam, look, cock.root.visible ? .4 : 1, from, u, G.sunny)); }
 Object.assign(G, { eyes, ride, surround, pads, pause, cock, shade, pace, draw, paint: shoot, film, begin, menu, opt, prepare, R, scene, cam, car, dust: () => dust, water });
 
 // ---------- start ----------
