@@ -99,11 +99,8 @@ def felt():  # the same shapes as the wheels feel them (src/bumps.js): 64 x 64 h
 const S = {S}, N = 64, MID = .494, load = ([lo, hi, s]) => Float32Array.from(atob(s), c => lo + (hi - lo) * c.charCodeAt(0) / 255);
 const DRY = load({o[0]}), MUD = load({o[1]});
 const at = (H, u, v) => {{ u = (u - Math.floor(u)) * N - .5; v = (v - Math.floor(v)) * N - .5; const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, i0 = i & 63, i1 = i + 1 & 63, j0 = (j & 63) * N, j1 = (j + 1 & 63) * N; return (H[j0 + i0] * (1 - a) + H[j0 + i1] * a) * (1 - b) + (H[j1 + i0] * (1 - a) + H[j1 + i1] * a) * b; }};
-// off: metres to the right of the middle of the road, s: metres along it, wet: 0 dry to 1 mud
+// off: metres to the right of the line that the cars take, s: metres along the road, wet: 0 dry to 1 mud
 export const bump = (off, s, wet) => {{ const u = MID + off / S, v = s / S; return (wet < 1 ? at(DRY, u, v) * (1 - wet) : 0) + (wet > 0 ? at(MUD, u, v) * wet : 0); }};
-// the same height as the ground pictures have it, 0 to 1 (their blue channel): water stands where it is low
-const low = (H, u, v) => {{ const [a, b] = H === MUD ? [{o[1].split(',')[0][1:]}, {o[1].split(',')[1]}] : [{o[0].split(',')[0][1:]}, {o[0].split(',')[1]}]; return Math.max(0, (at(H, u, v) - a) / (b - a)); }};
-export const lowness = (off, s, wet) => {{ const u = MID + off / S, v = s / S; return (.30 + .56 * low(DRY, u, v) ** .8) * (1 - wet) + .92 * low(MUD, u, v) ** .8 * wet; }};
 """)
 felt()
 for kind in sys.argv[1:] or ['dry', 'wet']: kind == 'felt' or make(kind)

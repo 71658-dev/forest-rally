@@ -1,0 +1,88 @@
+// The surface of the road close by, drawn from its true shape (relief.js) and not from flat pictures: ruts, heaps of gravel, ripples and holes, with the light and shade they have in the low sun, and the tracks that the car itself leaves.
+// A picture that goes along with the camera holds 128 m of road, one point for each 6 or 12 cm: how high it is, which way it slopes, whether the sun reaches it, how many loose stones and how much water lie there, and what the wheels have just turned up.
+// It is a ring: while the car drives on, the rows behind it are filled anew with the road ahead, a few for each picture on the screen.
+// Fine quality also builds the road from it: a net with a point every few centimetres takes the place of the flat road for 60 m, and thousands of stones lie on it, which the wheels throw about (gravel.js).
+import * as T from 'three';
+import { smooth as ss } from './stage.js';
+import { Relief } from './relief.js';
+
+const WIDE = 10, LONG = 128, BACK = 24, LEVELS = 5, REACH = 11; // metres across and along; how much of it lies behind the camera; sizes in which the picture is kept, each half of the one before; rows to each side that can shade a place
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, half = T.DataUtils.toHalfFloat;
+// What the ground shader needs. uRing: from where to where along the road the picture is filled; uNet: where the net is, which way it looks (+1 along the road), and whether there is one; uSpan: middle and half the length of the bridge, under which the land falls away
+export const SURFACE = { tShape: { value: null }, tState: { value: null }, uRing: { value: new T.Vector2(1, 0) }, uNet: { value: new T.Vector4(0, 1, 0, 0) }, uSpan: { value: new T.Vector2(-1e4, 0) }, tWay: { value: null } };
+
+export class Skin {
+  constructor(st, look, hq, R) {
+    this.st = st; this.R = R; this.hq = hq; this.relief = st.relief ||= new Relief(st); this.rain = !!look.rain; this.cols = hq ? 160 : 80; this.rows = hq ? 2048 : 1024; this.d = LONG / this.rows; this.dx = WIDE / this.cols; const n = this.cols * this.rows;
+    this.H = new Float32Array(n); this.G = new Float32Array(n); this.L = new Float32Array(n); this.D = new Float32Array(n); this.F = new Uint8Array(n); // height; the same without what the pictures of the road show themselves; loose stones; what the wheels have pressed down or pushed up; and how fresh that is
+    this.T = new Float32Array(this.cols); this.lo = this.hi = 0; this.to = 0; // rows lo to hi - 1 are there; those up to `to` are finished and sent
+    const d = new T.Vector3(...look.dir).normalize(); this.sun = d; this.flat = Math.hypot(d.x, d.z); this.dim = look.sunny === 0 ? 0 : 1;
+    const level = (Type, by) => Array.from({ length: LEVELS }, (_, l) => ({ data: new Type((this.cols >> l) * (this.rows >> l) * 4), width: this.cols >> l, height: this.rows >> l })), make = (type, Type) => { const m = level(Type), t = new T.DataTexture(m[0].data, this.cols, this.rows, T.RGBAFormat, type); t.mipmaps = m; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.wrapT = T.RepeatWrapping; t.anisotropy = hq ? 8 : 4; t.unpackAlignment = 4; t.needsUpdate = true; return t; };
+    this.shape = make(T.HalfFloatType, Uint16Array); this.state = make(T.UnsignedByteType, Uint8Array); this.f = level(Float32Array); // f: the shape in plain numbers, of which the smaller sizes are the mean
+    { // where the road runs, for each metre and 12 m beyond both ends: x, z, height, direction | slope across, half width, slope along, line of the cars | wet, mud on the wheels, end of the gravel on the left and on the right
+      const m = Math.ceil(st.len) + 26, w = 1024, h = Math.ceil(m / w) * 3, px = new Float32Array(w * h * 4); for (let i = 0; i < m; i++) { const s = i - 12, q = st.frame(s), o = ((i / w | 0) * 3 * w + i % w) * 4, mix = A => A[q.a] + (A[q.a + 1] - A[q.a]) * q.t; px.set([q.x, q.z, q.y, q.th], o); px.set([q.bank, q.half, q.slope, mix(st.line)], o + w * 4); px.set([mix(st.wet), mix(st.carry), st.verge(s, 0), st.verge(s, 1)], o + w * 8); }
+      const t = this.way = new T.DataTexture(px, w, h, T.RGBAFormat, T.FloatType); t.needsUpdate = true; }
+    SURFACE.tShape.value = this.shape; SURFACE.tState.value = this.state; SURFACE.tWay.value = this.way; SURFACE.uRing.value.set(1, 0); SURFACE.uNet.value.set(0, 1, 0, 0); if (st.spans[0]) SURFACE.uSpan.value.set(st.spans[0].s, st.spans[0].long - .1); else SURFACE.uSpan.value.set(-1e4, 0);
+  }
+  dispose() { this.shape.dispose(); this.state.dispose(); this.way.dispose(); }
+  at(r) { return ((r % this.rows) + this.rows) % this.rows * this.cols; } // where row r begins
+
+  // Works out the heights of rows a to b - 1
+  grow(a, b) { const { cols, dx, H, G, L, D, F, T: tile, relief } = this, h = this.h ||= new Float32Array(cols), l = this.l ||= new Float32Array(cols); for (let r = a; r < b; r++) { relief.fill((r + .5) * this.d, -WIDE / 2 + dx / 2, dx, cols, h, tile, l); const o = this.at(r); for (let i = 0; i < cols; i++) { H[o + i] = h[i]; G[o + i] = h[i] - tile[i]; L[o + i] = l[i]; D[o + i] = 0; F[o + i] = 0; } } }
+  // Slopes, sun and water of rows a to b - 1, when the heights around them are known; then they go to the graphics chip
+  finish(a, b) {
+    const { cols, rows, d, dx, H, G, L, D, F, f, sun, relief, st } = this, W = f[0].data, S = this.state.mipmaps[0].data, P = this.shape.mipmaps[0].data, far = this.hq ? [1, 2, 3.2, 4.7, 6.6, 9] : [.8, 1.7, 2.9, 4.4];
+    for (let r = a; r < b; r++) { const s = (r + .5) * d, o = this.at(r), up = this.at(r + 1), dn = this.at(r - 1), { th } = st.frame(s, this.q ||= {}), sn = Math.sin(th), cs = Math.cos(th), fs = (-sn * sun.x - cs * sun.z) / this.flat, fo = (cs * sun.x - sn * sun.z) / this.flat, rise = sun.y / this.flat, // the way to the sun along and across the road, and how fast it climbs
+        steps = this.dim ? far.map(k => { const m = k * (this.hq ? .0625 : .11), rr = r + Math.round(m * fs / d), c = Math.round(m * fo / dx); return [this.at(clamp(rr, this.lo, this.hi - 1)), c, Math.hypot((rr - r) * d, c * dx) * rise, 1 / (.004 + .05 * m)]; }) : [];
+      for (let i = 0; i < cols; i++) { const k = o + i, h = H[k] + D[k], l = i ? k - 1 : k, g = i < cols - 1 ? k + 1 : k, e = k * 4; W[e] = h; W[e + 1] = (G[up + i] + D[up + i] - G[dn + i] - D[dn + i]) / (2 * d); W[e + 2] = (G[g] + D[g] - G[l] - D[l]) / ((g - l) * dx); W[e + 3] = L[k];
+        let lit = 1; for (const [at, c, y, soft] of steps) { const j = i + c; if (j < 0 || j >= cols) continue; const v = 1 - (H[at + j] + D[at + j] - h - y) * soft; if (v < lit) lit = v; } S[e] = lit <= 0 ? 0 : lit * 255; S[e + 1] = L[k] * 255; S[e + 2] = Math.min(1, relief.water(s, -WIDE / 2 + (i + .5) * dx, h, this.rain) / .08) * 255; S[e + 3] = F[k];
+        P[e] = half(h); P[e + 1] = half(W[e + 1]); P[e + 2] = half(W[e + 2]); P[e + 3] = half(L[k]); } }
+    // the smaller sizes: each point the mean of four
+    let u = a, v = b; for (let l = 1; l < LEVELS; l++) { u = Math.floor(u / 2); v = Math.ceil(v / 2); const n = rows >> l, w = cols >> l, A = f[l - 1].data, B = f[l].data, Q = this.shape.mipmaps[l].data, Sa = this.state.mipmaps[l - 1].data, Sb = this.state.mipmaps[l].data, big = w * 2, m = rows >> l - 1;
+      for (let r = u; r < v; r++) { const y = (r % n + n) % n, y0 = (y * 2 % m) * big * 4, y1 = ((y * 2 + 1) % m) * big * 4; for (let i = 0; i < w; i++) for (let c = 0; c < 4; c++) { const p = i * 8 + c, e = (y * w + i) * 4 + c; Q[e] = half(B[e] = (A[y0 + p] + A[y0 + p + 4] + A[y1 + p] + A[y1 + p + 4]) / 4); Sb[e] = (Sa[y0 + p] + Sa[y0 + p + 4] + Sa[y1 + p] + Sa[y1 + p + 4]) / 4; } } }
+    this.send(a, b);
+  }
+  send(a, b) { // only the rows that have changed; three.js knows no way to do that
+    const { R } = this; for (const t of [this.shape, this.state]) { const h = R?.properties.get(t).__webglTexture; if (!h) continue; const gl = R.getContext(), type = t === this.shape ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE; R.state.activeTexture(gl.TEXTURE0); R.state.bindTexture(gl.TEXTURE_2D, h); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      let u = a, v = b; for (let l = 0; l < LEVELS; l++) { const { data, width: w, height: n } = t.mipmaps[l]; if (l) { u = Math.floor(u / 2); v = Math.ceil(v / 2); } for (let r = u; r < v;) { const y = (r % n + n) % n, m = Math.min(v - r, n - y); gl.texSubImage2D(gl.TEXTURE_2D, l, 0, y, w, m, gl.RGBA, type, data, y * w * 4); r += m; } } }
+  }
+  // s: where the camera is along the road. Keeps the ring filled around it
+  follow(s) {
+    const { d, rows } = this, want = Math.floor((s - BACK) / d), end = want + rows - 8; // a few rows stay empty, so that the two ends of the ring never touch
+    if (this.hi <= this.lo || want > this.hi - 40 / d || end < this.lo + 40 / d) { const a = Math.floor((s - 8) / d), b = a + Math.ceil(34 / d); this.lo = a; this.hi = b; this.grow(a, b); this.from = a + REACH; this.to = b - REACH; this.finish(this.from, this.to); } // somewhere else: first what is close by
+    else { const few = Math.ceil((this.hi - this.lo < rows * .9 ? 6 : 3) / d); // no more than some metres for each picture
+      if (this.hi < end) { const b = Math.min(end, this.hi + few); this.grow(this.hi, b); this.hi = b; this.lo = Math.max(this.lo, b - rows + 1); this.from = Math.max(this.from, this.lo + REACH); this.finish(this.to, b - REACH); this.to = b - REACH; }
+      if (this.lo > want && this.hi - this.lo < rows - 8 - few || want < this.lo - 2 / d) { const a = Math.max(want, this.lo - few); if (a < this.lo) { this.hi = Math.min(this.hi, a + rows - 1); this.to = Math.min(this.to, this.hi - REACH); this.grow(a, this.lo); this.lo = a; const was = this.from; this.from = a + REACH; this.finish(this.from, was); } } }
+    SURFACE.uRing.value.set(this.from * d, this.to * d);
+  }
+  // A wheel goes from (s0, o0) to (s, o): it presses the ground down, pushes some of it up beside itself, and the harder it rubs the more of the darker, moist ground below comes up. press: 0 to 1; rub: 0 to 1
+  mark(s0, o0, s, o, press, rub) {
+    const { d, dx, cols, D, F, L } = this, R = .24, a = Math.max(this.from + 1, Math.floor((Math.min(s, s0) - R) / d)), b = Math.min(this.to - 1, Math.ceil((Math.max(s, s0) + R) / d)); if (a >= b || this.relief.row(s).deck) return; /* boards keep no tracks */ const c0 = Math.max(1, Math.floor((Math.min(o, o0) - R + WIDE / 2) / dx)), c1 = Math.min(cols - 2, Math.ceil((Math.max(o, o0) + R + WIDE / 2) / dx)), vs = s - s0, vo = o - o0, q = vs * vs + vo * vo || 1e-9;
+    for (let r = a; r < b; r++) { const at = this.at(r), y = (r + .5) * d - s0; for (let i = c0; i < c1; i++) { const x = (i + .5) * dx - WIDE / 2 - o0, t = clamp((y * vs + x * vo) / q, 0, 1), e = Math.hypot(y - vs * t, x - vo * t); if (e > R) continue; const k = at + i, soft = .35 + .65 * L[k], sink = (.004 + .012 * soft * press) * (1 + 1.6 * rub), to = e < .11 ? -sink * (1 - ss(.07, .13, e)) : sink * .55 * ss(.24, .17, e) * ss(.09, .15, e);
+      if (to < 0 ? to < D[k] : D[k] >= 0 && to > D[k]) D[k] = to; const f = (90 + 165 * rub) * ss(.15, .08, e); if (f > F[k]) F[k] = f; } }
+    this.dirty ||= [a, b]; this.dirty[0] = Math.min(this.dirty[0], a); this.dirty[1] = Math.max(this.dirty[1], b);
+  }
+  flush() { if (!this.dirty) return; const [a, b] = this.dirty; this.dirty = null; if (b - a < 400) this.finish(Math.max(this.from, a - 2), Math.min(this.to, b + 2)); }
+  clear() { if (this.hi > this.lo) { this.D.fill(0); this.F.fill(0); this.hi = this.lo = 0; } } // the road as it was before the car came
+  // How high the surface is for the eye, with the tracks
+  height(s, o) { const r = Math.floor(s / this.d); if (r < this.lo || r >= this.hi) return this.relief.at(s, o); const i = clamp(Math.floor((o + WIDE / 2) / this.dx), 0, this.cols - 1), k = this.at(r) + i; return this.H[k] + this.D[k]; }
+}
+
+// ---------- the net ----------
+// Rows across the road, close together near the camera and wider apart farther off. Their places never move over the ground: the whole net goes on by quarters of a metre.
+const PARTS = [[-14, -6, 1 / 8, 1], [-6, 12, 1 / 16, 0], [12, 28, 1 / 8, 1], [28, 62, 1 / 4, 2]], ACROSS = 148;
+export function net(material) {
+  const P = [], I = [], n = ACROSS + 1; for (const [a, b, d, l] of PARTS) for (let s = a; s < b - 1e-6; s += d) for (let i = 0; i < n; i++) P.push(i / ACROSS * 2 - 1, s, l); for (let i = 0; i < n; i++) P.push(i / ACROSS * 2 - 1, PARTS.at(-1)[1], 2);
+  const m = P.length / 3 / n; for (let r = 0; r < m - 1; r++) for (let i = 0; i < ACROSS; i++) { const b = r * n + i; I.push(b, b + 1, b + n, b + 1, b + n + 1, b + n); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(new T.BufferAttribute(Uint32Array.from(I), 1)); const o = new T.Mesh(g, material); o.frustumCulled = false; o.receiveShadow = true; o.renderOrder = 1; o.visible = false;
+  // s: the camera along the road; way: +1 if it looks along it, -1 against it
+  o.userData.follow = (s, way, off) => { const at = Math.round(s * 4) / 4, { from, to } = o.userData, e = off ? 0 : 1; SURFACE.uNet.value.set(at, way, e, 0); o.visible = !off; }; return o;
+}
+// The corners of the net: where the road runs, how high it is there, and the shape of its surface on top of that.
+export const NET = {
+  pars: `uniform sampler2D tWay,tShape; uniform vec4 uNet; uniform vec2 uRing; vec4 wayAt(int i,int k){ return texelFetch(tWay,ivec2(i%1024,i/1024*3+k),0); }`,
+  // gives nAt (the place) and nUp (the direction of the road surface without its small shape), and wA, wB, wC: what tWay has for this metre
+  main: `float nS=uNet.x+position.y*uNet.y, nK=clamp(nS+12.,0.,float(textureSize(tWay,0).x*(textureSize(tWay,0).y/3))-2.); int nI=int(nK); float nF=nK-float(nI); vec4 wA=mix(wayAt(nI,0),wayAt(nI+1,0),nF), wB=mix(wayAt(nI,1),wayAt(nI+1,1),nF), wC=mix(wayAt(nI,2),wayAt(nI+1,2),nF); vec3 nUp;
+    float nU=position.x*uNet.y, nO=nU*(wB.y+.5), nC=cos(wA.w), nN=sin(wA.w); vec3 nAt=vec3(wA.x+nC*nO,wA.z+wB.x*nO-.045*(nO/wB.y)*(nO/wB.y),wA.y-nN*nO); { float t=wB.x-.09*nO/(wB.y*wB.y); nUp=normalize(cross(vec3(nC,t,-nN),vec3(-nN,wB.z,-nC))); }
+    nAt.y+=textureLod(tShape,vec2(nO/10.+.5,nS/128.),position.z).r*smoothstep(1.,.93,abs(nU))*smoothstep(uRing.x,uRing.x+3.,nS)*smoothstep(uRing.y,uRing.y-8.,nS)*smoothstep(62.,52.,abs(position.y));`
+};

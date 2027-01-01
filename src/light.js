@@ -3,8 +3,8 @@
 //   near  the 84 m around the car, drawn again every 8 m: a few groups of trees per picture, on a second map that then
 //         takes the place of the first, so that no single picture has to wait for all of it; what the two have in common is
 //         copied over, and only things that reach into the new part are drawn
-//   far   the trees of the whole stage, drawn once when the stage is built
-//   car   the car alone, from a simplified model, drawn every frame
+//   far   the trees and the land of the whole stage, drawn once when the stage is built
+//   car   the car alone, from a simplified model, drawn every frame; in fine quality also the loose stones around it
 import * as T from 'three';
 
 const swap = (name, from, to) => { const s = T.ShaderChunk[name], r = s.replace(from, to); if (r === s) throw new Error('three.js shader changed: ' + name); T.ShaderChunk[name] = r; };
@@ -16,11 +16,15 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
   float wideCompare(highp sampler2DShadow m,vec2 size,vec3 p){ vec2 q=p.xy*size-.5,f=fract(q),b=floor(q)+.5,v=2.-f,w=1.+f; vec4 u=vec4(b-1.+1./v,b+1.+f/w)/size.xyxy; // points -1 and 0 weigh 1-f and 1, points 1 and 2 weigh 1 and f
     return (v.y*(v.x*texture(m,vec3(u.xy,p.z))+w.x*texture(m,vec3(u.zy,p.z)))+w.y*(v.x*texture(m,vec3(u.xw,p.z))+w.x*texture(m,vec3(u.zw,p.z))))/9.; }
   float sunSeen(){
-    vec3 a=vSunAt,b=a*uSunMaps[0]+uSunMaps[1],c=a*uSunMaps[2]+uSunMaps[3]; vec2 e=abs(a.xy*2.-1.),g=abs(b.xy*2.-1.),h=abs(c.xy*2.-1.);
+    vec3 a=vSunAt,b=a*uSunMaps[0]+uSunMaps[1],c=a*uSunMaps[2]+uSunMaps[3]; float off=directionalLightShadows[2].shadowBias;
+    #ifdef RELIEF
+    c-=uSunMaps[4]; off*=.15; // the road throws no shadow on that map, so it need not keep clear of its own: stones two fingers high shade it
+    #endif
+    vec2 e=abs(a.xy*2.-1.),g=abs(b.xy*2.-1.),h=abs(c.xy*2.-1.);
     float k=smoothstep(.86,.98,max(e.x,e.y)),s=1.; vec3 cx=dFdx(c),cy=dFdy(c);
     if(k<1.) s=wideCompare(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,vec3(a.xy,a.z+directionalLightShadows[0].shadowBias));
     if(k>0.) s=mix(s,max(g.x,g.y)<.99?softCompare(directionalShadowMap[1],b):1.,k);
-    if(max(h.x,h.y)<.99&&s>0.){ vec3 q=vec3(c.xy,min(c.z+directionalLightShadows[2].shadowBias,.9999)); float w=directionalLightShadows[2].shadowRadius;
+    if(max(h.x,h.y)<.99&&s>0.){ vec3 q=vec3(c.xy,min(c.z+off,.9999)); float w=directionalLightShadows[2].shadowRadius;
       #if NUM_SPOT_LIGHTS == 0
       s=min(s,softCompare(directionalShadowMap[2],q));
       #else // only at night, when the headlights are on
@@ -32,15 +36,15 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
 #endif`);
 swap('shadowmap_pars_fragment', 'uniform sampler2D directionalShadowMap[', 'uniform highp sampler2DShadow directionalShadowMap[');
 // The three maps look along the same sun, so the place of a spot on one of them tells its place on the others: far less to hand over from the corners of a triangle to each spot in it.
-const MAPS = new Float32Array(12), COORD = 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', ONE = u => `\n#if NUM_DIR_LIGHT_SHADOWS == 3\nvarying highp vec3 vSunAt;${u}\n#else\n${COORD}\n#endif\n`;
-swap('shadowmap_pars_vertex', COORD, ONE('')); swap('shadowmap_pars_fragment', COORD, ONE(' uniform highp vec3 uSunMaps[4];'));
+const MAPS = new Float32Array(15), COORD = 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', ONE = u => `\n#if NUM_DIR_LIGHT_SHADOWS == 3\nvarying highp vec3 vSunAt;${u}\n#else\n${COORD}\n#endif\n`;
+swap('shadowmap_pars_vertex', COORD, ONE('')); swap('shadowmap_pars_fragment', COORD, ONE(' uniform highp vec3 uSunMaps[5];'));
 swap('shadowmap_vertex', /#pragma unroll_loop_start\s*for \( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i \+\+ \) \{[\s\S]*?#pragma unroll_loop_end/, m => `#if NUM_DIR_LIGHT_SHADOWS == 3
   vSunAt=(directionalShadowMatrix[0]*(worldPosition+vec4(shadowWorldNormal*directionalLightShadows[0].shadowNormalBias,0.))).xyz;
 #else
 ${m}
 #endif`);
 for (const k of ['standard', 'physical', 'lambert', 'phong', 'shadow']) if (T.ShaderLib[k]) T.ShaderLib[k].uniforms.uSunMaps = { value: MAPS };
-function maps(ls) { const a = ls[0].shadow.matrix.elements; ls.slice(1).forEach((l, k) => { const b = l.shadow.matrix.elements; for (let i = 0; i < 3; i++) { let c = i; for (const q of [i + 4, i + 8]) if (Math.abs(a[q]) > Math.abs(a[c])) c = q; const f = a[c] ? b[c] / a[c] : 0; MAPS[k * 6 + i] = f; MAPS[k * 6 + 3 + i] = b[12 + i] - f * a[12 + i]; } }); }
+function maps(ls) { const a = ls[0].shadow.matrix.elements; ls.slice(1).forEach((l, k) => { const b = l.shadow.matrix.elements; for (let i = 0; i < 3; i++) { let c = i; for (const q of [i + 4, i + 8]) if (Math.abs(a[q]) > Math.abs(a[c])) c = q; const f = a[c] ? b[c] / a[c] : 0; MAPS[k * 6 + i] = f; MAPS[k * 6 + 3 + i] = b[12 + i] - f * a[12 + i]; if (k) MAPS[12 + i] = b[4 + i] * .032; } }); } // the last three: 3 cm upwards on the map of the car
 swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma unroll_loop_end/, `
   vec3 lampLight=reflectedLight.directDiffuse; // what the headlights gave, for plants that treat it apart from the sun
   #if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )
@@ -49,6 +53,9 @@ swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma
   DirectionalLight directionalLight=directionalLights[0]; getDirectionalLightInfo(directionalLight,directLight);
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3
   if(receiveShadow) directLight.color*=sunSeen();
+  #endif
+  #ifdef RELIEF
+  directLight.color*=gSun; // ruts and heaps shade themselves, see skin.js
   #endif
   RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);`);
 // The surroundings mirrored in a rough surface look the same as their light from all around, which has just been read: no second reading for them.
@@ -104,7 +111,7 @@ swap('lights_pars_begin', /float angleCos = dot\( light\.direction, spotLight\.d
   vec3 bAx=-spotLight.direction,bSd=normalize(cross(bAx,viewMatrix[1].xyz)),bUp=cross(bSd,bAx); float bF=dot(-light.direction,bAx),bX=dot(-light.direction,bSd)/max(bF,.05),bY=dot(-light.direction,bUp)/max(bF,.05); bX*=bX; float bD=bY*bY; bY=bD*(bY>0.?1.:.3);
   float spotAttenuation=smoothstep(.05,.45,bF)*(exp(-bX*16.-bD*130.)+.22*exp(-bX*2.4-bY*32.)*min(1.,length(lVector)/16.)+.035*exp(-bX*.9-bY*5.));`);
 
-const NEAR = 42, CAR = 3.1, LOTS = 8, GO = 4.5; // GO: how far the car may be from the middle of the map before the next one is begun
+const NEAR = 42, CAR = [3.1, 6.6], LOTS = 8, GO = 4.5; // GO: how far the car may be from the middle of the map before the next one is begun
 // What three.js takes for the map of a light. It draws into target, but the materials read its depth. The one colour is there only because there has to be one.
 class DepthMap {
   constructor(R, n) {
@@ -117,8 +124,8 @@ export class Shadows {
   constructor(R, scene) {
     this.R = R;
     const lamp = (half, near, far, normalBias, bias) => { const l = new T.DirectionalLight(0xffffff, 0); l.castShadow = true; Object.assign(l.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near, far }); l.shadow.camera.updateProjectionMatrix(); l.shadow.normalBias = normalBias; l.shadow.bias = bias; scene.add(l, l.target); return l; };
-    this.sun = lamp(NEAR, 1, 190, .035, -.0004); this.next = this.sun.clone(); /* never in the scene, only its map is used */ this.far = lamp(1, 1, 10, 0, 0); this.car = lamp(CAR, 1, 14, .03, -.003); // the sun comes first: it is the only one that gives light
-    this.dir = new T.Vector3(0, 1, 0); this.right = new T.Vector3(); this.up = new T.Vector3(); this.at = new T.Vector3(1e9, 0, 0); this.was = new T.Vector3(); this.go = new T.Vector3(); this.lot = LOTS; this.lots = []; this.some = new T.Group(); this.todo = 0; this.age = 0; this.trees = new T.Group(); this.root = null; this.mid = new T.Vector3(); this.old = null; this.fit = false; this.rects = []; /* mid: middle of the map in the making */ this.stale = true; this.shape = null; this.v = new T.Vector3(); this._sc = new T.Vector4(); this._q = new T.Vector3(); this._carDirty = true;
+    this.sun = lamp(NEAR, 1, 190, .035, -.0004); this.next = this.sun.clone(); /* never in the scene, only its map is used */ this.far = lamp(1, 1, 10, 0, 0); this.car = lamp(CAR[0], 1, 18, .03, -.0023); // the sun comes first: it is the only one that gives light
+    this.dir = new T.Vector3(0, 1, 0); this.right = new T.Vector3(); this.up = new T.Vector3(); this.at = new T.Vector3(1e9, 0, 0); this.was = new T.Vector3(); this.go = new T.Vector3(); this.lot = LOTS; this.lots = []; this.some = new T.Group(); this.todo = 0; this.age = 0; this.trees = new T.Group(); this.root = null; this.mid = new T.Vector3(); this.old = null; this.fit = false; this.rects = []; /* mid: middle of the map in the making */ this.stale = true; this.shape = null; this.small = []; this.v = new T.Vector3(); this._sc = new T.Vector4(); this._q = new T.Vector3(); this._carDirty = true;
     this.install(scene); R.domElement.addEventListener('webglcontextrestored', () => { this.install(scene); this.reset(); }); // three.js starts over with a shadowMap of its own then, and the maps are empty
   }
   // Takes the place of the drawing of shadows in three.js.
@@ -128,11 +135,11 @@ export class Shadows {
       if (this.cold) { this.cold = false; const all = this.kinds(), was = all.map(m => [m.visible, m.frustumCulled]); for (const m of all) { m.visible = true; m.frustumCulled = false; } this.some.children = all; draw(this.next, this.some, cam); all.forEach((m, i) => [m.visible, m.frustumCulled] = was[i]); } // the new map is wiped before it is used
       if (this.stale) { const seen = this.trees.children.map(m => m.visible); this.trees.children.forEach(m => m.visible = true); draw(this.far, this.trees, cam); this.trees.children.forEach((m, i) => m.visible = seen[i]); this.stale = false; }
       if (this.todo > 0 && this.lot < LOTS) { this.part(R, () => draw(this.next, this.some, cam)); this.todo = 0; }
-      if (this.shape) { let moved = this._carDirty; for (const m of this.shape.children) { const a = m.matrixWorld.elements, b = m.userData.like.matrixWorld.elements; if (!moved) for (let i = 0; i < 16; i++) if (a[i] !== b[i]) { moved = true; break; } if (moved) m.matrixWorld.copy(m.userData.like.matrixWorld); } if (moved) { draw(this.car, this.shape, cam); this._carDirty = false; } } maps([this.sun, this.far, this.car]); };
+      if (this.shape) { let moved = this._carDirty; for (const m of this.shape.children) { if (!m.userData.like) continue; const a = m.matrixWorld.elements, b = m.userData.like.matrixWorld.elements; if (!moved) for (let i = 0; i < 16; i++) if (a[i] !== b[i]) { moved = true; break; } if (moved) m.matrixWorld.copy(m.userData.like.matrixWorld); } if (moved || this.small.length) { const own = this.shape.children; this.shape.children = [...own, ...this.small]; for (const m of this.small) m.castShadow = true; draw(this.car, this.shape, cam); for (const m of this.small) m.castShadow = false; this.shape.children = own; this._carDirty = false; } } maps([this.sun, this.far, this.car]); };
   }
   // One of each kind of thing that throws a shadow. Drawn once behind the loading picture, so that no shader has to be built while driving.
   kinds() { const by = new Map(); for (const m of [...this.root.children, ...this.stones.map(s => s.mesh), ...this.lots.map(l => l.trees)]) if (m.castShadow && m.material) { const { side, shadowSide, alphaTest, map } = m.material, k = [m.customDepthMaterial?.uuid, side, shadowSide, alphaTest > 0, alphaTest > 0 && !!map, m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, !!m.geometry.morphAttributes?.position].join(); if (!by.has(k)) by.set(k, m); } return [...by.values()]; }
-  size(hq) { for (const [l, n] of [[this.sun, hq ? 2048 : 1024], [this.far, hq ? 4096 : 2048], [this.car, hq ? 1024 : 512]]) if (l.shadow.mapSize.x !== n || !l.shadow.map) for (const { shadow: s } of l === this.sun ? [l, this.next] : [l]) { s.mapSize.set(n, n); s.map?.dispose(); s.map = new DepthMap(this.R, n); } this.reset(); }
+  size(hq) { for (const [l, n] of [[this.sun, hq ? 2048 : 1024], [this.far, hq ? 4096 : 2048], [this.car, hq ? 3072 : 512]]) if (l.shadow.mapSize.x !== n || !l.shadow.map) for (const { shadow: s } of l === this.sun ? [l, this.next] : [l]) { s.mapSize.set(n, n); s.map?.dispose(); s.map = new DepthMap(this.R, n); } this.reset(); }
   reset() { this.stale = true; this.fit = false; this.at.x = 1e9; this.lot = LOTS; this._carDirty = true; }
   // Shares out what throws a shadow on the new map over the pictures to come: the same number of trees for each, those nearest to the sun first, as they hide the rest.
   share() {
@@ -175,8 +182,8 @@ export class Shadows {
     if (end === LOTS) { const o = this.sun.shadow, m = o.map; o.map = s.map; s.map = m; o.matrix.copy(s.matrix); this.fit = true; }
   }
   // Call after the world is built: the far map is fitted around the road as the sun sees it.
-  stage(root, st, dir, soft = 0) { // soft: half width of the blurred edge of the car's shadow, as a part of its map
-    this.root = root; this.car.shadow.radius = soft; this.dir.set(...dir).normalize(); this.right.set(0, 1, 0).cross(this.dir).normalize(); this.up.crossVectors(this.dir, this.right); this.trees.children = root.children.filter(m => m.castShadow && m.geometry?.attributes.iP); this.gather(); this.single(); this.cold = true;
+  stage(root, st, dir, soft = 0, small = []) { // soft: half width of the blurred edge of the car's shadow, as a part of its map; small: meshes of small things that throw shadows close to the car only
+    this.root = root; this.small = small; { const c = this.car.shadow.camera, r = CAR[small.length ? 1 : 0]; this.car.shadow.radius = soft * CAR[0] / r; Object.assign(c, { left: -r, right: r, top: r, bottom: -r }); c.updateProjectionMatrix(); } this.dir.set(...dir).normalize(); this.right.set(0, 1, 0).cross(this.dir).normalize(); this.up.crossVectors(this.dir, this.right); this.trees.children = root.children.filter(m => m.castShadow && m.geometry?.attributes.iP); this.gather(); this.single(); this.trees.children.push(...root.children.filter(m => m.userData.land)); /* hillsides and walls of rock throw shadows too */ this.cold = true;
     const v = this.v, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], ax = [this.right, this.up, this.dir]; for (let i = 0; i < st.N; i += 4) { v.set(st.X[i], st.Y[i], st.Z[i]); ax.forEach((a, k) => { const d = v.dot(a); lo[k] = Math.min(lo[k], d); hi[k] = Math.max(hi[k], d); }); }
     const pad = [70, 40, 150], c = this.far.shadow.camera, half = k => (hi[k] - lo[k]) / 2 + pad[k]; Object.assign(c, { left: -half(0), right: half(0), top: half(1), bottom: -half(1), near: 1, far: 1 + 2 * half(2) }); c.updateProjectionMatrix();
     this.far.target.position.set(0, 0, 0); ax.forEach((a, k) => this.far.target.position.addScaledVector(a, (hi[k] + lo[k]) / 2)); this.far.position.copy(this.far.target.position).addScaledVector(this.dir, half(2) + 1); this.reset();
@@ -189,7 +196,7 @@ export class Shadows {
       const ppl = this.people();
       if (far || (ppl && this.age > .5)) { // the second case keeps the shadows of waving people moving
         if (far) { this.at.copy(v); if (run > .1) this.at.addScaledVector(go, (GO - 1) / run); } this.begin(far || ppl); this.todo = 1; } }
-    this.car.target.position.set(x, y + .6, z); this.car.position.copy(this.car.target.position).addScaledVector(this.dir, 7);
+    this.car.target.position.set(x, y + .6, z); this.car.position.copy(this.car.target.position).addScaledVector(this.dir, 9);
   }
   begin(carry) { // whole texels, so that edges do not crawl
     const { next: l, v, right, up, dir, mid, rects } = this, n = l.shadow.mapSize.x, px = 2 * NEAR / n; v.copy(this.at); const far = mid.dot(dir) - v.dot(dir), old = this.old = carry && this.fit && this.sun.shadow.map && Math.abs(far) < 20; if (old) v.addScaledVector(dir, far); /* along the light the map stays where it was, as its depths do; it reaches far beyond what is needed */

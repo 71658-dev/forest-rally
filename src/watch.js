@@ -10,7 +10,7 @@ export const VIEWS = [
   { id: 'road', name: '路邊', fixed: true }, { id: 'roof', name: '車頂', at: [0, 1.86, .25], fov: 60 }, { id: 'in', name: '車內', at: [-.36, 1.13, -.13], fov: 62 }];
 const NEAR = 3.6, FAR = 34, LOW = -.06, HIGH = .88; // how close and how far, and how low and how high above the car: seen from higher up, the trees, which are pictures standing upright, would be flat
 const TOPS = 20;      // most trees are lower than this
-const ROOM = 5;       // metres to each side of the middle of the road that are free of trees, fences and spectators
+const ROOM = W + 1.3; // up to here, 1.3 m beyond the edge of the road, there are no trees, fences and spectators
 
 export class Watch {
   constructor(cvs, on) { // on: { tap, use }: a tap on the picture, and any use of the controls
@@ -38,13 +38,13 @@ export class Watch {
 
   // How many metres from (x, y, z) in the direction (a, b, c) stay clear: no hill, and no wood, in between. The wood leaves the road free, less so near the ground.
   clear(x, y, z, a, b, c, d, hint) {
-    const { st, _L: L } = this; let h = hint; for (let t = 1.2; ; t += t < 8 ? .8 : 1.6) { const e = Math.min(t, d), px = x + a * e, py = y + b * e, pz = z + c * e; st.locate(px, pz, h, L); h = L.i; const road = st.Y[L.a], up = py - road, off = L.d;
-      if (up < TOPS && off > this.room(up, L.s)) return Math.max(0, e - Math.min(e, (off - this.room(up, L.s)) / Math.max(.25, Math.hypot(a, c)))); if (off > W + 1 && st.gridY(px, pz) > py - .25) return Math.max(0, e - 1); if (e >= d) return d; } }
+    const { st, _L: L } = this; let h = hint; for (let t = 1.2; ; t += t < 8 ? .8 : 1.6) { const e = Math.min(t, d), px = x + a * e, py = y + b * e, pz = z + c * e; st.locate(px, pz, h, L); h = L.i; const road = st.Y[L.a], up = py - road, off = L.e;
+      if (up < TOPS && off > this.room(up, L.s)) return Math.max(0, e - Math.min(e, (off - this.room(up, L.s)) / Math.max(.25, Math.hypot(a, c)))); if (off > W + 1 && st.land(px, pz, h) > py - .25) return Math.max(0, e - 1); if (e >= d) return d; } }
   room(up, s) { const { st } = this, k = Math.min(Math.abs(s - st.start), Math.abs(s - st.finish)); return ROOM + .10 * Math.max(0, up) - 1.7 * Math.exp(-((k / 5) ** 2)); } // the arches are narrower
 
   find() {
-    const { st, _L: L } = this, out = [], sees = (x, y, z, i) => { const X = st.X[i], Y = st.Y[i] + .7, Z = st.Z[i], n = Math.ceil(Math.hypot(X - x, Z - z) / 2.5); let h = i; for (let k = 1; k < n; k++) { const t = k / n, px = X + (x - X) * t, py = Y + (y - Y) * t, pz = Z + (z - Z) * t; st.locate(px, pz, h, L); h = L.i; if (L.d > ROOM + .6 || (L.d > W + 1 ? st.gridY(px, pz) : st.Y[L.a]) > py - .1) return false; } return true; };
-    for (let i = 20, n = 0; i < st.N - 30; i += 4, n++) for (const side of [-1, 1]) { const s = i * 2; if (Math.min(Math.abs(s - st.start), Math.abs(s - st.finish)) < 16) continue; const off = side * (W + 1.25), x = st.X[i] + Math.cos(st.T[i]) * off, z = st.Z[i] - Math.sin(st.T[i]) * off, y = st.ground(x, z, i) + [.75, 1.5, 2.7][(n + (side > 0 ? 1 : 0)) % 3]; let bad = st.locate(x, z, -1, L).d < W + 1; this.near(x, z, (a, b, r) => { if ((a - x) ** 2 + (b - z) ** 2 < (r + 1.1) ** 2) bad = true; }); for (const n of st.notes) if (!n.jump && n.lvl <= 4 && n.dir === side) for (const f of n.lvl < 3 ? [.35, .6, .85] : [.5]) if (Math.abs(n.s + n.len * f - s) < 5) bad = true; /* a corner board stands there */ if (bad) continue;
+    const { st, _L: L } = this, out = [], sees = (x, y, z, i) => { const X = st.X[i], Y = st.Y[i] + .7, Z = st.Z[i], n = Math.ceil(Math.hypot(X - x, Z - z) / 2.5); let h = i; for (let k = 1; k < n; k++) { const t = k / n, px = X + (x - X) * t, py = Y + (y - Y) * t, pz = Z + (z - Z) * t; st.locate(px, pz, h, L); h = L.i; if (L.e > ROOM + .6 || (L.e > W + 1 ? st.land(px, pz, h) : st.Y[L.a]) > py - .1) return false; } return true; };
+    for (let i = 20, n = 0; i < st.N - 30; i += 4, n++) for (const side of [-1, 1]) { const s = i * 2; if (Math.min(Math.abs(s - st.start), Math.abs(s - st.finish)) < 16) continue; const [x, z] = st.beside(i, side * (W + 1.25)), y = st.ground(x, z, i) + [.75, 1.5, 2.7][(n + (side > 0 ? 1 : 0)) % 3]; let bad = st.locate(x, z, -1, L).e < W + 1 || st.water.some(([w]) => Math.abs(w - s) < 9); this.near(x, z, (a, b, r) => { if ((a - x) ** 2 + (b - z) ** 2 < (r + 1.1) ** 2) bad = true; }); for (const n of st.notes) if (n.dir === side && n.lvl <= 4) for (const f of n.lvl < 3 ? [.35, .6, .85] : [.5]) if (Math.abs(n.s + n.len * f - s) < 5) bad = true; /* a corner board stands there */ if (bad) continue;
       let a = i, b = i; while (a > 0 && i - a < 55 && sees(x, y, z, a - 1)) a--; while (b < st.N - 1 && b - i < 45 && sees(x, y, z, b + 1)) b++; if (b - a > 18) out.push({ s, x, y, z, from: a * 2, to: b * 2 }); }
     return out;
   }
