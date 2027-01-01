@@ -16,9 +16,9 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
   // The mean over 3 x 3 such places, as PCFSoftShadowMap of three.js has it, from four readings: two neighbours at a time, nearer to the one that counts more.
   float wideCompare(highp sampler2DShadow m,vec2 size,vec3 p){ vec2 q=p.xy*size-.5,f=fract(q),b=floor(q)+.5,v=2.-f,w=1.+f; vec4 u=vec4(b-1.+1./v,b+1.+f/w)/size.xyxy; // points -1 and 0 weigh 1-f and 1, points 1 and 2 weigh 1 and f
     return (v.y*(v.x*texture(m,vec3(u.xy,p.z))+w.x*texture(m,vec3(u.zy,p.z)))+w.y*(v.x*texture(m,vec3(u.xw,p.z))+w.x*texture(m,vec3(u.zw,p.z))))/9.; }
-  uniform highp vec4 uCloud; uniform float uDim; ${CLOUD} // uCloud: the shadows of clouds lie across the light like the far map does; uDim: how much they take away
+  uniform float uDim; // how much of the sun the clouds take away; vSunAt.w: 1 in the middle of the shadow of one
   float sunSeen(){
-    vec3 a=vSunAt,b=a*uSunMaps[0]+uSunMaps[1],c=a*uSunMaps[2]+uSunMaps[3]; float off=directionalLightShadows[2].shadowBias;
+    vec3 a=vSunAt.xyz,b=a*uSunMaps[0]+uSunMaps[1],c=a*uSunMaps[2]+uSunMaps[3]; float off=directionalLightShadows[2].shadowBias;
     #ifdef RELIEF
     c-=uSunMaps[4]; off*=.15; // the road throws no shadow on that map, so it need not keep clear of its own: stones two fingers high shade it
     #endif
@@ -38,10 +38,10 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
 #endif`);
 swap('shadowmap_pars_fragment', 'uniform sampler2D directionalShadowMap[', 'uniform highp sampler2DShadow directionalShadowMap[');
 // The three maps look along the same sun, so the place of a spot on one of them tells its place on the others: far less to hand over from the corners of a triangle to each spot in it.
-const OVER = new Float32Array(4), DIM = { value: 0 }, MAPS = new Float32Array(15), COORD = 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', ONE = u => `\n#if NUM_DIR_LIGHT_SHADOWS == 3\nvarying highp vec3 vSunAt;${u}\n#else\n${COORD}\n#endif\n`;
-swap('shadowmap_pars_vertex', COORD, ONE('')); swap('shadowmap_pars_fragment', COORD, ONE(' uniform highp vec3 uSunMaps[5];'));
+const OVER = new Float32Array(4), DIM = { value: 0 }, MAPS = new Float32Array(15), COORD = 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', ONE = u => `\n#if NUM_DIR_LIGHT_SHADOWS == 3\nvarying highp vec4 vSunAt;${u}\n#else\n${COORD}\n#endif\n`;
+swap('shadowmap_pars_vertex', COORD, ONE(` uniform highp vec3 uSunMaps[5]; uniform highp vec4 uCloud; ${CLOUD}`)); /* uCloud: the shadows of clouds lie across the light like the far map does. They are wide and soft, so the corners of things are enough to tell them */ swap('shadowmap_pars_fragment', COORD, ONE(' uniform highp vec3 uSunMaps[5];'));
 swap('shadowmap_vertex', /#pragma unroll_loop_start\s*for \( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i \+\+ \) \{[\s\S]*?#pragma unroll_loop_end/, m => `#if NUM_DIR_LIGHT_SHADOWS == 3
-  vSunAt=(directionalShadowMatrix[0]*(worldPosition+vec4(shadowWorldNormal*directionalLightShadows[0].shadowNormalBias,0.))).xyz;
+  vSunAt=vec4((directionalShadowMatrix[0]*(worldPosition+vec4(shadowWorldNormal*directionalLightShadows[0].shadowNormalBias,0.))).xyz,0.); vSunAt.w=cloud((vSunAt.xyz*uSunMaps[0]+uSunMaps[1]).xy*uCloud.xy+uCloud.zw);
 #else
 ${m}
 #endif`);
@@ -54,7 +54,7 @@ swap('lights_fragment_begin', /DirectionalLight directionalLight;[\s\S]*?#pragma
   #endif
   DirectionalLight directionalLight=directionalLights[0]; getDirectionalLightInfo(directionalLight,directLight);
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3
-  if(uDim>0.) directLight.color*=1.-uDim*cloud((vSunAt*uSunMaps[0]+uSunMaps[1]).xy*uCloud.xy+uCloud.zw);
+  directLight.color*=1.-uDim*vSunAt.w;
   if(receiveShadow) directLight.color*=sunSeen();
   #endif
   #ifdef RELIEF
