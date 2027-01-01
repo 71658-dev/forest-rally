@@ -38,7 +38,7 @@ function points(l) {
 }
 
 function material(env, cam, ring, part, wide) {
-  const u = { uCam: cam, uT: env.TIME, uBlow: BLOW, uSun: env.SUN, uSunC: env.SUNC, uLeaf: env.LEAF, uRing: { value: ring }, uPart: { value: part }, ...PRESS }, m = new T.MeshLambertMaterial({ side: T.DoubleSide });
+  const u = { uCam: cam, uT: env.TIME, uBlow: BLOW, uSun: env.SUN, uLeaf: env.LEAF, uRing: { value: ring }, uPart: { value: part }, ...PRESS }, m = new T.MeshLambertMaterial({ side: T.DoubleSide });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aB,aC,iP,iS; attribute vec2 iN; uniform vec3 uCam,uRing,uSun; uniform vec2 uPart; uniform float uT; ${WIND} varying vec3 vCol,vW; varying float vO; ${PRESSED}`) // normal: lift, rise and kind, see above
       .replace('#include <beginnormal_vertex>', 'float cy=cos(iP.w), sy=sin(iP.w); mat3 ry=mat3(cy,0.,-sy,0.,1.,0.,sy,0.,cy); vec3 bn=ry*vec3(aB.x,0.,aB.y); vec3 objectNormal=normalize(vec3(-iN.x,1.,-iN.y)+bn*(aC.w-.5)*.9+uSun*.45); /* as its patch lies, and a little towards the sun: of blades that stand every way some always face it */')
@@ -51,7 +51,7 @@ function material(env, cam, ring, part, wide) {
         else if(kind<1.5) vCol=mix(vec3(.20,.145,.080),vec3(.46,.36,.21),v); else if(kind<2.5) vCol=mix(vec3(.38,.31,.15),mix(vec3(.24,.155,.095),vec3(.44,.34,.19),v),smoothstep(.70,.82,t));
         else if(kind<3.5) vCol=mix(mix(vec3(.075,.125,.030),vec3(.155,.205,.050),v),mix(vec3(.30,.055,.028),vec3(.42,.27,.050),fract(v*7.)),smoothstep(.42,.72,iS.y*.75+(aC.y-.5)*1.15+.10)); else vCol=mix(vec3(.13,.080,.050),vec3(.16,.17,.065),v);
         vCol*=mix(vec3(.74,.62,.50),vec3(1.),smoothstep(0.,.35,hi));`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol,vW; varying float vO; uniform vec3 uSun,uSunC,uCam; uniform float uLeaf;').replace('#include <map_fragment>', 'diffuseColor.rgb=vCol;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol,vW; varying float vO; uniform vec3 uSun,uCam; uniform float uLeaf;').replace('#include <map_fragment>', 'diffuseColor.rgb=vCol;')
       .replace('#include <normal_fragment_begin>', 'float faceDirection=1.; vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;')
       .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=.26+.84*vO; float bk=pow(max(dot(normalize(vW-uCam),uSun),0.),2.); vec3 lamp=lampLight; /* deep between the blades it is dark; against the sun they glow */
         reflectedLight.directDiffuse=(reflectedLight.directDiffuse-lamp)*uLeaf*(.14+1.16*vO)*(1.+1.1*bk*vO)+lamp*(.40+.60*vO)/(1.+max(0.,dot(lamp,vec3(.3,.6,.1))-.2)*3.);`).replace('#include <dithering_fragment>', LEAFY); };

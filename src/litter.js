@@ -1,26 +1,26 @@
 // Fallen leaves, for fine quality: each one a small curled thing. They lie thick under the trees that shed them, thin elsewhere, and along the edges of the road, where the cars have blown them.
 // The air behind this car lifts them as well; they whirl after it and settle somewhere else. And now and then one comes down from a tree.
 import * as T from 'three';
-import { W, rng } from './stage.js';
+import { rng } from './stage.js';
 import { blows } from './wind.js';
 import { LEAFY } from './film.js';
 
-const CELL = 3, FAR = 16, CAP = 18000, FLY = 260, DROPS = 26; // metres: the side of a square of ground, and how far leaves are drawn; most leaves, most in the air, most of them on their way down from a tree
+const CELL = 3, FAR = 16, CAP = 18000, FLY = 280, DROPS = 40; // metres: the side of a square of ground, and how far leaves are drawn; most leaves, most in the air, most of them on their way down from a tree
 const HUES = [[.52, .24, .035], [.56, .37, .055], [.36, .055, .025], [.34, .31, .060], [.235, .130, .060]]; // golden, birch, rowan, half green, and brown ones from long ago
 const V = new T.Vector3(), U = new T.Vector3(0, 1, 0), Q = new T.Quaternion(), Y = new T.Quaternion();
 
 // trees: [x, y, z, height, which of the colours above, how long a leaf is]. Returns what to call for each picture: where the camera is, which way it looks, how far behind it things come into view, and the car
 export function litter(env, st, root, trees, cam) {
-  const near = new Map(), B = 8, key = (a, b) => a * 100003 + b, q0 = rng(63); for (const t of trees) { const k = key(Math.floor(t[0] / B), Math.floor(t[2] / B)); (near.get(k) || near.set(k, []).get(k)).push(t); }
+  const near = new Map(), B = 8, key = (a, b) => a * 100003 + b; for (const t of trees) { const k = key(Math.floor(t[0] / B), Math.floor(t[2] / B)); (near.get(k) || near.set(k, []).get(k)).push(t); }
   const shed = (x, z) => { const a = Math.floor(x / B), b = Math.floor(z / B), l = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of near.get(key(a + i, b + j)) || []) { const R = .30 * t[3] + .8, w = Math.exp(-((t[0] - x) ** 2 + (t[2] - z) ** 2) / (R * R)); if (w > .02) l.push([w, t]); } return l; };
 
   const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, -.5, -.27, 0, -.17, 0, 0, -.17, .27, 0, -.17, -.25, 0, .15, 0, 0, .15, .25, 0, .15, 0, 0, .5], 3)); g.setIndex([0, 2, 1, 0, 3, 2, 1, 2, 5, 1, 5, 4, 2, 3, 6, 2, 6, 5, 4, 5, 7, 5, 6, 7]);
   const inst = ['iA', 'iQ', 'iC'].map(k => { const a = new T.InstancedBufferAttribute(new Float32Array((FLY + CAP) * 4), 4); a.setUsage(T.DynamicDrawUsage); g.setAttribute(k, a); return a; }), [A, TURN, C] = inst.map(a => a.array); g.instanceCount = FLY; // iA: place and length, iQ: how it is turned, iC: colour, and how much it has curled up. Those in the air come first
-  const u = { uCam: cam, uSun: env.SUN, uSunC: env.SUNC }, m = new T.MeshLambertMaterial({ side: T.DoubleSide }); m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
+  const u = { uCam: cam, uSun: env.SUN }, m = new T.MeshLambertMaterial({ side: T.DoubleSide }); m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 iA,iQ,iC; uniform vec3 uCam; varying vec3 vCol,vAt; vec3 turned(vec3 v){ return v+2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v); }')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=turned(normalize(vec3(-4.2*iC.w*position.x,1.,-1.3*iC.w*position.z)));')
       .replace('#include <begin_vertex>', `vec3 leaf=position; leaf.y=iC.w*(2.1*leaf.x*leaf.x+.65*leaf.z*leaf.z); float far=distance(uCam,iA.xyz); vec3 transformed=iA.xyz+turned(leaf*iA.w*(1.+far*.03)*(1.-smoothstep(${(FAR * .66).toFixed(1)},${(FAR * .97).toFixed(1)},far))); vAt=transformed; vCol=iC.rgb*(abs(position.x)<.01?.78:1.06);`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol,vAt; uniform vec3 uCam,uSun,uSunC;').replace('#include <map_fragment>', 'diffuseColor.rgb=vCol;').replace('#include <normal_fragment_begin>', 'float faceDirection=1.; vec3 normal=normalize(vNormal); if(dot(normal,vViewPosition)<0.) normal=-normal; vec3 nonPerturbedNormal=normal;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol,vAt; uniform vec3 uCam,uSun;').replace('#include <map_fragment>', 'diffuseColor.rgb=vCol;').replace('#include <normal_fragment_begin>', 'float faceDirection=1.; vec3 normal=normalize(vNormal); if(dot(normal,vViewPosition)<0.) normal=-normal; vec3 nonPerturbedNormal=normal;')
       .replace('#include <aomap_fragment>', '{ vec3 to=normalize(vAt-uCam); reflectedLight.directDiffuse*=1.+.9*pow(max(dot(to,uSun),0.),2.); } /* against the sun it shines through */').replace('#include <dithering_fragment>', LEAFY); };
   m.customProgramCacheKey = () => 'litter'; const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true; root.add(mesh);
 
@@ -43,7 +43,7 @@ export function litter(env, st, root, trees, cam) {
       const take = [0, 1, 2, 3].map(e => o.A[n * 4 + e]).concat([0, 1, 2, 3].map(e => o.Q[n * 4 + e]), [0, 1, 2, 3].map(e => o.C[n * 4 + e])), out = (side > 0 ? 1 : -1) * (.2 + 1.9 * r()) * k, along = v * (.10 + .34 * r()) * (as < 1.1 ? 1 : .55); up(take, [fx * along - fz * out, (.7 + 3.1 * r()) * k, fz * along + fx * out]); const e = --o.n; for (const t of ['A', 'Q', 'C']) o[t].copyWithin(n * 4, e * 4, e * 4 + 4); n--; dirty = true; } }
   }
   function falls(c, dir, dt) { // from a tree that stands in view
-    if (drops >= DROPS || !trees.length || r() > dt * 5) return; const a = Math.floor((c.x + dir.x * 14 + (r() - .5) * 34) / B), b = Math.floor((c.z + dir.z * 14 + (r() - .5) * 34) / B), l = near.get(key(a, b)); if (!l) return; const t = l[Math.floor(r() * l.length)], an = r() * 6.283, R = r() * t[3] * .22, H = HUES[t[4]], k = .8 + r() * .4; up([t[0] + Math.cos(an) * R, t[1] + t[3] * (.35 + .5 * r()), t[2] + Math.sin(an) * R, t[5] * (.8 + r() * .5), 0, 0, 0, 1, H[0] * k, H[1] * k, H[2] * k, .3 + r()], [0, -.5, 0, 1]);
+    if (drops >= DROPS || !trees.length || r() > dt * 8) return; const a = Math.floor((c.x + dir.x * 14 + (r() - .5) * 34) / B), b = Math.floor((c.z + dir.z * 14 + (r() - .5) * 34) / B), l = near.get(key(a, b)); if (!l) return; const t = l[Math.floor(r() * l.length)], an = r() * 6.283, R = r() * t[3] * .22, H = HUES[t[4]], k = .8 + r() * .4; up([t[0] + Math.cos(an) * R, t[1] + t[3] * (.35 + .5 * r()), t[2] + Math.sin(an) * R, t[5] * (.8 + r() * .5), 0, 0, 0, 1, H[0] * k, H[1] * k, H[2] * k, .3 + r()], [0, -.5, 0, 1]);
   }
   function step(c, dt, t) {
     for (let k = fly.length - 1; k >= 0; k--) { const p = fly[k], i = p.i, far = Math.hypot(p.x - c.x, p.z - c.z); p.age += dt; let down = false; blows(p.x, p.z, t, W2); const air = p.drop ? .9 : Math.min(1, p.age * .6), f = 1 - Math.exp(-dt * 1.9), sway = Math.sin(p.own + p.age * 5.2), sw2 = Math.cos(p.own * 2 + p.age * 4.1); p.vx += (W2[0] * 2.6 * air + sway * .9 - p.vx) * f; p.vz += (W2[1] * 2.6 * air + sw2 * .9 - p.vz) * f; p.vy += (-1.15 + .55 * sway - p.vy) * (1 - Math.exp(-dt * 2.4)); // it sails: the air soon takes all speed from it, and it comes down in swings
