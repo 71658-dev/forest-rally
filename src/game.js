@@ -312,7 +312,7 @@ function draw(dt, render = true) {
   { const L = st.locate(v.x, v.z, v.hint, _wayL); mirror.uWay.value.set(-Math.sin(L.th), -Math.cos(L.th), L.s % 64, L.off); }
   if (render) shoot(dt);
 }
-function shoot(dt) { dust?.light(sun); if (opt.q !== '1') { film.plain(scene, cam); return; } film.draw(scene, cam, { dt, car: car.body, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, sun: [...look.dir, look.near ?? 0, look.lit], rays: look.rays && [look.rays[0] * G.sunny, look.rays[1], look.rays[2], look.haze.slice(0, 3), shade.sun.shadow, shade.far.shadow], t: G.t }, (from, u) => glow.draw(cam, look, cock.root.visible ? .4 : 1, from, u, G.sunny)); }
+function shoot(dt) { dust?.light(sun); if (opt.q !== '1') { film.plain(scene, cam); return; } film.draw(scene, cam, { dt, car: car.body, inside: cock.root.visible, still: calm || G.mode === 'menu', beam: beam.visible ? beam : null, sun: [...look.dir, look.near ?? 0, look.lit], rays: [look.rays ? look.rays[0] * G.sunny : 0, ...(look.rays || [0, 0, 0]).slice(1), look.haze.slice(0, 3), shade.sun.shadow, shade.far.shadow], t: G.t }, (from, u) => glow.draw(cam, look, cock.root.visible ? .4 : 1, from, u, G.sunny)); }
 Object.assign(G, { eyes, ride, surround, pads, pause, cock, shade, pace, draw, paint: shoot, film, begin, menu, opt, prepare, R, scene, cam, car, dust: () => dust, water });
 
 // ---------- start ----------
