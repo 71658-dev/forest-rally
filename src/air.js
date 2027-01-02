@@ -57,15 +57,22 @@ export class Glow {
 // mirrored ray meets the edge of the forest, so the trees move along the car as it drives.
 const SPAN = 64, HIGH = 20;
 export const mirror = { uStrip: { value: null }, uWay: { value: new T.Vector4(0, 1, 0, 0) }, uLit: { value: new T.Color() } }; // uWay: road direction x z, distance along it, offset from its middle
+// What stands deeper in the wood fills the gaps of that row: as many trees as there really are, smaller the further back, as seen from the middle of the road, and paler. Without it the bright sky would show between
+// the trunks down to the ground. All of it is drawn into the one picture, so looking at it costs no more. DEEP: how many trees, and how many metres from the middle of the road.
+const DEEP = [[270, 54], [124, 35], [55, 23]];
 export function treeStrip(R, mats, look, size, rnd) {
-  const list = []; for (const [n, z, grow] of [[24, -9, 1], [13, 0, .9]]) for (let i = 0; i < n; i++) { const k = [0, 1, 2, 4, 5, 3, 6][Math.floor(rnd() * 7)], q = grow * (.62 + rnd() * .4), x = (i + rnd()) / n * SPAN, yaw = rnd() * 6.28, tint = (z ? .5 : .8) + rnd() * .3; for (const o of [-SPAN, 0, SPAN]) list.push([x + o, -.2, z, yaw, size[k][0] * q, size[k][1] * q, k, tint]); }
-  const m = plants(list, mats, false), sc = new T.Scene(), sun = new T.DirectionalLight(look.sun, look.sunI * .55), cam = new T.OrthographicCamera(0, SPAN, HIGH, 0, 1, 60); mats[0].blending = T.NoBlending; mats[0].alphaToCoverage = false; m.frustumCulled = false; sun.position.set(-.5, .6, .8); sc.add(m, sun, new T.HemisphereLight(look.amb[0], look.amb[1], look.amb[2])); cam.position.z = 30;
-  const rt = new T.WebGLRenderTarget(1024, 320, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, wrapS: T.RepeatWrapping, anisotropy: 4 }), c = R.getClearColor(new T.Color()), a = R.getClearAlpha();
-  R.setClearColor(0, 0); R.setRenderTarget(rt); R.clear(); R.render(sc, cam); R.setRenderTarget(null); R.setClearColor(c, a); m.geometry.dispose(); mats.forEach(q => q.dispose()); return rt;
+  const row = (list, n, z, q0, dark) => { for (let i = 0; i < n; i++) { const k = [0, 1, 2, 4, 5, 3, 6][Math.floor(rnd() * 7)], q = q0 * (.62 + rnd() * .4), x = (i + rnd()) / n * SPAN, yaw = rnd() * 6.28, tint = dark + rnd() * .3; for (const o of [-SPAN, 0, SPAN]) list.push([x + o, -.2 * q0, z, yaw, size[k][0] * q, size[k][1] * q, k, tint]); } return list; };
+  const front = row(row([], 24, -9, 1, .5), 13, 0, .9, .8), sc = new T.Scene(), sun = new T.DirectionalLight(look.sun, look.sunI * .55), cam = new T.OrthographicCamera(0, SPAN, HIGH, 0, 1, 60); mats[0].blending = T.NoBlending; mats[0].alphaToCoverage = false; sun.position.set(-.5, .6, .8); sc.add(sun, new T.HemisphereLight(look.amb[0], look.amb[1], look.amb[2])); cam.position.z = 30;
+  const rt = new T.WebGLRenderTarget(1024, 320, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, wrapS: T.RepeatWrapping, anisotropy: 4 }), c = R.getClearColor(new T.Color()), a = R.getClearAlpha(), auto = R.autoClear;
+  const draw = o => { o.frustumCulled = false; sc.add(o); R.clearDepth(); R.render(sc, cam); sc.remove(o); o.geometry.dispose(); }, sheet = (top, m) => { const q = new T.Mesh(new T.PlaneGeometry(SPAN, top + 1), m); q.position.set(SPAN / 2, (top - 1) / 2, 0); draw(q); m.dispose(); }, thick = d => (look.fogD * d) ** 2 + look.haze[3] * Math.max(0, d - 12);
+  R.setClearColor(0, 0); R.setRenderTarget(rt); R.clear(); R.autoClear = false; sheet(.9, new T.MeshBasicMaterial({ color: new T.Color(look.fog).multiplyScalar(.12), fog: false, toneMapped: false })); // undergrowth
+  DEEP.forEach(([n, d], i) => { draw(plants(row([], n, 0, 9 / d, .45), mats, false)); const k = 1 - Math.exp(thick(DEEP[i + 1]?.[1] ?? 9) - thick(d)); // the haze up to the next row, over what has been drawn so far and not over the sky
+    sheet(HIGH, new T.MeshBasicMaterial({ color: new T.Color(look.fog).multiplyScalar(k), opacity: k, transparent: true, fog: false, toneMapped: false, blending: T.CustomBlending, blendSrc: T.DstAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor })); });
+  draw(plants(front, mats, false)); R.setRenderTarget(null); R.autoClear = auto; R.setClearColor(c, a); mats.forEach(q => q.dispose()); return rt;
 }
 export const inPaint = s => { Object.assign(s.uniforms, mirror); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
   uniform sampler2D uStrip; uniform vec4 uWay; uniform vec3 uLit;
-  vec3 woods(vec3 sky,vec3 n,vec3 e,float rough){ vec3 r=inverseTransformDirection(reflect(-e,n),viewMatrix); float side=r.x*-uWay.y+r.z*uWay.x, along=r.x*uWay.x+r.z*uWay.y, far=(9.-sign(side)*uWay.w)/max(abs(side),.02), h=.7+far*r.y;
+  vec3 woods(vec3 sky,vec3 n,vec3 e,float rough){ vec3 r=inverseTransformDirection(reflect(-e,n),viewMatrix); float side=r.x*-uWay.y+r.z*uWay.x, along=r.x*uWay.x+r.z*uWay.y, far=max(9.-sign(side)*uWay.w,3.)/max(abs(side),.02), h=.7+far*r.y;
     vec2 u=vec2((uWay.z+along*far)/${SPAN}.+step(0.,side)*.37,h/${HIGH}.); float w=far*(length(fwidth(r))+rough*.15); vec4 k=textureLod(uStrip,vec2(u.x,clamp(u.y,.02,.98)),max(0.,log2(w*16.))); k.a*=smoothstep(1.,.85,u.y)*smoothstep(-.6-w,.4+w,h); return mix(sky,k.rgb/max(k.a,.25)*uLit,min(1.,k.a*1.15)); }`)
   .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
   #ifdef USE_CLEARCOAT

@@ -14,7 +14,7 @@ export const WET = {
   dark: { value: .84 }, // how dark mud is; by night it is drawn brighter than it is, so that the road can still be seen
   pars: hq => `uniform sampler2D uStrip; uniform vec3 uLit; uniform float uT,uMud; float gN2,gS=1.;
     vec2 ring(vec2 p,float r){ vec2 i=floor(p); vec3 h=fract(sin(vec3(dot(i,vec2(12.98,78.23)),dot(i,vec2(39.35,11.13)),dot(i,vec2(73.16,52.24))))*43758.55); float t=fract(uT*r+h.z); vec2 d=fract(p)-.3-.4*h.xy; float l=length(d), w=(l-t*.42)*26.; return d/(l+.01)*sin(w)*exp(-w*w*.12)*(1.-t)*(1.-t); }
-    vec3 forest(vec3 sky,vec3 r){ float side=r.x*vR.y-r.z*vR.z, along=-r.x*vR.z-r.z*vR.y, far=(9.-sign(side)*vG.x)/max(abs(side),.02), h=far*max(r.y,0.);
+    vec3 forest(vec3 sky,vec3 r){ float side=r.x*vR.y-r.z*vR.z, along=-r.x*vR.z-r.z*vR.y, far=max(9.-sign(side)*vG.x,3.)/max(abs(side),.02), h=far*max(r.y,0.); /* a stream goes on between the trees: there they stand all around */
       vec2 u=vec2((vR.x+along*far)/64.+step(0.,side)*.37,clamp(h/20.,.02,.98)); vec4 k=textureLod(uStrip,u,clamp(log2(far*max(.12,.20/max(abs(side),.02))),0.,8.)); /* a ray along the road passes many trees on the way to the next spot: all of them blurred into one, or they would be a comb of fine lines */ k.a*=smoothstep(1.,.85,h/20.); return mix(sky,k.rgb/max(k.a,.25)*uLit,min(.8,k.a)); }
     ${hq ? BEHIND : ''}vec3 mirrored(vec3 sky,vec3 v,vec3 n,vec3 way){ vec3 r=inverseTransformDirection(reflect(-v,n),viewMatrix), c=forest(sky,r); ${hq ? 'r.y=max(r.y,.02); vec4 b=behind(way,normalize(r)); c=mix(c,b.rgb,b.a); ' : ''}return c; }`, // what stands there, as far as the last picture shows it, or else the strip of trees and the sky
   // gW: how much water stands here
