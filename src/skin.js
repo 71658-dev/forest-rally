@@ -7,6 +7,15 @@ import { smooth as ss } from './stage.js';
 import { Relief } from './relief.js';
 import { SIGHT } from './sight.js';
 
+// How far from the middle the gravel is seen to go, in metres, on the left (0) and on the right side (1). The stage knows it (verge). But where the ground falls away right beside the road, as into a ditch, moss and grass have taken the last of it, here more, there less:
+// what lies lower is out of the driver's sight, and gravel up to the very rim would end along a line, like a slab of concrete. Only for the eye: the wheels hold there as they did.
+const FALLS = new WeakMap(), along = (st, A, s, sd) => { const u = Math.min(st.N - 1.001, Math.max(0, s / 2)), a = u | 0, j = sd * st.N + a; return A[j] + (A[j + 1] - A[j]) * (u - a); };
+// 0 to 1: how much the ground falls within a metre beyond the edge there
+export function fallAt(st, s, sd) { const { N } = st; let F = FALLS.get(st);
+  if (!F) { const d = new Float32Array(2 * N); for (const k of [0, 1]) for (let i = 1; i < N - 1; i++) { const c = Math.cos(st.T[i]), n = Math.sin(st.T[i]), y = o => { o = (o + st.half[i]) * (k ? 1 : -1); return st.ground(st.X[i] + c * o, st.Z[i] - n * o, i); }; d[k * N + i] = st.water.some(([q]) => Math.abs(q - i * 2) < 12) ? 0 : ss(.08, .26, y(.3) - y(1)) * (1 - st.worn[k * N + i]); } F = d.map((_, j) => (d[Math.max(0, j - 1)] + 2 * d[j] + d[Math.min(2 * N - 1, j + 1)]) / 4); FALLS.set(st, F); }
+  return along(st, F, s, sd); }
+export function edgeAt(st, s, sd) { const v = st.verge(s, sd); return v && v - fallAt(st, s, sd) * Math.min(.8, Math.max(.06, .36 + .95 * st.fbm(s * .15, sd * 29 + 71.5, 2))); }
+
 const WIDE = 10, LONG = 128, BACK = 24, LEVELS = 5, REACH = 11; // metres across and along; how much of it lies behind the camera; sizes in which the picture is kept, each half of the one before; rows to each side that can shade a place
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v,
   put = globalThis.Float16Array ? (a, i, v) => { a[i] = v; } : (a, i, v) => { a[i] = T.DataUtils.toHalfFloat(v); }; // numbers of 16 bits, which newer browsers write by themselves
@@ -23,7 +32,7 @@ export class Skin {
     const level = (Type, by) => Array.from({ length: LEVELS }, (_, l) => ({ data: new Type((this.cols >> l) * (this.rows >> l) * 4), width: this.cols >> l, height: this.rows >> l })), make = (type, Type) => { const m = level(Type), t = new T.DataTexture(m[0].data, this.cols, this.rows, T.RGBAFormat, type); t.mipmaps = m; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.wrapT = T.RepeatWrapping; t.anisotropy = hq ? 8 : 4; t.unpackAlignment = 4; t.needsUpdate = true; return t; };
     this.shape = make(T.HalfFloatType, Uint16Array); this.state = make(T.UnsignedByteType, Uint8Array); this.f = level(Float32Array); this.half = this.shape.mipmaps.map(m => globalThis.Float16Array ? new Float16Array(m.data.buffer) : m.data); // f: the shape in plain numbers, of which the smaller sizes are the mean
     { // where the road runs, for each metre and 12 m beyond both ends: x, z, height, direction | slope across, half width, slope along, line of the cars | wet, mud on the wheels, end of the gravel on the left and on the right
-      const m = Math.ceil(st.len) + 26, w = 1024, h = Math.ceil(m / w) * 3, px = new Float32Array(w * h * 4); for (let i = 0; i < m; i++) { const s = i - 12, q = st.frame(s), o = ((i / w | 0) * 3 * w + i % w) * 4, mix = A => A[q.a] + (A[q.a + 1] - A[q.a]) * q.t; px.set([q.x, q.z, q.y, q.th], o); px.set([q.bank, q.half, q.slope, mix(st.line)], o + w * 4); px.set([mix(st.wet), mix(st.carry), st.verge(s, 0), st.verge(s, 1)], o + w * 8); }
+      const m = Math.ceil(st.len) + 26, w = 1024, h = Math.ceil(m / w) * 3, px = new Float32Array(w * h * 4); for (let i = 0; i < m; i++) { const s = i - 12, q = st.frame(s), o = ((i / w | 0) * 3 * w + i % w) * 4, mix = A => A[q.a] + (A[q.a + 1] - A[q.a]) * q.t; px.set([q.x, q.z, q.y, q.th], o); px.set([q.bank, q.half, q.slope, mix(st.line)], o + w * 4); px.set([mix(st.wet), mix(st.carry), edgeAt(st, s, 0), edgeAt(st, s, 1)], o + w * 8); }
       const t = this.way = new T.DataTexture(px, w, h, T.RGBAFormat, T.FloatType); t.needsUpdate = true; }
     SURFACE.tShape.value = this.shape; SURFACE.tState.value = this.state; SURFACE.tWay.value = this.way; SURFACE.uRing.value.set(1, 0); SURFACE.uNet.value.set(0, 1, 0, 0); if (st.spans[0]) SURFACE.uSpan.value.set(st.spans[0].s, st.spans[0].long - .1); else SURFACE.uSpan.value.set(-1e4, 0);
   }

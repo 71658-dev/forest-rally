@@ -10,6 +10,7 @@ import { LEAFY } from './film.js';
 import { leafLight } from './light.js';
 import { rich } from './pictures.js';
 import { SIGHT } from './sight.js';
+import { edgeAt, fallAt } from './skin.js';
 
 const S = 1.15, SHRUB = .17; // metres: the side of a patch, and how high most shrubs are
 const BLADE = 0, DEAD = 1, EAR = 2, LEAF = 3, TWIG = 4; // kinds
@@ -79,11 +80,11 @@ export function grass(env, st, root, hq, skip, cam) {
   for (let i = 0; i < st.N; i++) for (let o = -BAND; o <= BAND; o++) { if (!o) continue; const [cx, cz] = st.beside(i, Math.sign(o) * (W + .30 + Math.abs(o) - 1)); for (const e of [0, 1]) put(cx + Math.sin(st.T[i]) * e, cz + Math.cos(st.T[i]) * e, i); }
   for (const i of [0, st.N - 1]) for (let a = -22; a <= 22; a++) for (let b = -22; b <= 22; b++) put(st.X[i] + a, st.Z[i] + b, i); // where the road runs out
   function put(px, pz, i) { const a = Math.round(px), b = Math.round(pz), k = key(a, b); if (used.has(k)) return; used.add(k);
-    const x = a + (w() - .5) * .4, z = b + (w() - .5) * .4, L = st.locate(x, z, i), d = L.d - st.verge(L.s, L.off > 0 ? 1 : 0); if (d < .18 || d > BAND + W || skip(x, z, i)) return; const n1 = st.fbm(x * .11, z * .11, 2), n2 = st.fbm(x * .03 + 40, z * .03, 2), rim = Math.min(1, (d - .15) / 1.1), sky = Math.min(1, skyAt(x, z));
+    const x = a + (w() - .5) * .4, z = b + (w() - .5) * .4, L = st.locate(x, z, i), sd = L.off > 0 ? 1 : 0, d = L.d - edgeAt(st, L.s, sd), brink = L.d > W + 2 ? 0 : fallAt(st, L.s, sd) * Math.exp(-(((L.d - st.halfAt(L.s) - .35) / .45) ** 2)) * (.45 + .55 * ss(-.40, -.04, st.fbm(L.s * .42, sd * 17 + 3.3, 2))); /* 0 to 1: the rim of a ditch. No mower and no wheel gets there, so the grass stands in clumps, some of them high, and hangs over it */ if (d < .18 || d > BAND + W || skip(x, z, i)) return; const n1 = st.fbm(x * .11, z * .11, 2), n2 = st.fbm(x * .03 + 40, z * .03, 2), rim = Math.min(1, (d - .15) / 1.1), sky = Math.min(1, skyAt(x, z));
     const wood = d < 1.5 ? 0 : Math.min(1, Math.max(0, st.fbm(x * .085 + 13, z * .085, 2) * 2.4 + (1 - sky) * .9 - .10)); // how much of the ground the shrubs take: in the shade of the trees more, along the road none
     if (wood > .14) keep(x, z, i, w() * 6.283, SHRUB * (.75 + w() * .5 + n2 * .5), Math.min(1, Math.max(0, .42 + n1 * 1.2 + n2)), Math.min(1, wood * 1.25), w(), 1);
-    const dens = Math.min(1, rim * (d < 5 ? .95 : 1.12 - d * .050) + n1 * 1.25) * (1 - .8 * wood) * (.45 + .55 * sky); if (d < 1.5 && n1 * 2.2 + (d - .15) * .55 + (w() - .5) * .5 < .12) return; /* grass comes to the road in tongues, not along a line */ if (dens < .08) return;
-    const h = (.12 + .21 * Math.min(1, d / 1.6)) * (1 + n2 * .9 + n1 * .5) * (.8 + w() * .4), dry = Math.min(1, Math.max(0, .42 + n2 * 1.3 + n1 * .5 + .38 * Math.max(0, 1 - d / 1.4))); keep(x, z, i, w() * 6.283, Math.max(.07, h), dry, dens, w(), 0); }
+    const dens = Math.max((hq ? .62 : 1) * brink, Math.min(1, rim * (d < 5 ? .95 : 1.12 - d * .050) + n1 * 1.25) * (1 - .8 * wood) * (.45 + .55 * sky)); if (d < 1.5 && n1 * 2.2 + (d - .15) * .55 + (w() - .5) * .5 < .12 && brink < .25) return; /* grass comes to the road in tongues, not along a line */ if (dens < .08) return;
+    const h = (.12 + .21 * Math.min(1, d / 1.6) + brink * (.03 + .24 * ss(.02, .30, st.fbm(L.s * .31, sd * 23 + 47.1, 2)))) * (1 + n2 * .9 + n1 * .5) * (.8 + w() * .4), dry = Math.min(1, Math.max(0, .42 + n2 * 1.3 + n1 * .5 + .38 * Math.max(0, 1 - d / 1.4))); keep(x, z, i, w() * 6.283, Math.max(.07, h), dry, dens, w(), 0); }
   function slope(x, z, i) { const y = st.ground(x, z, i), lim = v => Math.max(-1.2, Math.min(1.2, v * 2)); return [lim(st.ground(x + .5, z, i) - y), lim(st.ground(x, z + .5, i) - y)]; }
   function keep(x, z, i, yaw, h, dry, dens, own, kind) { const k = key(Math.floor(x / C), Math.floor(z / C)); (cell.get(k) || cell.set(k, [[], []]).get(k))[kind].push(x, st.ground(x, z, i), z, h, dry, dens, own * ss(.15, .30, h), ...slope(x, z, i), Math.cos(yaw), Math.sin(yaw)); }
   const ONE = 11, all = [0, 1].map(k => { let n = 0; for (const c of cell.values()) n += c[k].length; const A = new Float32Array(n); n = 0; for (const c of cell.values()) { A.set(c[k], n); c[k] = [n, n += c[k].length]; } return A; }); // all patches of a kind in one list; a cell then only knows where its own begin and end
