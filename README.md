@@ -39,9 +39,9 @@
 
 | 工具 | 負責的部分 |
 |---|---|
-| **Claude** | 遊戲設計、全部程式、車輛物理、賽段、畫面與介面、測試，以及操作 Blender 建模 |
+| **Claude** | 遊戲設計、全部程式、車輛物理、賽段、畫面與介面、測試，以及操作 Blender 建模；天空的雲用自己寫的程式算出 |
 | **Gemini** | 概念圖，以及林地、泥濺、排氣管火焰的貼圖 |
-| **Blender** | 製作 27 號賽車的 3D 模型，約 350 萬面，再減面成遊戲版本；賽道的乾土與濕泥；所有的樹、灌木和草叢，由一根根針葉和葉片長成，再算成貼圖；小木屋、瞭望台、原木堆與路牌；充氣拱門、布條與旗子的皺褶由布料模擬算出；四種天氣的天空與雲、兩個賽段四周的遠山，以及樹林裡的明暗由光線追蹤算出 |
+| **Blender** | 製作 27 號賽車的 3D 模型，約 350 萬面，再減面成遊戲版本；賽道的乾土與濕泥；所有的樹、灌木和草叢，由一根根針葉和葉片長成，再算成貼圖；小木屋、瞭望台、原木堆與路牌；充氣拱門、布條與旗子的皺褶由布料模擬算出；雲後面的晴空、兩個賽段四周的遠山，以及樹林裡的明暗由光線追蹤算出 |
 
 地面與岩石的實景掃描、觀眾模型、3D 程式庫和字型來自開放授權的專案，列在[素材授權](#素材授權)。
 
@@ -243,7 +243,7 @@ npm run build   # 重新產生離線版
 | `tools/car-far.mjs` | 由 `car.json` 算出開車時用的精簡模型 `car_far.json`（約四分之一的三角形），賽車模型改過後要重跑 |
 | `tools/blender/ground.py` | 用 Blender 做出賽道的兩種路面：乾土（裂紋、碎石、淺胎痕）與濕泥（深胎痕、擠起的泥、積水的凹洞），拍成 `dry*` 與 `wetmud*` |
 | `tools/blender/light.py`、`tools/stage-export.mjs` | 算出樹林裡的光：`stage-export.mjs` 輸出兩個賽段的地形與每一棵樹，`light.py` 在 Blender 以光線追蹤算出每平方公尺照到多少光，存成 `shade_*` |
-| `tools/blender/sky.py`、`clouds.py` | 用 Blender 算出傍晚、夜間、晨霧、雨天的天空：真實的大氣散射，加上由 `clouds.py` 產生形狀的立體雲，存成 `sky_*` |
+| `tools/blender/sky.py`、`clouds.py` | 傍晚、夜間、晨霧、雨天的天空：`sky.py` 用 Blender 算出晴空的大氣散射，`clouds.py` 讓光線一步一步穿過立體的雲，細到十公尺的雲團，再由 `pack.py` 存成 `sky_*`，整體明暗與顏色沿用原本的天空 |
 | `tools/blender/hills.py`、`near.py` | 兩個賽段各一整圈不重複的遠山，種了約 50 萬棵遊戲裡的樹（`near.py`），存成 `hills_*`：一張是顏色，一張是陽光、月光與距離，由遊戲依天氣打光加霧 |
 | `tools/blender/dust.py`、`puffs.py` | 三種沙塵各 32 格：`puffs.py` 算出翻滾的氣流，`dust.py` 用 Blender 從六個方向各打一次光，存成 `dust.webp` |
 | `tools/blender/water.py` | 三種水花各 16 格：算出十三萬顆水滴從水幕裂開、散落的過程與六個方向的受光，存成 `water.webp` |
@@ -270,7 +270,7 @@ npm run build   # 重新產生離線版
 - 原木堆、倒木與樹樁（`timber*`）：由 Claude 以 Blender 製作（`tools/blender/timber.py`）
 - 拱門、布條、旗子、路牌與標竿（`cloth*`、`signs*`）：由 Claude 以 Blender 製作（`tools/blender/cloth.py`、`gear.py`、`signs.py`）
 - 樹林裡的光（`shade_*`）：由 Claude 以 Blender 計算（`tools/blender/light.py`）
-- 天空與遠山（`sky_*`、`hills_*`）：由 Claude 以 Blender 計算（`tools/blender/sky.py`、`hills.py`）
+- 天空與遠山（`sky_*`、`hills_*`）：由 Claude 以 Blender 與程式計算（`tools/blender/sky.py`、`clouds.py`、`hills.py`）
 - 稻草捆（`bale*`）：由 Claude 以 Blender 製作（`tools/blender/trees.py`）
 - 岩壁（`cliff*`）：由 Claude 以程式計算（`tools/cliff.py`）
 - 大石頭的裂縫、石粒（`grain.webp`）與石牆的石塊：由 Claude 以 Blender 製作（`tools/blender/rocks.py`），大石頭以 Poly Haven 的掃描為底
