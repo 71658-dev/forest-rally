@@ -64,6 +64,8 @@ export class Relief {
     const p = this.row(s), e = Math.abs(o) - p.half, x = o - p.line, ax = Math.abs(x), right = o > 0; if (p.deck) return 0; const k = 1 - .55 * p.mud, b = (right ? p.b1 : p.b0) / .12, r = (x > 0 ? p.r1 : p.r0) / .04, g = (right ? p.e1 : p.e0) / .04;
     return clamp((.10 + .55 * p.mid / .03 * bell(x / .40) + .75 * r * bell((ax - 1.48) / .32) + 1.15 * b * bell((e + .55) / .55) + .8 * g * bell((e + .12) / .36) + .22 * ss(-1.6, -.2, e)) * (1 - .85 * bell((ax - RUT) / .26)) * k * ss(.55, .05, e), 0, 1);
   }
+  // Can water stand anywhere across the road there?
+  damp(s, rain) { const p = this.row(s); return !p.deck && (rain || p.wet >= .34); }
   // Metres of water that stand there. h: from at(). Rain: everywhere. Water lies level, so it is the ground that decides: it fills ruts and holes first, more in one stretch than in the next
   water(s, o, h, rain) {
     const p = this.row(s); if (p.deck) return 0; const e = Math.abs(o) - p.half; if (e > .1) return 0; const w = rain ? Math.max(.62, p.wet) : p.wet; if (w < .34) return 0; if (p.ws !== s) { p.ws = s; p.level = .052 * this.st.fbm(s * .055 + 3, 17.7, 2); } return Math.max(0, -.094 + .036 * ss(.34, .8, w) + p.level + (rain ? .022 : 0) - h - .02 * ss(-1.2, 0, e)); // it runs off towards the edges

@@ -8,7 +8,9 @@ import { Relief } from './relief.js';
 import { SIGHT } from './sight.js';
 
 const WIDE = 10, LONG = 128, BACK = 24, LEVELS = 5, REACH = 11; // metres across and along; how much of it lies behind the camera; sizes in which the picture is kept, each half of the one before; rows to each side that can shade a place
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v, half = T.DataUtils.toHalfFloat;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v,
+  put = globalThis.Float16Array ? (a, i, v) => { a[i] = v; } : (a, i, v) => { a[i] = T.DataUtils.toHalfFloat(v); }; // numbers of 16 bits, which newer browsers write by themselves
+
 // What the ground shader needs. uRing: from where to where along the road the picture is filled; uNet: where the net is, which way it looks (+1 along the road), and whether there is one; uSpan: middle and half the length of the bridge, under which the land falls away
 export const SURFACE = { tShape: { value: null }, tState: { value: null }, uRing: { value: new T.Vector2(1, 0) }, uNet: { value: new T.Vector4(0, 1, 0, 0) }, uSpan: { value: new T.Vector2(-1e4, 0) }, tWay: { value: null } };
 
@@ -16,10 +18,10 @@ export class Skin {
   constructor(st, look, hq, R) {
     this.st = st; this.R = R; this.hq = hq; this.relief = st.relief ||= new Relief(st); this.rain = !!look.rain; this.cols = hq ? 160 : 80; this.rows = hq ? 2048 : 1024; this.d = LONG / this.rows; this.dx = WIDE / this.cols; const n = this.cols * this.rows;
     this.H = new Float32Array(n); this.G = new Float32Array(n); this.L = new Float32Array(n); this.D = new Float32Array(n); this.F = new Uint8Array(n); // height; the same without what the pictures of the road show themselves; loose stones; what the wheels have pressed down or pushed up; and how fresh that is
-    this.T = new Float32Array(this.cols); this.lo = this.hi = 0; this.to = 0; // rows lo to hi - 1 are there; those up to `to` are finished and sent
+    this.T = new Float32Array(this.cols); this.dirty = []; this.lo = this.hi = 0; this.to = 0; // rows lo to hi - 1 are there; those up to `to` are finished and sent
     const d = new T.Vector3(...look.dir).normalize(); this.sun = d; this.flat = Math.hypot(d.x, d.z); this.dim = look.sunny === 0 ? 0 : 1;
     const level = (Type, by) => Array.from({ length: LEVELS }, (_, l) => ({ data: new Type((this.cols >> l) * (this.rows >> l) * 4), width: this.cols >> l, height: this.rows >> l })), make = (type, Type) => { const m = level(Type), t = new T.DataTexture(m[0].data, this.cols, this.rows, T.RGBAFormat, type); t.mipmaps = m; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.wrapT = T.RepeatWrapping; t.anisotropy = hq ? 8 : 4; t.unpackAlignment = 4; t.needsUpdate = true; return t; };
-    this.shape = make(T.HalfFloatType, Uint16Array); this.state = make(T.UnsignedByteType, Uint8Array); this.f = level(Float32Array); // f: the shape in plain numbers, of which the smaller sizes are the mean
+    this.shape = make(T.HalfFloatType, Uint16Array); this.state = make(T.UnsignedByteType, Uint8Array); this.f = level(Float32Array); this.half = this.shape.mipmaps.map(m => globalThis.Float16Array ? new Float16Array(m.data.buffer) : m.data); // f: the shape in plain numbers, of which the smaller sizes are the mean
     { // where the road runs, for each metre and 12 m beyond both ends: x, z, height, direction | slope across, half width, slope along, line of the cars | wet, mud on the wheels, end of the gravel on the left and on the right
       const m = Math.ceil(st.len) + 26, w = 1024, h = Math.ceil(m / w) * 3, px = new Float32Array(w * h * 4); for (let i = 0; i < m; i++) { const s = i - 12, q = st.frame(s), o = ((i / w | 0) * 3 * w + i % w) * 4, mix = A => A[q.a] + (A[q.a + 1] - A[q.a]) * q.t; px.set([q.x, q.z, q.y, q.th], o); px.set([q.bank, q.half, q.slope, mix(st.line)], o + w * 4); px.set([mix(st.wet), mix(st.carry), st.verge(s, 0), st.verge(s, 1)], o + w * 8); }
       const t = this.way = new T.DataTexture(px, w, h, T.RGBAFormat, T.FloatType); t.needsUpdate = true; }
@@ -30,17 +32,17 @@ export class Skin {
 
   // Works out the heights of rows a to b - 1
   grow(a, b) { const { cols, dx, H, G, L, D, F, T: tile, relief } = this, h = this.h ||= new Float32Array(cols), l = this.l ||= new Float32Array(cols); for (let r = a; r < b; r++) { relief.fill((r + .5) * this.d, -WIDE / 2 + dx / 2, dx, cols, h, tile, l); const o = this.at(r); for (let i = 0; i < cols; i++) { H[o + i] = h[i]; G[o + i] = h[i] - tile[i]; L[o + i] = l[i]; D[o + i] = 0; F[o + i] = 0; } } }
-  // Slopes, sun and water of rows a to b - 1, when the heights around them are known; then they go to the graphics chip
-  finish(a, b) {
-    const { cols, rows, d, dx, H, G, L, D, F, f, sun, relief, st } = this, W = f[0].data, S = this.state.mipmaps[0].data, P = this.shape.mipmaps[0].data, far = this.hq ? [1, 2, 3.2, 4.7, 6.6, 9] : [.8, 1.7, 2.9, 4.4];
-    for (let r = a; r < b; r++) { const s = (r + .5) * d, o = this.at(r), up = this.at(r + 1), dn = this.at(r - 1), { th } = st.frame(s, this.q ||= {}), sn = Math.sin(th), cs = Math.cos(th), fs = (-sn * sun.x - cs * sun.z) / this.flat, fo = (cs * sun.x - sn * sun.z) / this.flat, rise = sun.y / this.flat, // the way to the sun along and across the road, and how fast it climbs
-        steps = this.dim ? far.map(k => { const m = k * (this.hq ? .0625 : .11), rr = r + Math.round(m * fs / d), c = Math.round(m * fo / dx); return [this.at(clamp(rr, this.lo, this.hi - 1)), c, Math.hypot((rr - r) * d, c * dx) * rise, 1 / (.004 + .05 * m)]; }) : [];
-      for (let i = 0; i < cols; i++) { const k = o + i, h = H[k] + D[k], l = i ? k - 1 : k, g = i < cols - 1 ? k + 1 : k, e = k * 4; W[e] = h; W[e + 1] = (G[up + i] + D[up + i] - G[dn + i] - D[dn + i]) / (2 * d); W[e + 2] = (G[g] + D[g] - G[l] - D[l]) / ((g - l) * dx); W[e + 3] = L[k];
-        let lit = 1; for (const [at, c, y, soft] of steps) { const j = i + c; if (j < 0 || j >= cols) continue; const v = 1 - (H[at + j] + D[at + j] - h - y) * soft; if (v < lit) lit = v; } S[e] = lit <= 0 ? 0 : lit * 255; S[e + 1] = L[k] * 255; S[e + 2] = Math.min(1, relief.water(s, -WIDE / 2 + (i + .5) * dx, h, this.rain) / .08) * 255; S[e + 3] = F[k];
-        P[e] = half(h); P[e + 1] = half(W[e + 1]); P[e + 2] = half(W[e + 2]); P[e + 3] = half(L[k]); } }
+  // Slopes, sun and water of rows a to b - 1, when the heights around them are known; then they go to the graphics chip. left, right: only this part of them, for what the wheels have changed
+  finish(a, b, left = 0, right = this.cols) {
+    const { cols, rows, d, dx, H, G, L, D, F, f, sun, relief, st } = this, W = f[0].data, S = this.state.mipmaps[0].data, P = this.half[0], far = this.hq ? [1, 2, 3.2, 4.7, 6.6, 9] : [.8, 1.7, 2.9, 4.4], n = this.dim ? far.length : 0, AT = this.sAt ||= new Int32Array(8), CO = this.sCo ||= new Int32Array(8), UP = this.sUp ||= new Float64Array(8), SO = this.sSo ||= new Float64Array(8);
+    for (let r = a; r < b; r++) { const s = (r + .5) * d, o = this.at(r), up = this.at(r + 1), dn = this.at(r - 1), { th } = st.frame(s, this.q ||= {}), sn = Math.sin(th), cs = Math.cos(th), fs = (-sn * sun.x - cs * sun.z) / this.flat, fo = (cs * sun.x - sn * sun.z) / this.flat, rise = sun.y / this.flat, damp = relief.damp(s, this.rain); // fs, fo: the way to the sun along and across the road, rise: how fast it climbs
+      for (let k = 0; k < n; k++) { const m = far[k] * (this.hq ? .0625 : .11), rr = r + Math.round(m * fs / d), c = Math.round(m * fo / dx); AT[k] = this.at(clamp(rr, this.lo, this.hi - 1)) + c; CO[k] = c; UP[k] = Math.hypot((rr - r) * d, c * dx) * rise; SO[k] = 1 / (.004 + .05 * m); } // the places that can shade one: where, how many columns beside it, how high the sun stands over them, how soft the edge of their shade is
+      for (let i = left; i < right; i++) { const k = o + i, h = H[k] + D[k], l = i ? k - 1 : k, g = i < cols - 1 ? k + 1 : k, e = k * 4; W[e] = h; W[e + 1] = (G[up + i] + D[up + i] - G[dn + i] - D[dn + i]) / (2 * d); W[e + 2] = (G[g] + D[g] - G[l] - D[l]) / ((g - l) * dx); W[e + 3] = L[k];
+        let lit = 1; for (let u = 0; u < n; u++) { const j = i + CO[u]; if (j < 0 || j >= cols) continue; const at = AT[u] + i, v = 1 - (H[at] + D[at] - h - UP[u]) * SO[u]; if (v < lit) lit = v; } S[e] = lit <= 0 ? 0 : lit * 255; S[e + 1] = L[k] * 255; S[e + 2] = damp ? Math.min(1, relief.water(s, -WIDE / 2 + (i + .5) * dx, h, this.rain) / .08) * 255 : 0; S[e + 3] = F[k];
+        put(P, e, h); put(P, e + 1, W[e + 1]); put(P, e + 2, W[e + 2]); put(P, e + 3, L[k]); } }
     // the smaller sizes: each point the mean of four
-    let u = a, v = b; for (let l = 1; l < LEVELS; l++) { u = Math.floor(u / 2); v = Math.ceil(v / 2); const n = rows >> l, w = cols >> l, A = f[l - 1].data, B = f[l].data, Q = this.shape.mipmaps[l].data, Sa = this.state.mipmaps[l - 1].data, Sb = this.state.mipmaps[l].data, big = w * 2, m = rows >> l - 1;
-      for (let r = u; r < v; r++) { const y = (r % n + n) % n, y0 = (y * 2 % m) * big * 4, y1 = ((y * 2 + 1) % m) * big * 4; for (let i = 0; i < w; i++) for (let c = 0; c < 4; c++) { const p = i * 8 + c, e = (y * w + i) * 4 + c; Q[e] = half(B[e] = (A[y0 + p] + A[y0 + p + 4] + A[y1 + p] + A[y1 + p + 4]) / 4); Sb[e] = (Sa[y0 + p] + Sa[y0 + p + 4] + Sa[y1 + p] + Sa[y1 + p + 4]) / 4; } } }
+    let u = a, v = b, p0 = left, p1 = right; for (let l = 1; l < LEVELS; l++) { u = Math.floor(u / 2); v = Math.ceil(v / 2); p0 = Math.floor(p0 / 2); p1 = Math.min(cols >> l, Math.ceil(p1 / 2)); const n = rows >> l, w = cols >> l, A = f[l - 1].data, B = f[l].data, Q = this.half[l], Sa = this.state.mipmaps[l - 1].data, Sb = this.state.mipmaps[l].data, big = w * 2, m = rows >> l - 1;
+      for (let r = u; r < v; r++) { const y = (r % n + n) % n, y0 = (y * 2 % m) * big * 4, y1 = ((y * 2 + 1) % m) * big * 4; for (let i = p0; i < p1; i++) for (let c = 0; c < 4; c++) { const p = i * 8 + c, e = (y * w + i) * 4 + c; put(Q, e, B[e] = (A[y0 + p] + A[y0 + p + 4] + A[y1 + p] + A[y1 + p + 4]) / 4); Sb[e] = (Sa[y0 + p] + Sa[y0 + p + 4] + Sa[y1 + p] + Sa[y1 + p + 4]) / 4; } } }
     this.send(a, b);
   }
   send(a, b) { // only the rows that have changed; three.js knows no way to do that
@@ -61,10 +63,10 @@ export class Skin {
     const { d, dx, cols, D, F, L } = this, R = .24, a = Math.max(this.from + 1, Math.floor((Math.min(s, s0) - R) / d)), b = Math.min(this.to - 1, Math.ceil((Math.max(s, s0) + R) / d)); if (a >= b || this.relief.row(s).deck) return; /* boards keep no tracks */ const c0 = Math.max(1, Math.floor((Math.min(o, o0) - R + WIDE / 2) / dx)), c1 = Math.min(cols - 2, Math.ceil((Math.max(o, o0) + R + WIDE / 2) / dx)), vs = s - s0, vo = o - o0, q = vs * vs + vo * vo || 1e-9;
     for (let r = a; r < b; r++) { const at = this.at(r), y = (r + .5) * d - s0; for (let i = c0; i < c1; i++) { const x = (i + .5) * dx - WIDE / 2 - o0, t = clamp((y * vs + x * vo) / q, 0, 1), e = Math.hypot(y - vs * t, x - vo * t); if (e > R) continue; const k = at + i, soft = .35 + .65 * L[k], sink = (.004 + .012 * soft * press) * (1 + 1.6 * rub), to = e < .11 ? -sink * (1 - ss(.07, .13, e)) : sink * .55 * ss(.24, .17, e) * ss(.09, .15, e);
       if (to < 0 ? to < D[k] : D[k] >= 0 && to > D[k]) D[k] = to; const f = (90 + 165 * rub) * ss(.15, .08, e); if (f > F[k]) F[k] = f; } }
-    this.dirty ||= [a, b]; this.dirty[0] = Math.min(this.dirty[0], a); this.dirty[1] = Math.max(this.dirty[1], b);
+    for (const q of this.dirty) if (a <= q[1] && b >= q[0]) { q[0] = Math.min(q[0], a); q[1] = Math.max(q[1], b); q[2] = Math.min(q[2], c0); q[3] = Math.max(q[3], c1); return; } this.dirty.push([a, b, c0, c1]); // both wheels of an axle make one patch
   }
-  flush() { if (!this.dirty) return; const [a, b] = this.dirty; this.dirty = null; if (b - a < 400) this.finish(Math.max(this.from, a - 2), Math.min(this.to, b + 2)); }
-  clear() { if (this.hi > this.lo) { this.D.fill(0); this.F.fill(0); this.hi = this.lo = 0; } } // the road as it was before the car came
+  flush() { const E = REACH - 1; for (const [a, b, l, r] of this.dirty.splice(0)) if (b - a < 400) this.finish(Math.max(this.from, a - 2), Math.min(this.to, b + 2), Math.max(0, l - E & ~15), Math.min(this.cols, r + E + 15 & ~15)); } // what they have pushed up throws some shade beside itself; to whole points of the smallest size
+  clear() { if (this.hi > this.lo) { this.D.fill(0); this.F.fill(0); this.hi = this.lo = 0; this.dirty.length = 0; } } // the road as it was before the car came
   // How high the surface is for the eye, with the tracks
   height(s, o) { const r = Math.floor(s / this.d); if (r < this.lo || r >= this.hi) return this.relief.at(s, o); const i = clamp(Math.floor((o + WIDE / 2) / this.dx), 0, this.cols - 1), k = this.at(r) + i; return this.H[k] + this.D[k]; }
 }
