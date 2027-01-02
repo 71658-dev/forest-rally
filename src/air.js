@@ -16,7 +16,8 @@ swap('fog_vertex', 'vFogDepth = - mvPosition.z;', `vFogW = ( vec4( mvPosition.xy
 T.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\nvarying vec4 vHaze;\n#endif\n';
 // three.js lays the haze over the finished colours when it draws straight to the canvas (smooth quality), so it comes out
 // in another colour than the sky behind it. Here it goes in before the tone mapping, as it does for a picture that is finished later.
-T.ShaderChunk.tonemapping_fragment = '#ifdef USE_FOG\ngl_FragColor.rgb=mix(gl_FragColor.rgb,vHaze.rgb,vHaze.a);\n#endif\n' + T.ShaderChunk.tonemapping_fragment; T.ShaderChunk.fog_fragment = '';
+// HAZED: what has it in its colours already, from its corners.
+T.ShaderChunk.tonemapping_fragment = '#if defined( USE_FOG ) && !defined( HAZED )\ngl_FragColor.rgb=mix(gl_FragColor.rgb,vHaze.rgb,vHaze.a);\n#endif\n' + T.ShaderChunk.tonemapping_fragment; T.ShaderChunk.fog_fragment = '';
 for (const k of ['basic', 'lambert', 'standard', 'physical', 'phong', 'points']) Object.assign(T.ShaderLib[k].uniforms, { uSunW: { value: sunW }, uHaze: { value: hazeC }, uFogC: { value: fogC } });
 export function haze(look) { const d = new T.Vector3(...look.dir).normalize(); sunW.set([d.x, d.y, d.z]); hazeC.set(look.haze); fogC.set(look.fog); }
 

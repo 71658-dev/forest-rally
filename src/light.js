@@ -99,15 +99,58 @@ for (const k of ['standard', 'physical']) T.ShaderLib[k].uniforms.uAround = { va
 // Plants and people are of a simpler material, which three.js lights with the sun and two colours of sky and ground only. In the shade they would be three times as dark as
 // the ground that they stand on: they get the surroundings as well. SOFT: the nine colours in the strength in which the ground gets them.
 T.ShaderLib.lambert.uniforms.uAround = { value: SOFT }; swap('lights_lambert_pars_fragment', /^/, `\n${SUM}\n`); swap('lights_fragment_maps', /$/, '\n#if defined( RE_IndirectDiffuse ) && defined( LAMBERT )\n  irradiance+=around(inverseTransformDirection(geometryNormal,viewMatrix));\n#endif\n');
+// Needles, leaves and blades of grass fill most of the picture, many deep. Their normals are known as directions of the world, and so is the sun, so their light is worked out right there: three.js
+// would turn each normal into the view of the camera, and back again for the light from all around. SKIES: the nine colours for them, with the two colours of sky and ground already in them.
+const SKIES = new Float32Array(27); T.ShaderLib.lambert.uniforms.uSkies = { value: SKIES };
+const LEAF = `uniform vec3 uSkies[9]; vec3 skies(vec3 q){ return max(vec3(0.),uSkies[0]+uSkies[1]*q.x+uSkies[2]*q.y+uSkies[3]*q.z+uSkies[4]*(q.x*q.y)+uSkies[5]*(q.y*q.z)+uSkies[6]*(q.z*q.x)+uSkies[7]*(q.y*q.y)+uSkies[8]*(q.x*q.x-q.z*q.z)); }
+  #ifdef USE_FOG
+  #define SUNWARD uSun
+  #define SHADED(n) mix(vShade.y,vShade.x,.5+.5*(n).y)
+  #define FOOTLIGHT vShade.y
+  #else // the row of trees in the car's paint (air.js) stands nowhere, and has a sun of its own
+  #define SUNWARD directionalLights[0].direction
+  #define SHADED(n) 1.
+  #define FOOTLIGHT 1.
+  #endif
+  // n: the normal, at: the place, both seen from the camera's place: at as the camera is turned
+  vec3 lampsOn(vec3 n,vec3 at){ vec3 s=vec3(0.);
+    #if NUM_SPOT_LIGHTS > 0
+    vec3 v=(viewMatrix*vec4(n,0.)).xyz; IncidentLight l; for(int i=0;i<NUM_SPOT_LIGHTS;i++){ getSpotLightInfo(spotLights[i],at,l); s+=max(0.,dot(v,l.direction))*l.color; }
+    #endif
+    return s; }
+`;
+// How much of the sun the corner of a leaf gets, as far as the clouds go; and a spot of it, past what stands in the way. One reading of each map is enough: leaves are finer than the soft edge that the ground gets.
+const LEAF_CLOUD = `float clear_(){
+    #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3
+    return 1.-uDim*vSunAt.w;
+    #else
+    return 1.;
+    #endif
+  }
+`, LEAF_SUN = `float sunOn(){
+    #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3
+    if(receiveShadow){ vec3 a=vSunAt.xyz,b=a*uSunMaps[0]+uSunMaps[1],c=a*uSunMaps[2]+uSunMaps[3]; vec2 e=abs(a.xy*2.-1.),g=abs(b.xy*2.-1.),h=abs(c.xy*2.-1.); float k=smoothstep(.86,.98,max(e.x,e.y)),s=1.;
+      if(k<1.) s=textureLod(directionalShadowMap[0],vec3(a.xy,a.z+directionalLightShadows[0].shadowBias),0.); if(k>0.) s=mix(s,max(g.x,g.y)<.99?textureLod(directionalShadowMap[1],b,0.):1.,k);
+      if(max(h.x,h.y)<.99) s=min(s,textureLod(directionalShadowMap[2],vec3(c.xy,min(c.z+directionalLightShadows[2].shadowBias,.9999)),0.)); return s; }
+    #endif
+    return 1.; }
+`;
+// s: the texts of a Lambert material. corner: what is worked out for the corners, after all else there; spot: what gives reflectedLight.directDiffuse, in the place of all light of three.js.
+export function leafLight(s, corner, spot) {
+  const put = (k, from, to) => { if (!s[k].includes(from)) throw new Error('three.js shader changed: ' + from); s[k] = s[k].replace(from, () => to); };
+  put('vertexShader', '#include <shadowmap_pars_vertex>', '#include <lights_pars_begin>\n#include <shadowmap_pars_vertex>\n' + LEAF + LEAF_CLOUD);
+  put('vertexShader', '#include <fog_vertex>', '#include <fog_vertex>\n' + corner); put('fragmentShader', '#include <specularmap_pars_fragment>', LEAF + LEAF_SUN);
+  for (const k of ['lights_lambert_fragment', 'lights_fragment_begin', 'lights_fragment_maps', 'lights_fragment_end']) put('fragmentShader', `#include <${k}>`, ''); put('fragmentShader', '#include <aomap_fragment>', spot);
+}
 export const DOME = { value: null }; // the upper half of the surroundings as a small round picture, for ground that mirrors the sky where it is wet
-// Works out the nine colours from the picture that three.js has made of the surroundings: reads it in directions spread evenly over the ball, and finds the sum that fits best. k: how strong the surroundings are.
-export function surround(R, env, k) {
+// Works out the nine colours from the picture that three.js has made of the surroundings: reads it in directions spread evenly over the ball, and finds the sum that fits best. k: how strong the surroundings are; sky2: the light of three.js with two colours.
+export function surround(R, env, k, sky2) {
   const w = 24, h = 16, H = env.height, D = 128, sky = surround.sky ||= new T.WebGLRenderTarget(D, D, { type: T.HalfFloatType, depthBuffer: false }), to = new T.WebGLRenderTarget(w, h, { depthBuffer: false }), scene = new T.Scene(), cam = new T.Camera(), was = R.getRenderTarget(), up = Math.log2(H) - 2;
   const m = new T.ShaderMaterial({ uniforms: { envMap: { value: env.texture }, uDome: { value: 0 } }, defines: { ENVMAP_TYPE_CUBE_UV: '', CUBEUV_TEXEL_WIDTH: 1 / (3 * Math.max(2 ** up, 112)), CUBEUV_TEXEL_HEIGHT: 1 / H, CUBEUV_MAX_MIP: up.toFixed(1) }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader: `uniform sampler2D envMap; uniform float uDome;\n#include <common>\n#include <cube_uv_reflection_fragment>\nvoid main(){ if(uDome>0.){ vec2 q=gl_FragCoord.xy/uDome*2.-1.; float l=dot(q,q); if(l>1.){ q/=l; l=1./l; } gl_FragColor=vec4(textureCubeUV(envMap,normalize(vec3(2.*q.x,1.-l,2.*q.y)),.16).rgb,1.); return; } vec2 k=floor(gl_FragCoord.xy); float i=k.y*${w}.+k.x,y=1.-(2.*i+1.)/${w * h}.,a=i*2.39996323,r=sqrt(1.-y*y); vec3 c=textureCubeUV(envMap,vec3(cos(a)*r,y,sin(a)*r),1.).rgb; float m=max(max(c.r,max(c.g,c.b)),.002); gl_FragColor=vec4(c/m,sqrt(m/16.)); }` /* plain bytes, which every chip can read back */ });
   const q = new T.Mesh(new T.PlaneGeometry(2, 2), m); q.frustumCulled = false; scene.add(q); const raw = new Uint8Array(w * h * 4), px = new Float32Array(w * h * 4); R.setRenderTarget(to); R.render(scene, cam); R.readRenderTargetPixels(to, 0, 0, w, h, raw); for (let i = 0; i < px.length; i++) px[i] = raw[i] / 255 * (raw[i | 3] / 255) ** 2 * 16; m.uniforms.uDome.value = D; DOME.value = sky.texture; R.setRenderTarget(sky); R.render(scene, cam); R.setRenderTarget(was); to.dispose(); m.dispose(); q.geometry.dispose();
   const A = Array.from({ length: 9 }, () => new Float64Array(12)); for (let i = 0; i < w * h; i++) { const y = 1 - (2 * i + 1) / (w * h), a = i * 2.39996323, r = Math.sqrt(1 - y * y), x = Math.cos(a) * r, z = Math.sin(a) * r, b = [1, x, y, z, x * y, y * z, z * x, y * y, x * x - z * z]; for (let j = 0; j < 9; j++) { for (let k = 0; k < 9; k++) A[j][k] += b[j] * b[k]; for (let c = 0; c < 3; c++) A[j][9 + c] += b[j] * px[i * 4 + c]; } }
-  for (let j = 0; j < 9; j++) { for (let k = 11; k >= j; k--) A[j][k] /= A[j][j]; for (let n = 0; n < 9; n++) if (n !== j) for (let k = 11; k >= j; k--) A[n][k] -= A[n][j] * A[j][k]; } A.forEach((l, j) => AROUND.set(l.slice(9), j * 3)); AROUND.forEach((v, i) => SOFT[i] = v * k * Math.PI);
+  for (let j = 0; j < 9; j++) { for (let k = 11; k >= j; k--) A[j][k] /= A[j][j]; for (let n = 0; n < 9; n++) if (n !== j) for (let k = 11; k >= j; k--) A[n][k] -= A[n][j] * A[j][k]; } A.forEach((l, j) => AROUND.set(l.slice(9), j * 3)); AROUND.forEach((v, i) => SOFT[i] = v * k * Math.PI); SKIES.set(SOFT); { const { color: u, groundColor: g, intensity: f } = sky2; ['r', 'g', 'b'].forEach((n, i) => { SKIES[i] += (u[n] + g[n]) / 2 * f; SKIES[6 + i] += (u[n] - g[n]) / 2 * f; }); }
   if (surround.check) { let e = 0, n = 0; for (let i = 0; i < w * h; i++) { const y = 1 - (2 * i + 1) / (w * h), a = i * 2.39996323, r = Math.sqrt(1 - y * y), x = Math.cos(a) * r, z = Math.sin(a) * r, b = [1, x, y, z, x * y, y * z, z * x, y * y, x * x - z * z]; for (let c = 0; c < 3; c++) { let v = 0; for (let j = 0; j < 9; j++) v += b[j] * AROUND[j * 3 + c]; e = Math.max(e, Math.abs(v - px[i * 4 + c])); n += px[i * 4 + c]; } } console.log('surround worst', e.toFixed(4), 'mean', (n / w / h / 3).toFixed(4)); }
 }
 swap('cube_uv_reflection_fragment', 'texture2D( envMap, uv ).rgb', 'textureLod( envMap, uv, 0. ).rgb'); // has one level only; read like this, the choice above stays a real one on Windows

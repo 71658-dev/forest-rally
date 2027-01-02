@@ -4,6 +4,7 @@ import * as T from 'three';
 import { rng } from './stage.js';
 import { blows } from './wind.js';
 import { LEAFY } from './film.js';
+import { leafLight } from './light.js';
 import { SIGHT } from './sight.js';
 
 const CELL = 3, FAR = 16, CAP = 18000, FLY = 280, DROPS = 40; // metres: the side of a square of ground, and how far leaves are drawn; most leaves, most in the air, most of them on their way down from a tree
@@ -18,11 +19,12 @@ export function litter(env, st, root, trees, cam) {
   const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, -.5, -.27, 0, -.17, 0, 0, -.17, .27, 0, -.17, -.25, 0, .15, 0, 0, .15, .25, 0, .15, 0, 0, .5], 3)); g.setIndex([0, 2, 1, 0, 3, 2, 1, 2, 5, 1, 5, 4, 2, 3, 6, 2, 6, 5, 4, 5, 7, 5, 6, 7]);
   const inst = ['iA', 'iQ', 'iC'].map(k => { const a = new T.InstancedBufferAttribute(new Float32Array((FLY + CAP) * 4), 4); a.setUsage(T.DynamicDrawUsage); g.setAttribute(k, a); return a; }), [A, TURN, C] = inst.map(a => a.array); g.instanceCount = FLY; // iA: place and length, iQ: how it is turned, iC: colour, and how much it has curled up. Those in the air come first
   const u = { uCam: cam, uSun: env.SUN }, m = new T.MeshLambertMaterial({ side: T.DoubleSide }); m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 iA,iQ,iC; uniform vec3 uCam; varying vec3 vCol,vAt; vec3 turned(vec3 v){ return v+2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v); }')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 iA,iQ,iC; uniform vec3 uCam,uSun; varying vec3 vSunny,vRest; vec3 turned(vec3 v){ return v+2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v); }')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=turned(normalize(vec3(-4.2*iC.w*position.x,1.,-1.3*iC.w*position.z)));')
-      .replace('#include <begin_vertex>', `vec3 leaf=position; leaf.y=iC.w*(2.1*leaf.x*leaf.x+.65*leaf.z*leaf.z); float far=distance(uCam,iA.xyz); vec3 transformed=iA.xyz+turned(leaf*iA.w*(1.+far*.03)*(1.-smoothstep(${(FAR * .66).toFixed(1)},${(FAR * .97).toFixed(1)},far))); vAt=transformed; vCol=iC.rgb*(abs(position.x)<.01?.78:1.06);`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol,vAt; uniform vec3 uCam,uSun;').replace('#include <map_fragment>', 'diffuseColor.rgb=vCol;').replace('#include <normal_fragment_begin>', 'float faceDirection=1.; vec3 normal=normalize(vNormal); if(dot(normal,vViewPosition)<0.) normal=-normal; vec3 nonPerturbedNormal=normal;')
-      .replace('#include <aomap_fragment>', '{ vec3 to=normalize(vAt-uCam); reflectedLight.directDiffuse*=1.+.9*pow(max(dot(to,uSun),0.),2.); } /* against the sun it shines through */').replace('#include <dithering_fragment>', LEAFY); };
+      .replace('#include <begin_vertex>', `vec3 leaf=position; leaf.y=iC.w*(2.1*leaf.x*leaf.x+.65*leaf.z*leaf.z); float far=distance(uCam,iA.xyz); vec3 transformed=iA.xyz+turned(leaf*iA.w*(1.+far*.03)*(1.-smoothstep(${(FAR * .66).toFixed(1)},${(FAR * .97).toFixed(1)},far))); `);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n#define HAZED\nvarying vec3 vSunny,vRest;').replace('#include <normal_fragment_begin>', '').replace('#include <normal_fragment_maps>', '').replace('#include <dithering_fragment>', LEAFY);
+    leafLight(s, `{ vec3 own=iC.rgb*((abs(position.x)<.01?.78:1.06)*RECIPROCAL_PI), way=normalize(transformed-uCam), n=dot(objectNormal,way)>0.?-objectNormal:objectNormal; float b=max(dot(way,uSun),0.), air=1.-vHaze.a; b=(1.+.9*b*b)*air; /* against the sun it shines through */
+        vSunny=own*directionalLights[0].color*(max(dot(n,uSun),0.)*clear_()*b); vRest=own*(skies(n)*(SHADED(n)*air)+lampsOn(n,mvPosition.xyz)*b)+vHaze.rgb*vHaze.a; }`, 'reflectedLight.directDiffuse=vRest+vSunny*sunOn();'); }; // as for the grass: the corners tell the light
   m.customProgramCacheKey = () => 'litter'; const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true; root.add(mesh);
 
   // One square of ground with its leaves, always the same ones as long as no car has passed

@@ -7,6 +7,7 @@ import { PRESS, PRESSED } from './under.js';
 import { BLOW, WIND } from './wind.js';
 import { skyAt } from './shade.js';
 import { LEAFY } from './film.js';
+import { leafLight } from './light.js';
 import { rich } from './pictures.js';
 import { SIGHT } from './sight.js';
 
@@ -49,18 +50,19 @@ function points(l, reach) {
 function material(env, cam, wide) {
   const u = { uCam: cam, uT: env.TIME, uBlow: BLOW, uSun: env.SUN, uLeaf: env.LEAF, ...PRESS }, m = new T.MeshLambertMaterial({ side: T.DoubleSide });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u); // normal: lift, rise, and 1 for a leaf. aC: rank, how far it is seen, bend, a number of its own. aD: see hues, and which ears are there. iP: where the patch is; iS: how high it is, how dry, how thick, its share of ears; iN: its slopes to the east and to the south, and which way it is turned
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aB,aC,iS,iN; attribute vec3 aD,cA,cB,iP; uniform vec3 uCam,uSun; uniform float uT; ${WIND} varying vec3 vCol,vW; varying float vO; ${PRESSED} vec2 turned(vec2 v){ return vec2(iN.z*v.x+iN.w*v.y,iN.z*v.y-iN.w*v.x); }`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aB,aC,iS,iN; attribute vec3 aD,cA,cB,iP; uniform vec3 uCam,uSun; uniform float uT; ${WIND} uniform float uLeaf; varying vec3 vSunny,vRest; ${PRESSED} vec2 turned(vec2 v){ return vec2(iN.z*v.x+iN.w*v.y,iN.z*v.y-iN.w*v.x); }`)
       .replace('#include <beginnormal_vertex>', 'vec2 bn=turned(aB.xy); vec3 objectNormal=normalize(vec3(-iN.x,1.,-iN.y)+vec3(bn.x,0.,bn.y)*(aC.w-.5)*.9+uSun*.45); /* as its patch lies, and a little towards the sun: of blades that stand every way some always face it */')
       .replace('#include <begin_vertex>', `float t=position.y; vec2 rt=turned(position.xz); vec3 wp=iP+vec3(rt.x,dot(iN.xy,rt),rt.y); float ds=distance(uCam,wp);
         float keep=step(aC.x,iS.z)*step(aD.z,iS.w)*(1.-smoothstep(.58*aC.y,.86*aC.y,ds+(aC.w-.5)*.14*aC.y)); // ears only where it grows high, and not everywhere
         float high=iS.x*keep*stands(wp.xz), h=aB.w*high*(1.+normal.z*ds*.06), up=normal.x*high+h*normal.y*t*(1.-aC.z*.28*t), away=h*((1.-normal.y)*t+normal.y*aC.z*.75*t*t), hi=up/iS.x;
         vec2 bow=(wind(wp.xz)*(.30+.14*sin(uT*4.1+wp.x*2.3+wp.z*1.7))+vec2(sin(uT*2.1+wp.x*.9+wp.z*.4),cos(uT*1.7+wp.z*.8))*.07)*iS.x*hi*hi*.62; // all at one height moves together: a leaf goes with its twig
-        vec2 off=vec2(bn.y,-bn.x)*aB.z*(1.+ds*${wide})*step(.02,keep)+bn*away; vec3 transformed=wp+vec3(off.x+bow.x,up-.012+dot(iN.xy,off)*(1.-normal.y),off.y+bow.y); vW=transformed; vO=clamp(hi*1.08,0.,1.);
-        vCol=mix(cA*cA,cB*cB,smoothstep(0.,1.,iS.y*aD.x+aD.y))*mix(vec3(.74,.62,.50),vec3(1.),smoothstep(0.,.35,hi));`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol,vW; varying float vO; uniform vec3 uSun,uCam; uniform float uLeaf;').replace('#include <map_fragment>', 'diffuseColor.rgb=vCol;')
-      .replace('#include <normal_fragment_begin>', 'float faceDirection=1.; vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;')
-      .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=.26+.84*vO; float bk=pow(max(dot(normalize(vW-uCam),uSun),0.),2.); vec3 lamp=lampLight; /* deep between the blades it is dark; against the sun they glow */
-        reflectedLight.directDiffuse=(reflectedLight.directDiffuse-lamp)*uLeaf*(.14+1.16*vO)*(1.+1.1*bk*vO)+lamp*(.40+.60*vO)/(1.+max(0.,dot(lamp,vec3(.3,.6,.1))-.2)*3.);`).replace('#include <dithering_fragment>', LEAFY); };
+        vec2 off=vec2(bn.y,-bn.x)*aB.z*(1.+ds*${wide})*step(.02,keep)+bn*away; vec3 transformed=wp+vec3(off.x+bow.x,up-.012+dot(iN.xy,off)*(1.-normal.y),off.y+bow.y);
+        vec3 colour=mix(cA*cA,cB*cB,smoothstep(0.,1.,iS.y*aD.x+aD.y))*mix(vec3(.74,.62,.50),vec3(1.),smoothstep(0.,.35,hi));`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n#define HAZED\nvarying vec3 vSunny,vRest;').replace('#include <normal_fragment_begin>', '').replace('#include <normal_fragment_maps>', '').replace('#include <dithering_fragment>', LEAFY);
+    // A blade is so narrow that its corners are enough to tell its light, and the haze before it (HAZED). Only what stands in the way of the sun is found out for each spot. vSunny: what the sun gives, vRest: all else
+    leafLight(s, `{ vec3 own=colour*RECIPROCAL_PI, lamp=own*lampsOn(objectNormal,mvPosition.xyz); float open_=clamp(hi*1.08,0.,1.), b=max(dot(normalize(transformed-uCam),uSun),0.), air=1.-vHaze.a; /* deep between the blades it is dark; against the sun they glow */
+        vSunny=own*directionalLights[0].color*(max(dot(objectNormal,uSun),0.)*clear_()*uLeaf*(.14+1.16*open_)*(1.+1.1*b*b*open_)*air);
+        vRest=(own*skies(objectNormal)*(SHADED(objectNormal)*(.26+.84*open_))+lamp*((.40+.60*open_)/(1.+max(0.,dot(lamp,vec3(.3,.6,.1))-.2)*3.)))*air+vHaze.rgb*vHaze.a; }`, 'reflectedLight.directDiffuse=vRest+vSunny*sunOn();'); };
   m.customProgramCacheKey = () => 'grass' + wide; return m;
 }
 
