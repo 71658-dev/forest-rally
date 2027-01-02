@@ -21,20 +21,21 @@ import { SIGHT } from './sight.js';
 
 export const LOOK = {
   dusk: { sun: 0xffc48e, sunI: 11, leaf: .58, dir: [-.70, .30, -.45], fog: 0xcfa888, fogD: .0034, amb: [0xb6c6dc, 0x7a6348, .85], env: .58, exp: .98, near: .55, lit: [.05, .13], dust: [.78, .62, .46], water: [.30, .27, .225], sky: .62,
-    haze: [.96, .80, .61, .0019], puff: [.32, 1.0], cabin: 4, glow: [.80, .16], shaft: [.42, .31, .20], rays: [.7, 70, .006], wind: .9, clouds: .68 },
+    haze: [.96, .80, .61, .0019], puff: [.32, 1.0], cabin: 4, glow: [.80, .16], shaft: [.42, .31, .20], rays: [.7, 70, .006], wind: .9, clouds: .68, shut: 1 / 270 },
   night: { sun: 0xa8c0ea, sunI: 1.2, dir: [.45, .50, -.4], fog: 0x0f1a30, fogD: .0060, amb: [0x4a689c, 0x222a38, 1.0], env: .30, exp: 1.3, near: .35, dust: [.17, .17, .19], water: [.030, .033, .036], sky: .05,
-    haze: [.16, .23, .36, .0022], puff: [.42, .20], cabin: 1.9, glow: [.48, .36], shaft: [.30, .40, .60], wind: .55 },
+    haze: [.16, .23, .36, .0022], puff: [.42, .20], cabin: 1.9, glow: [.48, .36], shaft: [.30, .40, .60], wind: .55, shut: 1 / 190, dull: .5 },
   // leaf: part of the sun that plants get. They stand in each other's shade, which is not worked out for them
   // near: how dark the shadows of small things close by are; lit: how bright a spot is at least that the sun shines on, and from where on that is sure, if its light stands out from that of the sky (film.js)
   // dust, water: their colours in the air; puff: how much of the light on them comes from everywhere, and from the sun (dust.js);
   // hills: how thick the mist between them is, 1 where it is not given; sky: how bright its picture is (tools/blender/pack.py); rise: how far up the haze of the horizon reaches, and how thick;
   // far: nothing can be seen beyond, so nothing is drawn there; bank: how much the fog thins and thickens along the way
   // rays: the sun between the trees in the haze: how bright, how many metres far, how thick the haze (film.js)
+  // shut: how long the shutter of the camera stays open, longer where there is less light; dull: how much of their colour dark things lose (film.js)
   // wind: how hard it blows (wind.js); clouds: how much of the sun the shadows of clouds take away that drift over the land
   fog: { sun: 0xffd9ae, sunI: 2.3, dir: [-.62, .26, -.55], fog: 0xb9bcc0, fogD: .024, amb: [0xc3cede, 0x77705f, 1.75], env: .85, exp: .98, near: .22, dust: [.62, .57, .50], water: [.30, .295, .28], sky: .62, tint: [1, 1, 1],
-    haze: [1.10, .88, .62, .0100], puff: [1.0, .35], cabin: 3.6, glow: [.80, .20], shaft: [.42, .35, .26], rays: [.32, 60, .03], sunny: .45, rise: [1.0, 1], hills: false, far: 145, bank: .28, wind: .3 },
+    haze: [1.10, .88, .62, .0100], puff: [1.0, .35], cabin: 3.6, glow: [.80, .20], shaft: [.42, .35, .26], rays: [.32, 60, .03], sunny: .45, rise: [1.0, 1], hills: false, far: 145, bank: .28, wind: .3, shut: 1 / 240 },
   rain: { sun: 0xd6e0ea, sunI: 1.0, dir: [-.42, .80, -.42], fog: 0x818b93, fogD: .0062, amb: [0xb4c2d0, 0x5c574c, 1.75], env: .95, exp: .95, dust: [.56, .59, .62], water: [.30, .285, .265], sky: .62, tint: [1, 1, 1],
-    haze: [.25, .29, .32, .0020], puff: [1.1, .10], cabin: 3.2, glow: [.82, .16], shaft: [0, 0, 0], sunny: 0, rise: [.30, .96], hills: 4, far: 460, rain: [.62, .68, .74], grip: .88, wind: 1.2 }
+    haze: [.25, .29, .32, .0020], puff: [1.1, .10], cabin: 3.2, glow: [.82, .16], shaft: [0, 0, 0], sunny: 0, rise: [.30, .96], hills: 4, far: 460, rain: [.62, .68, .74], grip: .88, wind: 1.2, shut: 1 / 240 }
 };
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; };
 
