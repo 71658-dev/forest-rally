@@ -75,9 +75,14 @@ def small(im, z):                      # colours weighted by how much is there
     if im.mode == 'RGB': return im.resize(z, Image.LANCZOS)
     q = np.asarray(im, np.float32) / 255; w = q[..., 3:]; f = lambda c: np.dstack([np.asarray(Image.fromarray(c[..., j]).resize(z, Image.BOX if im.width % z[0] == 0 else Image.HAMMING)) for j in range(c.shape[2])])
     t = f(w); u = f(q[..., :3] * w); v = f(q[..., :3]); return Image.fromarray((np.dstack([np.where(t > .02, u / np.maximum(t, .02), v), t]).clip(0, 1) * 255 + .5).astype(np.uint8), 'RGBA')
-def like(c, n, oc, on):                # as bright and as open on the whole as the old pictures of the same tree, so that the light of the wood stays as it was
-    a, b = c[..., 3:], oc[..., 3:]; m = (lin(c[..., :3]) * a).sum((0, 1)) / a.sum(); o = (lin(oc[..., :3]) * b).sum((0, 1)) / b.sum(); c = np.dstack([enc((lin(c[..., :3]) * (o / m).clip(.6, 1.6)).clip(0, 1)), a])
-    x, y = (n[..., 2:] * a).sum() / a.sum(), (on[..., 2:] * b).sum() / b.sum(); print('  colour', (o / m).round(2), 'open', x.round(2), '->', y.round(2), 'cover', b.mean().round(3), '->', a.mean().round(3)); n = np.dstack([n[..., :2], (n[..., 2:] * min(1.5, y / x)).clip(0, 1)]); return c, n
+LIFT, OPENED = np.array((1.10, 1.03, 1.09)), .45 # far conifers: how much brighter than the needles on the near ones, and how open to the sky on the whole, to look the same in the light of the game
+def needles(f, k):                     # mean colour of the boughs of a near model
+    pick((f, k, 0)); t, w = np.zeros(3), 0
+    for o, r, u, b, _ in quads(): p = C[int(b[1]):int(b[1] + b[3]), int(b[0]):int(b[0] + b[2])]; g = np.linalg.norm(r) * np.linalg.norm(u) / (b[2] * b[3]); t += (p[..., :3] * p[..., 3:]).sum((0, 1)) * g; w += p[..., 3].sum() * g
+    return t / w
+def like(c, n, oc, on, green):         # as bright and as open on the whole as the near model (conifers) or the old pictures (all others), so that the light of the wood stays as it was
+    a, b = c[..., 3:], oc[..., 3:]; m = (lin(c[..., :3]) * a).sum((0, 1)) / a.sum(); o = (lin(oc[..., :3]) * b).sum((0, 1)) / b.sum() if green is None else green * LIFT; c = np.dstack([enc((lin(c[..., :3]) * (o / m).clip(.6, 1.6)).clip(0, 1)), a])
+    x, y = (n[..., 2:] * a).sum() / a.sum(), (on[..., 2:] * b).sum() / b.sum() if green is None else np.float64(OPENED); print('  colour', o.round(3), 'by', (o / m).round(2), 'open', x.round(2), '->', y.round(2), 'cover', b.mean().round(3), '->', a.mean().round(3)); n = np.dstack([n[..., :2], (n[..., 2:] * min(1.5, y / x)).clip(0, 1)]); return c, n
 if __name__ == '__main__':
     from multiprocessing import Pool
     only = [tuple(a.split(':')) for a in os.environ.get('ONLY', '').split()]; os.makedirs(OUT, exist_ok=True)
@@ -89,7 +94,7 @@ if __name__ == '__main__':
             for j, r in zip(jobs, p.imap(tile, jobs, 1)): done[j] = r
         for k in sorted({j[1] for j in jobs}):
             wide = (f, k) == ('near', 7); cat = lambda q: np.vstack([np.hstack([done[f, k, i][q] for i in range(r * 4, r * 4 + 4)]) for r in (0, 1)]) if wide else np.hstack([done[f, k, i][q] for i in range(8)])
-            y, x = k // 2 * 640, k % 2 * 2304; at = np.s_[y:y + 640, x:x + 2304]; print(name, k); c, n = like(cat(0), cat(1), BC[at], BN[at]); BC[at], BN[at] = c, n
+            y, x = k // 2 * 640, k % 2 * 2304; at = np.s_[y:y + 640, x:x + 2304]; print(name, k); c, n = like(cat(0), cat(1), BC[at], BN[at], needles(f, k) if f == 'near' and k < 7 or f == 'near2' and k < 1 else None); BC[at], BN[at] = c, n
         a = Image.fromarray((BC.clip(0, 1) * 255 + .5).astype(np.uint8), 'RGBA'); b = Image.fromarray((BN.clip(0, 1) * 255 + .5).astype(np.uint8))
         for part, src, q in (('', a, 80), ('_s', a, 74), ('_0', a, 45), ('_n', b, 66), ('_n_s', b, 60), ('_n_0', b, 20)):
             u = f'{name}{part}.webp'; z = Image.open(f'{SRC}/{u}').size; was = os.path.getsize(f'{SRC}/{u}') >> 10; e = src if z == src.size else small(src, z)

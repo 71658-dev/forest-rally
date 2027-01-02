@@ -5,7 +5,7 @@ from PIL import Image
 D = sys.argv[1]; todo = sys.argv[2:] or ['trees', 'near', 'trees2', 'near2', 'shrubs']; SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src')
 WOOD = ['fir0', 'fir1', 'fir2', 'firy', 'pine0', 'pine1', 'piney', 'aspen']; OWN = dict(fir1='fir0', fir2='fir0', firy='fir0', pine1='pine0', piney='pine0')  # whose boughs a tree wears
 TREES = ['spruce', 'birch', 'larch', 'rowan']; LOW = ['dry', 'mixed', 'turf', 'meadowsweet', 'nettle', 'tall', 'bilberry', 'heather', 'bracken', 'seeding']; SHRUBS = ['juniper', 'willow', 'dwarfbirch', 'bare']
-GAIN = dict(spruce=(1.45, 1.75, 1.30), larch=(.78, .86, 1.1), birch=(.86, .92, 1.1), rowan=(.60, .80, 1.1), juniper=(1.25, 1.15, .55), willow=(.50, .60, .75), dwarfbirch=(.62, .72, 1.), bare=(.85, .85, .85), dry=(.80, .80, .80), mixed=(.95, 1.02, .95), turf=(.92, 1., .95), tall=(.95, 1.02, .95), seeding=(.90, .88, .85), meadowsweet=(.90, .92, .85), nettle=(.85, .85, .85), bilberry=(.75, .75, .75), heather=(.80, .72, .72), bracken=(.60, .55, .60), aspen=(.66, .56, .60), **{k: (1.15, 1.36, .75) for k in ('fir0', 'fir1', 'fir2', 'firy')}, **{k: (.90, 1., .90) for k in ('pine0', 'pine1', 'piney')})  # set by eye in the light of the game
+GAIN = dict(spruce=(1.40, 1.48, 1.50), larch=(.78, .86, 1.1), birch=(.86, .92, 1.1), rowan=(.60, .80, 1.1), juniper=(1.25, 1.15, .55), willow=(.50, .60, .75), dwarfbirch=(.62, .72, 1.), bare=(.85, .85, .85), dry=(.80, .80, .80), mixed=(.95, 1.02, .95), turf=(.92, 1., .95), tall=(.95, 1.02, .95), seeding=(.90, .88, .85), meadowsweet=(.90, .92, .85), nettle=(.85, .85, .85), bilberry=(.75, .75, .75), heather=(.80, .72, .72), bracken=(.60, .55, .60), aspen=(.66, .56, .60), **{k: (1.10, 1.13, .92) for k in ('fir0', 'fir1', 'fir2', 'firy')}, **{k: (.90, .98, .95) for k in ('pine0', 'pine1', 'piney')})  # set by eye in the light of the game
 fit = lambda a, w, h: np.dstack([np.asarray(Image.fromarray(a[..., k].astype(np.float32), 'F').resize((w, h), Image.BOX)) for k in range(a.shape[2])])
 def load(name, w, h, kind=''):  # colour + cover, direction + openness, all weighted by the cover
     z = np.load(f'{D}/{name}.npz'); c = z['c'].astype(np.float32); a = np.dstack([c[..., :3] * np.asarray(GAIN.get(kind, (1, 1, 1)), np.float32), c[..., 3:], z['n'][..., :2], z['o'][..., None]]); return fit(a, w, h)
@@ -23,15 +23,27 @@ if 'trees' in todo: save('trees', *sheet(WOOD, 8, 288, 640, 16)); save('trees_s'
 if 'trees2' in todo: save('trees2', *sheet(TREES, 8, 288, 640, 16)); save('trees2_s', *sheet(TREES, 8, 216, 480, 16))
 if 'shrubs' in todo: save('shrubs', *sheet(SHRUBS, 4, 384, 320, 8)); save('shrubs_s', *sheet(SHRUBS, 4, 192, 160, 8))
 if 'low' in todo: save('cards', *sheet(LOW, 4, 384, 256, 8), 80, 70); save('cards_s', *sheet(LOW, 4, 192, 128, 8), 80, 70)
-def near(TREES, name, cols):  # the boughs as flat pictures, and where they hang
-    CW = 512; W = cols * CW; put = []; bark = {}
-    trunks = [k for k in TREES if k not in OWN]; col = [1024 if c * 2 < len(trunks) else 0 for c in range(cols)]
-    for i, k in enumerate(trunks): bark[k] = [i * 256, 0, 256, 1024]
+def near(TREES, name, cols, CW=768):  # the boughs as flat pictures, and where they hang
+    W = cols * CW; bark = {}; trunks = [k for k in TREES if k not in OWN]; free = [[0, 0, W]]  # the upper edge of what is still empty: from where, how deep, how wide
+    def room(w, h):  # the highest place where a picture fits
+        best = None
+        for i, (x, _, _) in enumerate(free):
+            if x + w > W: break
+            y = e = 0; j = i
+            while e < w: y = max(y, free[j][1]); e += free[j][2] - max(0, x - free[j][0]); j += 1
+            if best is None or y < best[1]: best = (x, y)
+        x, y = best; cut = []
+        for a, d, l in free:
+            if a < x: cut.append([a, d, min(l, x - a)])
+            if a + l > x + w: q = max(a, x + w); cut.append([q, d, a + l - q])
+        cut.append([x, y + h, w]); free[:] = sorted(cut); return x, y
     J = {k: json.load(open(f'{D}/{k}.json')) for k in TREES}; pics = sorted(((k, p) for k in TREES for p in J[k]['pics']), key=lambda e: -e[1]['px'][1]); at = {}
-    for k, p in pics: h = int(np.ceil((p['px'][1] * (CW - 8) / p['px'][0] + 8) / 4) * 4); c = int(np.argmin(col)); at[k, p['v'], p['side']] = (c * CW + 4, col[c] + 4, CW - 8, h - 8); col[c] += h
-    Hh = -(-max(col) // 8) * 8; C = np.zeros((Hh, W, 4)); N = np.zeros((Hh, W, 3)); N[:] = (.5, .5, .8)
+    for k in trunks: bark[k] = [*room(256, 1024), 256, 1024]
+    for k, p in pics: f = (CW - 8) / 1016; w, h = (int(np.ceil((v * f + 8) / 4) * 4) for v in p['px']); x, y = room(w, h); at[k, p['v'], p['side']] = (x + 4, y + 4, w - 8, h - 8)
+    Hh = -(-max(d for _, d, _ in free) // 8) * 8; C = np.zeros((Hh, W, 4)); N = np.zeros((Hh, W, 3)); N[:] = (.5, .5, .8)
     for (k, v, sd), (x, y, w, h) in at.items():
-        p = load(f'{k}_b{v}{sd}', w, h, k); p = np.pad(p, ((4, 4), (4, 4), (0, 0))); p[..., 3] = (p[..., 3] * 1.12).clip(0, 1) * (p[..., 3] > .02); c, n = split(p); C[y - 4:y + h + 4, x - 4:x + w + 4] = c; N[y - 4:y + h + 4, x - 4:x + w + 4] = n
+        p = load(f'{k}_b{v}{sd}', w, h, k); p = np.pad(p, ((4, 4), (4, 4), (0, 0))); p[..., 3] = (p[..., 3] * 1.12).clip(0, 1) * (p[..., 3] > .02); c, n = split(p); n[..., 2] **= .72 if k in ('fir0', 'spruce') else 1  # boughs this dense shade themselves so much that the whole tree would go dark
+        C[y - 4:y + h + 4, x - 4:x + w + 4] = c; N[y - 4:y + h + 4, x - 4:x + w + 4] = n
     for k, (x, y, w, h) in bark.items():
         c = np.load(f"{D}/{dict(fir0='fir', pine0='pine').get(k, k)}_bark.npz")['c'].astype(np.float32).clip(0, 1); g = c.mean(-1) / c.mean(); gx = (np.roll(g, -1, 1) - np.roll(g, 1, 1)) * .35; gy = (np.roll(g, -1, 0) - np.roll(g, 1, 0)) * .35
         C[y:y + h, x:x + w] = np.dstack([np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055), np.ones((h, w))]); N[y:y + h, x:x + w] = np.dstack([(.5 - gx).clip(.15, .85), (.5 + gy).clip(.15, .85), (.62 + .25 * g).clip(.4, .95)])
@@ -40,7 +52,7 @@ def near(TREES, name, cols):  # the boughs as flat pictures, and where they hang
         j = J[k]; o_ = OWN.get(k, k); P = {(p['v'], p['side']): p for p in J[o_]['pics']}; cards = []
         for i, (v, m, s) in enumerate(j['put']):
             M = np.asarray(m).reshape(3, 4)
-            for sd in (('top', 'side') if s > .5 else (('top', 'side')[i % 2],)): p = P[v, sd]; o = M[:, :3] @ p['mid'] + M[:, 3]; cards.append(f3(o) + f3(M[:, 0] * p['size'][0] / 2) + f3(M[:, 1 if sd == 'top' else 2] * p['size'][1] / 2) + list(at[o_, v, sd]))
+            for sd in (('top', 'side', 'front') if s > .5 and (v, 'front') in P else ('top', 'side') if s > .5 else (('top', 'side')[i % 2],)): p = P[v, sd]; o = M[:, :3] @ p['mid'] + M[:, 3]; cards.append(f3(o) + f3(M[:, 1 if sd == 'front' else 0] * p['size'][0] / 2) + f3(M[:, 1 if sd == 'top' else 2] * p['size'][1] / 2) + list(at[o_, v, sd]))
         K.append(dict(c=cards, s=j['stems'], b=bark[o_])); print(k, len(cards), 'cards', len(j['stems']), 'stems')
     json.dump(dict(w=W, h=Hh, k=K), open(f'{SRC}/{name}.json', 'w'), separators=(',', ':'))
 if 'near' in todo: near(WOOD, 'near', 4)

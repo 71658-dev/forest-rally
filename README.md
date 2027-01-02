@@ -211,7 +211,7 @@ npm run build   # 重新產生離線版
 | `src/detail.js` | 先用小貼圖開始遊戲，再逐步換成完整貼圖 |
 | `src/squeeze.js` | 載入時由顯示卡壓縮貼圖，並清掉換下來的賽段 |
 | `src/scenery.js` | 林下植物、圍籬，以及岩石與石牆的位置、草捆、旗幟、小木屋、落葉與遠山 |
-| `src/plants.js` | 樹木、灌木與大叢的草，近處用立體枝葉（手機的流暢畫質除外），遠處換成圖片；草和樹葉按覆蓋比例呈現 |
+| `src/plants.js` | 樹木、灌木與大叢的草，近處用立體枝葉（手機的流暢畫質除外），由近到遠一叢一叢地畫，被擋住的就不必算；遠處換成圖片；草和樹葉按覆蓋比例呈現 |
 | `src/outlines.js` | 每種遠樹圖片的輪廓，空白處不必畫；`trees.webp` 或 `trees2.webp` 改過後要重跑 `python tools/outlines.py` |
 | `src/crowd.js` | 觀眾 |
 | `src/trackside.js` | 擺放拱門與彎道牌，以及警示帶、原木堆 |
