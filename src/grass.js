@@ -61,7 +61,7 @@ function material(env, cam, wide) {
         vec3 colour=mix(cA*cA,cB*cB,smoothstep(0.,1.,iS.y*aD.x+aD.y))*mix(vec3(.74,.62,.50),vec3(1.),smoothstep(0.,.35,hi));`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n#define HAZED\nvarying vec3 vSunny,vRest;').replace('#include <normal_fragment_begin>', '').replace('#include <normal_fragment_maps>', '').replace('#include <dithering_fragment>', LEAFY);
     // A blade is so narrow that its corners are enough to tell its light, and the haze before it (HAZED). Only what stands in the way of the sun is found out for each spot. vSunny: what the sun gives, vRest: all else
-    leafLight(s, `{ vec3 own=colour*RECIPROCAL_PI, lamp=own*lampsOn(objectNormal,mvPosition.xyz); float open_=clamp(hi*1.08,0.,1.), b=max(dot(normalize(transformed-uCam),uSun),0.), air=1.-vHaze.a; /* deep between the blades it is dark; against the sun they glow */
+    leafLight(s, `{ vec3 own=colour*RECIPROCAL_PI, lamp=own*lampsThrough(objectNormal,vec3(bn.x,0.,bn.y),mvPosition.xyz); float open_=clamp(hi*1.08,0.,1.), b=max(dot(normalize(transformed-uCam),uSun),0.), air=1.-vHaze.a; /* deep between the blades it is dark; against the sun they glow */
         vSunny=own*directionalLights[0].color*(max(dot(objectNormal,uSun),0.)*clear_()*uLeaf*(.14+1.16*open_)*(1.+1.1*b*b*open_)*air);
         vRest=(own*skies(objectNormal)*(SHADED(objectNormal)*(.26+.84*open_))+lamp*((.40+.60*open_)/(1.+max(0.,dot(lamp,vec3(.3,.6,.1))-.2)*3.)))*air+vHaze.rgb*vHaze.a; }`, 'reflectedLight.directDiffuse=vRest+vSunny*sunOn();'); };
   m.customProgramCacheKey = () => 'grass' + wide; return m;

@@ -28,7 +28,11 @@ swap('shadowmap_pars_fragment', /#endif\s*$/, `
     if(k>0.) s=mix(s,max(g.x,g.y)<.99?softCompare(directionalShadowMap[1],b):1.,k);
     if(max(h.x,h.y)<.99&&s>0.){ vec3 q=vec3(c.xy,min(c.z+off,.9999)); float w=directionalLightShadows[2].shadowRadius;
       #if NUM_SPOT_LIGHTS == 0
+      #ifdef CLOSE // what the driver has right before the eyes: single steps of the map would show
+      s=min(s,wideCompare(directionalShadowMap[2],directionalLightShadows[2].shadowMapSize,q));
+      #else
       s=min(s,softCompare(directionalShadowMap[2],q));
+      #endif
       #else // only at night, when the headlights are on
       { float a=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),t=0.,d=cx.x*cy.y-cx.y*cy.x; vec2 sl=abs(d)<1e-12?vec2(0.):clamp(vec2(cx.z*cy.y-cx.y*cy.z,cx.x*cy.z-cx.z*cy.x)/d,-2.,2.); /* the surface goes on under the spots read beside this one, or it would shade itself in dots */ for(int i=0;i<4;i++){ float r=w*sqrt((float(i)+.5)/4.); vec2 o=vec2(cos(a),sin(a))*r; t+=softCompare(directionalShadowMap[2],q+vec3(o,dot(sl,o)-.004)); a+=2.399963; } s=min(s,t*.25); }
       #endif
@@ -116,6 +120,12 @@ const LEAF = `uniform vec3 uSkies[9]; vec3 skies(vec3 q){ return max(vec3(0.),uS
   vec3 lampsOn(vec3 n,vec3 at){ vec3 s=vec3(0.);
     #if NUM_SPOT_LIGHTS > 0
     vec3 v=(viewMatrix*vec4(n,0.)).xyz; IncidentLight l; for(int i=0;i<NUM_SPOT_LIGHTS;i++){ getSpotLightInfo(spotLights[i],at,l); s+=max(0.,dot(v,l.direction))*l.color; }
+    #endif
+    return s; }
+  // The same for a blade of grass. Lamps shine nearly level, and a blade stands upright and is thin: whichever side they light, the other one glows too. flat_: where its flat side faces. With n alone, which mostly looks up, every other blade would be black.
+  vec3 lampsThrough(vec3 n,vec3 flat_,vec3 at){ vec3 s=vec3(0.);
+    #if NUM_SPOT_LIGHTS > 0
+    vec3 v=(viewMatrix*vec4(n,0.)).xyz, w=(viewMatrix*vec4(flat_,0.)).xyz; IncidentLight l; for(int i=0;i<NUM_SPOT_LIGHTS;i++){ getSpotLightInfo(spotLights[i],at,l); s+=(.5*max(0.,dot(v,l.direction))+.06+.20*abs(dot(w,l.direction)))*l.color; }
     #endif
     return s; }
 `;

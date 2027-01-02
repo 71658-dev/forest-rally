@@ -22,7 +22,8 @@ export async function loadCrowd(hq) {
   })().catch(e => { delete got[k]; throw e; }));
 }
 
-const SPOT = new T.ShaderMaterial({ transparent: true, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;void main(){gl_FragColor=vec4(0.,0.,0.,.88*smoothstep(1.,.05,length(u)));}' });
+const SPOT = new T.MeshBasicMaterial({ color: 0, transparent: true, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); // the haze lies over it like over all else: without, black dots flicker far away in the fog
+SPOT.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvU=uv;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vU;').replace('#include <color_fragment>', 'diffuseColor.a=.88*smoothstep(1.,.05,length(vU));'); };
 const VERT = `attribute vec4 aB; attribute vec3 aW; attribute float aC; uniform highp sampler2D tB; varying float vC, vH;
   mat4 bone(float b){ int x=int(b+.5)*3, y=int(aB.w+.5); vec4 r=texelFetch(tB,ivec2(x,y),0), s=texelFetch(tB,ivec2(x+1,y),0), u=texelFetch(tB,ivec2(x+2,y),0); return mat4(r.x,s.x,u.x,0.,r.y,s.y,u.y,0.,r.z,s.z,u.z,0.,r.w,s.w,u.w,1.); }
   mat4 skin(){ return bone(aB.x)*aW.x+bone(aB.y)*aW.y+bone(aB.z)*aW.z; }\n`;
