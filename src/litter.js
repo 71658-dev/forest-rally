@@ -4,12 +4,13 @@ import * as T from 'three';
 import { rng } from './stage.js';
 import { blows } from './wind.js';
 import { LEAFY } from './film.js';
+import { SIGHT } from './sight.js';
 
 const CELL = 3, FAR = 16, CAP = 18000, FLY = 280, DROPS = 40; // metres: the side of a square of ground, and how far leaves are drawn; most leaves, most in the air, most of them on their way down from a tree
 const HUES = [[.52, .24, .035], [.56, .37, .055], [.36, .055, .025], [.34, .31, .060], [.235, .130, .060]]; // golden, birch, rowan, half green, and brown ones from long ago
 const V = new T.Vector3(), U = new T.Vector3(0, 1, 0), Q = new T.Quaternion(), Y = new T.Quaternion();
 
-// trees: [x, y, z, height, which of the colours above, how long a leaf is]. Returns what to call for each picture: where the camera is, which way it looks, how far behind it things come into view, and the car
+// trees: [x, y, z, height, which of the colours above, how long a leaf is]. Returns what to call for each picture: where the camera is, which way it looks, and the car
 export function litter(env, st, root, trees, cam) {
   const near = new Map(), B = 8, key = (a, b) => a * 100003 + b; for (const t of trees) { const k = key(Math.floor(t[0] / B), Math.floor(t[2] / B)); (near.get(k) || near.set(k, []).get(k)).push(t); }
   const shed = (x, z) => { const a = Math.floor(x / B), b = Math.floor(z / B), l = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of near.get(key(a + i, b + j)) || []) { const R = .30 * t[3] + .8, w = Math.exp(-((t[0] - x) ** 2 + (t[2] - z) ** 2) / (R * R)); if (w > .02) l.push([w, t]); } return l; };
@@ -35,7 +36,7 @@ export function litter(env, st, root, trees, cam) {
     const n = l.length, room = n + 30, o = { n, room, A: new Float32Array(room * 4), Q: new Float32Array(room * 4), C: new Float32Array(room * 4) }; l.forEach((p, i) => { for (let e = 0; e < 4; e++) { o.A[i * 4 + e] = p[e]; o.Q[i * 4 + e] = p[4 + e]; o.C[i * 4 + e] = p[8 + e]; } }); return o;
   }
 
-  const fly = [], free = Array.from({ length: FLY }, (_, i) => FLY - 1 - i), r = Math.random, W2 = [0, 0]; let dirty = true, drops = 0, last = -1, lx = 1e9, lz = 0, ld = 0, pending = true;
+  const fly = [], free = Array.from({ length: FLY }, (_, i) => FLY - 1 - i), r = Math.random, W2 = [0, 0]; let dirty = true, drops = 0, last = -1, pending = true; const seen = {};
   const up = (o, v) => { if (!free.length) return; const i = free.pop(), a = r() * 6.283, b = r() * 2 - 1, c = Math.sqrt(1 - b * b); for (let e = 0; e < 4; e++) { A[i * 4 + e] = o[e]; TURN[i * 4 + e] = o[4 + e]; C[i * 4 + e] = o[8 + e]; } fly.push({ i, x: o[0], y: o[1], z: o[2], vx: v[0], vy: v[1], vz: v[2], ax: c * Math.cos(a), ay: b, az: c * Math.sin(a), spin: (r() < .5 ? -1 : 1) * (3 + r() * 11), own: r() * 6.283, age: 0, size: o[3], hint: -1, drop: !!v[3] }); if (v[3]) drops++; };
   function car(c, dt) { // it has just passed over or close by these: behind it the air rushes in from the sides and after it
     const v = Math.abs(c.w || 0); if (v < 5 || dt <= 0) return; const s = Math.sign(c.w), fx = -Math.sin(c.yaw) * s, fz = -Math.cos(c.yaw) * s, x = c.x - fx * 1.9, z = c.z - fz * 1.9, a0 = Math.floor((x - 2.4) / CELL), a1 = Math.floor((x + 2.4) / CELL), b0 = Math.floor((z - 2.4) / CELL), b1 = Math.floor((z + 2.4) / CELL), go = Math.min(1.6, v * dt) + .05, k = Math.min(1.3, v / 26);
@@ -53,10 +54,10 @@ export function litter(env, st, root, trees, cam) {
       A[i * 4 + 3] = 0; free.push(i); if (p.drop) drops--; fly[k] = fly.at(-1); fly.pop(); }
   }
   for (let i = 0; i < FLY; i++) A[i * 4 + 3] = 0;
-  return (c, dir, lean, v) => { const t = env.TIME.value, dt = last < 0 || t < last ? 0 : Math.min(.05, t - last); last = t; car(v, dt); falls(c, dir, dt); step(c, dt, t);
-    const an = Math.atan2(dir.x, dir.z); let full = dirty || pending || Math.hypot(c.x - lx, c.z - lz) > .8 || Math.abs(an - ld) > .07;
-    if (full) { lx = c.x; lz = c.z; ld = an; dirty = false; pending = false; const a = Math.floor(c.x / CELL), b = Math.floor(c.z / CELL), R = Math.ceil(FAR / CELL); let n = FLY; const t0 = performance.now(), much = cells.size < 30 ? 1e3 : 1.5; /* milliseconds for new squares: the rest waits for the next picture */
-      for (let ring = 0; ring <= R; ring++) for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue; const x = (a + i + .5) * CELL - c.x, z = (b + j + .5) * CELL - c.z, d = Math.hypot(x, z), f = x * dir.x + z * dir.z + lean; if (d > FAR + 2 || f < -3.5 || Math.abs(x * dir.z - z * dir.x) > f * 1.25 + 5.5) continue; // the nearest first
+  return (c, dir, _, v) => { const t = env.TIME.value, dt = last < 0 || t < last ? 0 : Math.min(.05, t - last); last = t; car(v, dt); falls(c, dir, dt); step(c, dt, t);
+    const full = SIGHT.moved(seen, .8, .07) || dirty || pending;
+    if (full) { dirty = false; pending = false; const a = Math.floor(c.x / CELL), b = Math.floor(c.z / CELL), R = Math.ceil(FAR / CELL); let n = FLY; const t0 = performance.now(), much = cells.size < 30 ? 1e3 : 1.5; /* milliseconds for new squares: the rest waits for the next picture */
+      for (let ring = 0; ring <= R; ring++) for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue; const x = (a + i + .5) * CELL, z = (b + j + .5) * CELL, d = Math.hypot(x - c.x, z - c.z); if (d > FAR + 2 || !SIGHT.sees(x, c.y - 9, z, CELL * .71 + .9 + .07 * d, 16)) continue; // the nearest first
         const k = key(a + i, b + j); let o = cells.get(k); if (!o) { if (performance.now() - t0 > much) { pending = true; continue; } cells.set(k, o = lay(a + i, b + j)); o.x = (a + i) * CELL; o.z = (b + j) * CELL; } const h = Math.min(o.n, FLY + CAP - n); if (h > 0) { A.set(o.A.subarray(0, h * 4), n * 4); TURN.set(o.Q.subarray(0, h * 4), n * 4); C.set(o.C.subarray(0, h * 4), n * 4); n += h; } }
       g.instanceCount = n; if (cells.size > 420) for (const [k, o] of cells) if (Math.hypot(o.x - c.x, o.z - c.z) > 60) cells.delete(k); }
     for (const a of inst) { a.clearUpdateRanges(); a.addUpdateRange(0, (full ? g.instanceCount : FLY) * 4); a.needsUpdate = true; } };

@@ -5,6 +5,7 @@
 import * as T from 'three';
 import { smooth as ss } from './stage.js';
 import { Relief } from './relief.js';
+import { SIGHT } from './sight.js';
 
 const WIDE = 10, LONG = 128, BACK = 24, LEVELS = 5, REACH = 11; // metres across and along; how much of it lies behind the camera; sizes in which the picture is kept, each half of the one before; rows to each side that can shade a place
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, half = T.DataUtils.toHalfFloat;
@@ -69,14 +70,15 @@ export class Skin {
 }
 
 // ---------- the net ----------
-// Rows across the road, close together near the camera and wider apart farther off. Their places never move over the ground: the whole net goes on by quarters of a metre.
-const PARTS = [[-14, -6, 1 / 8, 1], [-6, 12, 1 / 16, 0], [12, 28, 1 / 8, 1], [28, 62, 1 / 4, 2]], ACROSS = 148;
-export function net(material) {
-  const P = [], I = [], n = ACROSS + 1; for (const [a, b, d, l] of PARTS) for (let s = a; s < b - 1e-6; s += d) for (let i = 0; i < n; i++) P.push(i / ACROSS * 2 - 1, s, l); for (let i = 0; i < n; i++) P.push(i / ACROSS * 2 - 1, PARTS.at(-1)[1], 2);
-  const m = P.length / 3 / n; for (let r = 0; r < m - 1; r++) for (let i = 0; i < ACROSS; i++) { const b = r * n + i; I.push(b, b + 1, b + n, b + 1, b + n + 1, b + n); }
+// Rows across the road, close together near the camera and wider apart farther off. Their places never move over the ground: the whole net goes on by quarters of a metre. From where to where, metres between rows, size of the picture that they take the height from, points in a row: as many as that picture has.
+const PARTS = [[-14, -6, 1 / 8, 1, 148], [-6, 12, 1 / 16, 0, 148], [12, 28, 1 / 8, 1, 74], [28, 62, 1 / 4, 2, 37]], STRIP = 2;
+export function net(material, st) {
+  const P = [], I = [], rows = []; for (const [a, b, d, l, n] of PARTS) for (let s = a; s < b - 1e-6 || l === 2 && s <= b; s += d) { rows.push([s, P.length / 3, n]); for (let i = 0; i <= n; i++) P.push(i / n * 2 - 1, s, l); }
+  const from = [], F = PARTS[0][0], count = (PARTS.at(-1)[1] - F) / STRIP; for (let r = 0; r < rows.length - 1; r++) { const [s, a, n] = rows[r], [, b, m] = rows[r + 1]; if ((s - F) % STRIP === 0) from.push(I.length); for (let i = 0; i < m; i++) { if (m === n) I.push(a + i, a + i + 1, b + i, a + i + 1, b + i + 1, b + i); else { const q = a + i * 2; I.push(q, q + 1, b + i, q + 1, b + i + 1, b + i, q + 1, q + 2, b + i + 1); } } } from.push(I.length); // from: where each two metres of road begin in the list of triangles
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(new T.BufferAttribute(Uint32Array.from(I), 1)); const o = new T.Mesh(g, material); o.frustumCulled = false; o.receiveShadow = true; o.renderOrder = 1; o.visible = false;
-  // s: the camera along the road; way: +1 if it looks along it, -1 against it
-  o.userData.follow = (s, way, off) => { const at = Math.round(s * 4) / 4, { from, to } = o.userData, e = off ? 0 : 1; SURFACE.uNet.value.set(at, way, e, 0); o.visible = !off; }; return o;
+  // s: the camera along the road; way: +1 if it looks along it, -1 against it. What lies behind it or beyond the next bend is not drawn
+  const q = {}, seen = t => { const f = st.frame(SURFACE.uNet.value.x + (F + (t + .5) * STRIP) * SURFACE.uNet.value.y, q), w = (f.half + .5) * 2 / 3, cs = Math.cos(f.th) * w, sn = Math.sin(f.th) * w, r = Math.hypot(STRIP / 2, w / 2) + .2; return SIGHT.sees(f.x, f.y, f.z, r) || SIGHT.sees(f.x + cs, f.y, f.z - sn, r) || SIGHT.sees(f.x - cs, f.y, f.z + sn, r); };
+  o.userData.follow = (s, way, off) => { const at = Math.round(s * 4) / 4, e = off ? 0 : 1; SURFACE.uNet.value.set(at, way, e, 0); let a = 0, b = count; if (!off) { while (a < b && !seen(a)) a++; while (b > a && !seen(b - 1)) b--; g.setDrawRange(from[a], from[b] - from[a]); } o.visible = !off && b > a; }; return o;
 }
 // The corners of the net: where the road runs, how high it is there, and the shape of its surface on top of that.
 export const NET = {

@@ -13,6 +13,7 @@ import { PRESS, PRESSED } from './under.js';
 import { grass } from './grass.js';
 import { litter } from './litter.js';
 import { BLOW, WIND } from './wind.js';
+import { SIGHT } from './sight.js';
 
 const ROWS = SCANS[0].length;
 export const CARD = [[.79, 1.65], [.72, 1.65], [.34, 1.2], [.87, .96], [.61, 1.06], [.92, 1.62], [.40, .70], [.46, .60], [.72, .92], [.95, .80]]; // dry, mixed, low, shrub, nettle, tall, bilberry, heather, bracken, seeding grass
@@ -164,9 +165,9 @@ function nearTrees(env, list, root, grown, near) {
   m.customProgramCacheKey = () => 'nearTree' + !!grown + near;
   const ms = data.k.map(def => { const g = nearGeometry(def, data.w, data.h); for (const n of ['iP', 'iS']) { const a = new T.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(T.DynamicDrawUsage); g.setAttribute(n, a); } g.instanceCount = 0; const q = new T.Mesh(g, m); q.frustumCulled = false; root.add(q); return q; });
   const cell = new Map(), key = (a, b) => a * 100003 + b; for (const l of list) { const k = key(Math.floor(l[0] / 16), Math.floor(l[2] / 16)); (cell.get(k) || cell.set(k, []).get(k)).push({ d: 0, l }); }
-  let lx = 1e9, lz = 0, ld = 0; const n = new Int32Array(ms.length), see = [], R2 = near * near, wide = Math.ceil(near / 16);
-  return (c, dir) => { if (gap.value >= near) { for (const q of ms) q.visible = false; lx = 1e9; return; } const an = Math.atan2(dir.x, dir.z); if (Math.hypot(c.x - lx, c.z - lz) < .5 && Math.abs(an - ld) < .06) return; lx = c.x; lz = c.z; ld = an; n.fill(0); see.length = 0; const a = Math.floor(c.x / 16), b = Math.floor(c.z / 16);
-    for (let i = -wide; i <= wide; i++) for (let j = -wide; j <= wide; j++) { const cl = cell.get(key(a + i, b + j)); if (!cl) continue; for (let u = 0; u < cl.length; u++) { const e = cl[u], l = e.l, dx = l[0] - c.x, dz = l[2] - c.z, d2 = dx * dx + dz * dz; if (d2 > R2 || dx * dir.x + dz * dir.z < -5 - lean) continue; e.d = d2; see.push(e); } }
+  let seen = {}; const n = new Int32Array(ms.length), see = [], R2 = near * near, wide = Math.ceil(near / 16);
+  return c => { if (gap.value >= near) { for (const q of ms) q.visible = false; seen = {}; return; } if (!SIGHT.moved(seen, .5, .06)) return; n.fill(0); see.length = 0; const a = Math.floor(c.x / 16), b = Math.floor(c.z / 16);
+    for (let i = -wide; i <= wide; i++) for (let j = -wide; j <= wide; j++) { const cl = cell.get(key(a + i, b + j)); if (!cl) continue; for (let u = 0; u < cl.length; u++) { const e = cl[u], l = e.l, dx = l[0] - c.x, dz = l[2] - c.z, d2 = dx * dx + dz * dz; if (d2 > R2 || !SIGHT.sees(l[0], l[1], l[2], l[5] * .6 + 1.2 + .06 * Math.sqrt(d2), l[4])) continue; e.d = d2; see.push(e); } }
     see.sort((a, b) => a.d - b.d);
     for (let u = 0; u < see.length; u++) { /* the nearest first: they hide the others */ const l = see[u].l, k = l[6]; if (n[k] >= cap) continue; const at = ms[k].geometry.attributes, q = n[k]++ * 4, iP = at.iP.array, iS = at.iS.array; iP[q] = l[0]; iP[q + 1] = l[1]; iP[q + 2] = l[2]; iP[q + 3] = l[3]; iS[q] = l[4] / SIZE[k][0]; iS[q + 1] = l[5] / SIZE[k][1]; iS[q + 2] = k + (l[9] || 0) * 10; iS[q + 3] = l[7]; }
     for (let k = 0; k < ms.length; k++) { const q = ms[k], cnt = n[k]; q.geometry.instanceCount = cnt; q.visible = cnt > 0; if (cnt > 0) { const at = q.geometry.attributes; at.iP.clearUpdateRanges(); at.iP.addUpdateRange(0, cnt * 4); at.iP.needsUpdate = true; at.iS.clearUpdateRanges(); at.iS.addUpdateRange(0, cnt * 4); at.iS.needsUpdate = true; } } };
@@ -187,10 +188,10 @@ function floor(env, st, root, hq, addHit, skip) {
   const C = 24, key = (a, b) => a * 100003 + b;
   const pool = sets.map((l, k) => { const f = fern.includes(k), R = f ? (hq ? 34 : 18) : stick.includes(k) ? (hq ? 30 : 16) : (hq ? 95 : 55), cap = f ? 130 : stick.includes(k) ? 60 : 40, m = new T.InstancedMesh(geo[k], f ? leafy : k < own ? wood : bark, cap); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = !f && !stick.includes(k); m.setColorAt(0, col.set(0xffffff)); m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor.setUsage(T.DynamicDrawUsage); root.add(m);
     const cell = new Map(); for (const p of l) { const ck = key(Math.floor(p.x / C), Math.floor(p.z / C)); (cell.get(ck) || cell.set(ck, []).get(ck)).push(p); }
-    return { cell, R, R2: R * R, cr: Math.ceil(R / C), m }; });
+    return { cell, R, R2: R * R, cr: Math.ceil(R / C), m, low: f || stick.includes(k) }; }); // low: throws no shadow, so it is only needed where it can be seen
   let lx = 1e9, lz = 0, ld = 0; return (c, dir) => { const an = Math.atan2(dir.x, dir.z); if (Math.hypot(c.x - lx, c.z - lz) < .7 && Math.abs(an - ld) < .08) return; lx = c.x; lz = c.z; ld = an; const a = Math.floor(c.x / C), b = Math.floor(c.z / C);
-    for (let u = 0; u < pool.length; u++) { const { cell, R, R2, cr, m } = pool[u], cap = m.instanceMatrix.count, A = m.instanceMatrix.array, K = m.instanceColor.array; let n = 0;
-      for (let i = -cr; i <= cr && n < cap; i++) for (let j = -cr; j <= cr && n < cap; j++) { const cl = cell.get(key(a + i, b + j)); if (!cl) continue; for (let t = 0; t < cl.length && n < cap; t++) { const p = cl[t], dx = p.x - c.x, dz = p.z - c.z, d2 = dx * dx + dz * dz; if (d2 > R2 || dx * dir.x + dz * dir.z < -4 - lean) continue; const f = Math.min(1, (R - Math.sqrt(d2)) / (R * .2)), o = n * 16, pm = p.m; for (let e = 0; e < 12; e++) A[o + e] = pm[e] * f; A[o + 12] = pm[12]; A[o + 13] = pm[13]; A[o + 14] = pm[14]; A[o + 15] = pm[15]; const q3 = n * 3; K[q3] = K[q3 + 1] = K[q3 + 2] = p.c; n++; } }
+    for (let u = 0; u < pool.length; u++) { const { cell, R, R2, cr, m, low } = pool[u], cap = m.instanceMatrix.count, A = m.instanceMatrix.array, K = m.instanceColor.array; let n = 0;
+      for (let i = -cr; i <= cr && n < cap; i++) for (let j = -cr; j <= cr && n < cap; j++) { const cl = cell.get(key(a + i, b + j)); if (!cl) continue; for (let t = 0; t < cl.length && n < cap; t++) { const p = cl[t], dx = p.x - c.x, dz = p.z - c.z, d2 = dx * dx + dz * dz; if (d2 > R2 || (low ? !SIGHT.sees(p.x, p.m[13], p.z, 2.4 + .08 * Math.sqrt(d2)) : dx * dir.x + dz * dir.z < -4 - lean)) continue; const f = Math.min(1, (R - Math.sqrt(d2)) / (R * .2)), o = n * 16, pm = p.m; for (let e = 0; e < 12; e++) A[o + e] = pm[e] * f; A[o + 12] = pm[12]; A[o + 13] = pm[13]; A[o + 14] = pm[14]; A[o + 15] = pm[15]; const q3 = n * 3; K[q3] = K[q3 + 1] = K[q3 + 2] = p.c; n++; } }
       m.count = n; m.visible = n > 0; if (n > 0) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, n * 3); m.instanceColor.needsUpdate = true; } } };
 }
 
