@@ -51,7 +51,7 @@ export function buildCrowd({ root, groups, hq }) {
   for (const g of G) { // same program for all, but each group reads its own bone texture
     const m = mat.clone(), dep = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: D.map, alphaTest: .45, side: T.DoubleSide });
     m.onBeforeCompile = s => { TAME(s); patch(s, g.u); s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'mat4 sk=skin(); vec3 objectNormal=mat3(sk)*normal;').replace('#include <begin_vertex>', 'vec3 rp=position/8192.; vC=aC; vH=rp.y; vec3 transformed=(sk*vec4(rp,1.)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vC,vH;').replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb=(diffuseColor.rgb*.93+.007)*vC;').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=mix(1.3,2.6,smoothstep(0.,1.2,vH));'); };
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vC,vH;').replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb=(diffuseColor.rgb*.93+.007)*vC;').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=mix(.50,1.,smoothstep(0.,1.2,vH));'); };
     dep.onBeforeCompile = s => { patch(s, g.u); s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vC=aC; vH=0.; vec3 transformed=(skin()*vec4(position/8192.,1.)).xyz;'); };
     m.customProgramCacheKey = () => 'crowd'; dep.customProgramCacheKey = () => 'crowdd'; g.m.material = m; g.m.customDepthMaterial = dep;
   }

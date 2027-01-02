@@ -13,7 +13,7 @@ const TAB = 32, INTO = c => `${c}*${((TAB - 1) / TAB).toFixed(6)}+${(.5 / TAB).t
 Object.assign(TABLE.value, { type: 'UNSIGNED_INT_2_10_10_10_REV', internalFormat: 'RGB10_A2', minFilter: T.LinearFilter, magFilter: T.LinearFilter, clone: () => TABLE.value }); // one and the same for all materials, also after three.js has copied their settings
 function tones(exposure) {
   if (tones.of === exposure) return; tones.of = exposure; const d = TABLE.value.image.data, k = exposure / .6 * 1.06, light = i => { const c = Math.min(i / (TAB - 1), .998) ** 2; return Math.min(60, c / Math.max(1 - c, .004)) * k; }, L = Float64Array.from({ length: TAB }, (_, i) => light(i)); // see OPEN
-  const fit = v => (v * (v + .0245786) - .000090537) / (v * (.983729 * v + .432951) + .238081), in1 = v => Math.min(1, Math.max(0, v)), out = v => Math.round(1023 * ((v = in1(v)) <= .0031308 ? v * 12.92 : 1.055 * v ** .41666 - .055));
+  const fit = v => (v * (v + .0245786) - .000090537) / (v * (.983729 * v + .432951) + .238081) + .17 * v * Math.exp(-v / .12) /* that curve alone leaves no detail in the shade of a wood, where a camera still shows some */, in1 = v => Math.min(1, Math.max(0, v)), out = v => Math.round(1023 * ((v = in1(v)) <= .0031308 ? v * 12.92 : 1.055 * v ** .41666 - .055));
   for (let z = 0, o = 0; z < TAB; z++) for (let y = 0; y < TAB; y++) for (let x = 0; x < TAB; x++) {
     const r = L[x], g = L[y], b = L[z], a0 = fit(.59719 * r + .35458 * g + .04823 * b), a1 = fit(.076 * r + .90834 * g + .01566 * b), a2 = fit(.0284 * r + .13383 * g + .83777 * b);
     const R = in1(1.60475 * a0 - .53108 * a1 - .07367 * a2), B = in1(-.00327 * a0 - .07276 * a1 + 1.07602 * a2); let G = in1(-.10208 * a0 + 1.10813 * a1 - .00605 * a2); G -= .2 * Math.max(0, G - Math.max(R, B));
@@ -66,6 +66,9 @@ export const FINE = { value: 0 };
 export const brief = m => Object.assign(m, { blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor });
 // The same for thin lines, like rain: alpha has four steps only, so a faint drop would leave it as it was. Here any drop takes all of it.
 export const swift = m => Object.assign(brief(m), { blendDstAlpha: T.ZeroFactor });
+// Plants leave a mark of their own there, two thirds. Their pictures and shapes know already how deep a spot lies among the leaves, and that they shade each other: the shade that is found
+// in the picture itself (Film) would lay all of it on them a second time. LEAFY: the last line of such a material.
+export const LEAFY = 'if(uJit.x>0.) gl_FragColor.a=.667;', marked = m => Object.assign(m, FINE.value ? { blendSrcAlpha: T.OneFactor, blendDstAlpha: T.ZeroFactor } : {});
 
 // ---------- what water mirrors ----------
 // Water shows what really stands behind it: the ray that it throws back is followed through the last picture until it goes behind something there. In fine quality only, as it takes a picture that is kept and knows its distances.
@@ -92,10 +95,14 @@ export class Film {
   constructor(R) {
     this.R = R; this.ok = R.extensions.has('EXT_color_buffer_float'); const gl = R.getContext(); this.smooth = gl.getContextAttributes().antialias; /* the canvas softens edges by itself */ this.cam = new T.Camera(); this.scene = new T.Scene(); this.quad = new T.Mesh(new T.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
     this.size = new T.Vector2(); this.last = new T.Matrix4(); this.lastCar = new T.Matrix4(); this.pos = new T.Vector3(1e9, 0, 0); this.p = new T.Vector3(); this.m = new T.Matrix4(); this.part = 1; this.turn = 0; this.fresh = true; this.puffs = null; // dust and water, see dust.js
-    const v = x => ({ value: x }), u = this.u = { tD: v(null), uP: v(new T.Vector4()), uNF: v(new T.Vector2()), uJ: v(new T.Vector2()), tC: v(null), tE: v(null), uK: v(new T.Vector2()), tH: v(null), tS: v(null), tG: v(null), tL: v(null), tM: v(null), tN: v(null), tW: v(null), tT: TABLE, tP: v(null), uAir: v(0), uPx: v(new T.Vector2()), uBlur: v(new T.Vector2()), uPo: v(new T.Vector2()), uPrev: v(new T.Matrix4()), uPrevCar: v(new T.Matrix4()), uCar: v(new T.Matrix4()), uShut: v(0), uIn: v(0), uT: v(0), uNew: v(1), uTurn: v(0), uLamp: v(new T.Vector3()), uAim: v(new T.Vector3()), uSide: v(new T.Vector3()), uUp: v(new T.Vector3()), uSunV: v(new T.Vector4()), uBeam: v(0) };
+    const v = x => ({ value: x }), u = this.u = { tD: v(null), uP: v(new T.Vector4()), uNF: v(new T.Vector2()), uJ: v(new T.Vector2()), tC: v(null), tE: v(null), uK: v(new T.Vector2()), tH: v(null), tS: v(null), tG: v(null), tL: v(null), tM: v(null), tN: v(null), tW: v(null), tT: TABLE, tP: v(null), uAir: v(0), uPx: v(new T.Vector2()), uBlur: v(new T.Vector2()), uPo: v(new T.Vector2()), uPrev: v(new T.Matrix4()), uPrevCar: v(new T.Matrix4()), uCar: v(new T.Matrix4()), uShut: v(0), uIn: v(0), uT: v(0), uNew: v(1), uTurn: v(0), uSunny: v(new T.Vector2(.8, 3)), uLamp: v(new T.Vector3()), uAim: v(new T.Vector3()), uSide: v(new T.Vector3()), uUp: v(new T.Vector3()), uSunV: v(new T.Vector4()), uBeam: v(0), tSunN: v(null), tSunF: v(null), uSunN: v(new T.Matrix4()), uSunF: v(new T.Matrix4()), uRays: v(new T.Vector3()), uMist: v(new T.Color()) };
     const mat = (f, o) => new T.ShaderMaterial({ uniforms: u, vertexShader: QV, fragmentShader: SPACE + f, depthTest: false, depthWrite: false, toneMapped: false, ...o });
-    // r: how open a spot is, g: light of the lamps that the air throws back, b: how much of the sun reaches it past what stands close by, a: linear depth for bilateral blur
+    // r: how open a spot is, g: light of the lamps, or of the sun, that the air throws back, b: how much of the sun reaches it past what stands close by, a: linear depth for bilateral blur
     this.shade = mat(`uniform vec2 uPx; uniform float uIn,uBeam,uTurn; uniform vec3 uLamp,uAim,uSide,uUp; uniform vec4 uSunV; uniform mat4 uCar; ${CAR} // the car has a shadow map of its own
+      // The sun in the haze: the way to a spot goes through light and through the shade of the trees, which the two maps of shadows know, and only what lies in the light throws some of it back.
+      // uRays: how bright, how many metres, how much of the light a metre of air throws about.
+      uniform highp sampler2DShadow tSunN,tSunF; uniform mat4 uSunN,uSunF; uniform vec3 uRays;
+      float shine(vec3 p){ vec4 q=uSunN*vec4(p,1.); if(max(abs(q.x-.5),abs(q.y-.5))<.49) return textureLod(tSunN,vec3(q.xy,q.z-.0015),0.); q=uSunF*vec4(p,1.); return textureLod(tSunF,vec3(q.xy,q.z-.0015),0.); } // with the level named, as chips do not like to find it in a loop
       void main(){ vec2 u=(floor(v/uPx+.25)+.5)*uPx; /* the middle of a point of the picture: between two, chance would choose which is read, and lines appear */ float z=far(u), open=1., mist=0., lit=1., g=fract(grain(gl_FragCoord.xy)+uTurn); vec3 p=at(u,z);
         if(z<70.&&(uIn<.5||z>2.5)){ vec2 e=uPx; float l=far(u-vec2(e.x,0.)),r=far(u+vec2(e.x,0.)),d=far(u-vec2(0.,e.y)),t=far(u+vec2(0.,e.y));
           vec3 dx=abs(l-z)<abs(r-z)?p-at(u-vec2(e.x,0.),l):at(u+vec2(e.x,0.),r)-p, dy=abs(d-z)<abs(t-z)?p-at(u-vec2(0.,e.y),d):at(u+vec2(0.,e.y),t)-p, n=normalize(cross(dx,dy));
@@ -105,6 +112,7 @@ export class Film {
           if(uSunV.w>0.&&z<50.&&!ofCar(p)){ float reach=.35+.035*z, thick=.10+.030*z; vec3 b=p+n*(.004+.0025*z); for(int i=0;i<8;i++){ float f=(float(i)+g)/8.; vec3 k=b+uSunV.xyz*reach*f*(.35+.65*f); vec2 o=(k.xy/-k.z*uP.xy-uP.zw)*.5+.5; if(o.x<0.||o.y<0.||o.x>1.||o.y>1.) break; float fz=far(o), q=-k.z-fz; if(q>.004+.0012*z&&q<thick){ lit=ofCar(k)||ofCar(at(o,fz))?1.:0.; break; } }
             lit=mix(1.-uSunV.w*(1.-lit),1.,smoothstep(25.,50.,z)); } }
         if(uBeam>0.){ vec3 dir=p/z; float end=min(z,70.); for(int i=0;i<10;i++){ float s=(float(i)+g)/10.; s*=s; vec3 k=dir*end*s-uLamp; float f=dot(k,uAim); if(f>.4){ vec2 b=vec2(dot(k,uSide),dot(k,uUp))/f; b*=b; mist+=(exp(-b.x*16.-b.y*110.)+.12*exp(-b.x*2.6-b.y*30.))/(f*f+6.)*exp(-f*.02)*s; } } mist*=end*.2*uBeam; }
+        else if(uRays.x>0.){ vec3 dir=p/z; float l=length(dir), end=min(z,uRays.y), c=max(0.,dot(dir/l,uSunV.xyz)), a=0.; for(int i=0;i<16;i++){ float f=(float(i)+g)/16., s=end*f*f; mist+=shine(dir*s)*f*exp(-uRays.z*s); } mist*=end*l*uRays.z*.125*uRays.x*(.07+.40*c*c+.95*pow(c,10.)); }
         gl_FragColor=vec4(open,min(1.,mist),lit,z); }`);
     this.copy = mat('uniform sampler2D tC; void main(){ gl_FragColor=vec4(texelFetch(tC,ivec2(gl_FragCoord.xy),0).rgb,1.); }');
     // separable 3-tap bilateral blur using packed half-res depth (a channel), without crossing edges; the pictures to come do the rest
@@ -115,18 +123,21 @@ export class Film {
     // Chips that share their memory with the processor take longer to write this down than to work it out: so it is packed as small as it goes, 16 bytes for each spot.
     this.look = mat(`layout(location=0) out highp vec4 l; layout(location=1) out highp vec4 m; layout(location=2) out highp vec4 n; layout(location=3) out highp vec2 w;
       uniform sampler2D tC,tS; uniform highp sampler2D tE; uniform mat4 uPrev,uPrevCar,uCar; uniform vec2 uPx,uK; uniform float uIn;
-      vec3 light(vec3 c,vec3 s){ c*=c; c/=max(1.-c,vec3(.004)); c=c*mix(s.r*s.b,1.,smoothstep(.8,3.,dot(c,vec3(.3,.6,.1))))+vec3(1.,.95,.86)*s.g; return sqrt(c/(1.+c)); }
-      void main(){ ivec2 c=ivec2(gl_FragCoord.xy);
+      // s: see above. leaf: 1 for plants. What is nearer than it seems from the light of the sky keeps that away, not the sun; and the sun can only be kept from what it shines on, which is the brighter part where it is strong: uSunny
+      uniform vec2 uSunny; uniform vec3 uMist; vec3 light(vec3 c,vec3 s,float leaf){ c*=c; c/=max(1.-c,vec3(.004)); float y=dot(c,vec3(.3,.6,.1)), lit=smoothstep(uSunny.x,uSunny.y,y); s.r=mix(s.r,1.,max(.55*leaf,.55*lit)); s.b=mix(1.,s.b,(1.-.8*leaf)*(uSunny.x<.5?lit:1.)); c=c*mix(s.r*s.b,1.,smoothstep(.8,3.,y))+uMist*s.g; return sqrt(c/(1.+c)); }
+      vec2 kind(float a){ return a>.5?vec2(1.,step(a,.85)):vec2(a,0.); } // x: what is brief, as without that mark, y: 1 for plants
+      void main(){ ivec2 c=ivec2(gl_FragCoord.xy); 
         #define C(x,y) textureLodOffset(tC,v,0.,ivec2(x,y))
         #define D(x,y) textureLodOffset(tD,v,0.,ivec2(x,y)).r
         vec4 k=C(0,0), q0=C(-1,-1), q1=C(1,-1), q2=C(-1,1), q3=C(1,1), p0=C(0,-1), p1=C(-1,0), p2=C(1,0), p3=C(0,1), z=vec4(D(-1,-1),D(1,-1),D(-1,1),D(1,1)); float near=D(0,0);
-        vec4 a=(k+(q0+q1+q2+q3)*.1+(p0+p1+p2+p3)*.32)/2.68; vec3 b=(k.rgb*k.rgb+(q0.rgb*q0.rgb+q1.rgb*q1.rgb+q2.rgb*q2.rgb+q3.rgb*q3.rgb)*.1+(p0.rgb*p0.rgb+p1.rgb*p1.rgb+p2.rgb*p2.rgb+p3.rgb*p3.rgb)*.32)/2.68; b=sqrt(max(vec3(0.),b-a.rgb*a.rgb));
+        vec2 own_=kind(k.a), mean=(own_+(kind(q0.a)+kind(q1.a)+kind(q2.a)+kind(q3.a))*.1+(kind(p0.a)+kind(p1.a)+kind(p2.a)+kind(p3.a))*.32)/2.68; k.a=own_.x;
+        vec4 a=vec4((k.rgb+(q0.rgb+q1.rgb+q2.rgb+q3.rgb)*.1+(p0.rgb+p1.rgb+p2.rgb+p3.rgb)*.32)/2.68,mean.x); vec3 b=(k.rgb*k.rgb+(q0.rgb*q0.rgb+q1.rgb*q1.rgb+q2.rgb*q2.rgb+q3.rgb*q3.rgb)*.1+(p0.rgb*p0.rgb+p1.rgb*p1.rgb+p2.rgb*p2.rgb+p3.rgb*p3.rgb)*.32)/2.68; b=sqrt(max(vec3(0.),b-a.rgb*a.rgb));
         vec2 t=v; if(z.x<near){ near=z.x; t=v-uPx; } if(z.y<near){ near=z.y; t=v+vec2(uPx.x,-uPx.y); } if(z.z<near){ near=z.z; t=v+vec2(-uPx.x,uPx.y); } if(z.w<near){ near=z.w; t=v+uPx; } // of what is around here, the nearest: its edge comes along with it, and single leaves are blurred like what is beside them
         vec3 p=at(t,dist(near)); bool own; float rm=1., hid=0.; if(uIn>.5){ own=p.z>-2.5; rm=own?0.:1.; } else { vec3 cp=(uCar*vec4(p,1.)).xyz, qf=abs(cp-vec3(0.,.84,.05)); own=qf.x<1.12&&qf.y<.76&&qf.z<2.30; vec3 qr=abs(cp-vec3(0.,.8,.05))-vec3(1.1,.72,2.3); rm=smoothstep(.05,1.6,length(max(qr,vec3(0.)))); }
         vec4 q=(own?uPrevCar:uPrev)*vec4(p,1.); w=t-uJ-(q.xy/q.w*.5+.5);
         if(!own){ vec2 f=v-uJ-w+uK; hid=min(1.,.75*(smoothstep(.92,.80,dist(texture2D(tE,f+uPx*.8).r)/q.w)+smoothstep(.92,.80,dist(texture2D(tE,f-uPx*.8).r)/q.w))); } // what was seen there says nothing about it
         vec3 s=texture2D(tS,v).rgb; float gone=1.-a.a; s.rb=mix(s.rb,vec2(1.),gone); /* dust hangs in front of the shade */
-        l=vec4(light(k.rgb,s),k.a); m=vec4(light(a.rgb,s),max(smoothstep(.15,.9,gone),min(1.33*hid,.74+.14*hid))); n=vec4(sqrt(b*1.5*min(vec3(1.),m.rgb/max(a.rgb,vec3(.01)))),rm); }`, { glslVersion: T.GLSL3 });
+        l=vec4(light(k.rgb,s,own_.y),k.a); m=vec4(light(a.rgb,s,mean.y),max(smoothstep(.15,.9,gone),min(1.33*hid,.74+.14*hid))); n=vec4(sqrt(b*1.5*min(vec3(1.),m.rgb/max(a.rgb,vec3(.01)))),rm); }`, { glslVersion: T.GLSL3 });
     // Puts the new picture (tL) and those before it (tH) together. For each spot on the screen: where was it in the last picture? What was there counts for most,
     // as long as it could also be here: it is held within the range of the points around in the new picture. Alpha tells the lens which spots belong to the car.
     this.join = mat(`uniform sampler2D tL,tH,tM,tN,tW; uniform vec2 uPx,uPo; uniform float uNew,uTurn;
@@ -143,8 +154,7 @@ export class Film {
       uniform sampler2D tC,tW,tN,tG,tP; uniform float uAir; uniform vec2 uPo; uniform float uShut,uT;
       void main(){ float n=grain(gl_FragCoord.xy+fract(uT*7.)*61.); vec2 h=uPo*.5, q=v+uJ; vec4 k=textureLod(tC,v,0.); vec3 c=k.rgb, d=textureLod(tC,v+h,0.).rgb+textureLod(tC,v-h,0.).rgb, g=textureLod(tG,v,0.).rgb; vec2 mv=textureLod(tW,q,0.).xy*(uShut*textureLod(tN,q,0.).a*step(k.a,.5)); // the car goes along with the camera and stays sharp
         float l=length(mv); mv*=min(1.,.035/max(l,1e-5)); float still=1.-smoothstep(.0005,.004,l);
-        if(l>.0008){ vec2 o=v+mv*(n/6.-.5); mv/=6.; vec4 a=textureLod(tC,o,0.), b=textureLod(tC,o+mv,0.), e=textureLod(tC,o+mv*2.,0.), f=textureLod(tC,o+mv*3.,0.), x=textureLod(tC,o+mv*4.,0.), y=textureLod(tC,o+mv*5.,0.);
-          vec4 s=vec4(c*c,1.)+vec4(a.rgb*a.rgb,1.)*(1.-a.a)+vec4(b.rgb*b.rgb,1.)*(1.-b.a)+vec4(e.rgb*e.rgb,1.)*(1.-e.a)+vec4(f.rgb*f.rgb,1.)*(1.-f.a)+vec4(x.rgb*x.rgb,1.)*(1.-x.a)+vec4(y.rgb*y.rgb,1.)*(1.-y.a); c=sqrt(s.rgb/s.a); }
+        if(l>.0008){ vec2 o=v+mv*(n*.1-.5); mv*=.1; vec4 s=vec4(c*c,1.)*mix(1.,.15,smoothstep(.002,.012,l)); /* what rushes by leaves an even smear, not a line with a veil around it */ for(int i=0;i<10;i++){ vec4 a=textureLod(tC,o,0.); s+=vec4(a.rgb*a.rgb,1.)*(1.-a.a); o+=mv; } c=sqrt(s.rgb/s.a); }
         c+=clamp((k.rgb*2.-d)*.66,-.07,.07)*still; // each of the two reads in d is the mean of four points
         if(uAir>0.){ vec4 a=textureLod(tP,v,0.); if(a.a>.001){ c=open_(c)*(1.-a.a)+a.rgb; c=sqrt(c/(1.+c)); } } // dust and water
         vec3 o=seen(c)*edge(v); o+=(n-.5)*.018*(1.-.6*dot(o,vec3(.33))); g=min(sqrt(g),vec3(1.))*min(1.,max(g.r,max(g.g,g.b))*70.); gl_FragColor=vec4(g+o*(1.-g),1.); }`);
@@ -166,8 +176,8 @@ export class Film {
   squeezed(f) { const R = this.R, t = R.toneMapping; R.toneMapping = SQUEEZED; try { return f(); } finally { R.toneMapping = t; } }
   compile() { return [this.shade, this.soft, this.look, this.join, this.lens].map(m => { this.quad.material = m; this.R.setRenderTarget(m === this.lens ? null : m === this.look ? this.g : this.a); return this.R.compileAsync(this.scene, this.cam); }); } // ahead of the first picture
   pass(m, to) { const R = this.R, wipe = R.autoClear; R.autoClear = TILES; this.quad.material = m; R.setRenderTarget(to); R.render(this.scene, this.cam); R.autoClear = wipe; }
-  // what: seconds since the last picture, the car, whether we sit in it, no motion blur, the lamps (at night), time; glow: works out the glow of the finished picture
-  draw(scene, cam, { dt, car, inside, still, beam, sun, t }, glow) {
+  // what: seconds since the last picture, the car, whether we sit in it, no motion blur, the lamps (at night), the sun in the haze (how bright, 0 for none, how far, how thick the haze, its colour, the two maps of shadows), time; glow: works out the glow of the finished picture
+  draw(scene, cam, { dt, car, inside, still, beam, sun, rays, t }, glow) {
     const R = this.R, u = this.u; if (!this.ok) { this.plain(scene, cam); return; } this.flat?.dispose(); this.flat = null; this.fit(); LINES.value = this.h;
     // each picture is moved by a part of a point, in an order that soon has every place covered
     const e = cam.projectionMatrix.elements, V = cam.matrixWorldInverse, e8 = e[8], e9 = e[9], now = this.p.setFromMatrixPosition(cam.matrixWorld), jump = now.distanceTo(this.pos) > 6; this.pos.copy(now); this.turn = (this.turn + 1) % 24; const jx = halton(this.turn + 1, 2) - .5, jy = halton(this.turn + 1, 3) - .5; if (jump || inside !== this.wasIn) this.fresh = true; this.wasIn = inside;
@@ -177,9 +187,9 @@ export class Film {
     u.uP.value.set(e[0], e[5], e[8], e[9]);
     try { this.squeezed(() => { R.setRenderTarget(this.full); R.render(scene, cam); }); } finally { e[8] = e8; e[9] = e9; JIT.value.set([0, 0, 0, 1]); }
     u.tD.value = this.full.depthTexture; u.uNF.value.set(cam.near, cam.far); u.uIn.value = inside ? 1 : 0; u.uT.value = t; u.uTurn.value = this.turn * .61803 % 1; u.uShut.value = still || jump || !(dt > 0) ? 0 : Math.min(.4, 1 / 150 / dt); // the shutter is open for 1/150 s, so that the verge rushes by and can still be seen
-    if (beam) { u.uLamp.value.setFromMatrixPosition(beam.matrixWorld).applyMatrix4(V); u.uAim.value.setFromMatrixPosition(beam.target.matrixWorld).applyMatrix4(V).sub(u.uLamp.value).normalize(); u.uUp.value.set(0, 1, 0).transformDirection(V); u.uSide.value.crossVectors(u.uAim.value, u.uUp.value).normalize(); u.uUp.value.crossVectors(u.uSide.value, u.uAim.value); } u.uBeam.value = beam ? .42 : 0;
+    if (beam) { u.uLamp.value.setFromMatrixPosition(beam.matrixWorld).applyMatrix4(V); u.uAim.value.setFromMatrixPosition(beam.target.matrixWorld).applyMatrix4(V).sub(u.uLamp.value).normalize(); u.uUp.value.set(0, 1, 0).transformDirection(V); u.uSide.value.crossVectors(u.uAim.value, u.uUp.value).normalize(); u.uUp.value.crossVectors(u.uSide.value, u.uAim.value); } u.uBeam.value = beam ? .42 : 0; u.uRays.value.fromArray(rays); if (beam) u.uMist.value.setRGB(1, .95, .86); else u.uMist.value.setRGB(...rays[3]); for (const [k, m, l] of [['tSunN', 'uSunN', rays[4]], ['tSunF', 'uSunF', rays[5]]]) { u[k].value = l.map.texture; u[m].value.multiplyMatrices(l.matrix, cam.matrixWorld); } // the maps are there in all weathers: a chip refuses to draw with a program that asks for a map of shadows and gets none
     { const m = this.mist, P = this.puffs, any = this.air(cam, m.height); u.uAir.value = any ? 1 : 0; if (any) { P.u.tD.value = u.tD.value; P.u.uNF.value.copy(u.uNF.value); P.u.uDot.value.x = this.w / m.width; const a = R.getClearAlpha(); R.setClearAlpha(0); R.setRenderTarget(m); R.render(P.scene, cam); R.setClearAlpha(a); u.tP.value = m.texture; } }
-    this.p.set(...sun).normalize().transformDirection(V); u.uSunV.value.set(this.p.x, this.p.y, this.p.z, sun[3]);
+    this.p.set(...sun).normalize().transformDirection(V); u.uSunV.value.set(this.p.x, this.p.y, this.p.z, sun[3]); u.uSunny.value.fromArray(sun[4] || [.8, 3]);
     this.pass(this.shade, this.a); u.tS.value = this.a.texture; u.uBlur.value.set(u.uPx.value.x * 2.6, 0); this.pass(this.soft, this.b); u.tS.value = this.b.texture; u.uBlur.value.set(0, u.uPx.value.y * 2.6); this.pass(this.soft, this.a); u.tS.value = this.a.texture;
     const [to, from] = this.kept; u.tC.value = this.full.texture; u.tH.value = from.texture; u.uNew.value = this.fresh ? 1 : 0; this.pass(this.look, this.g); this.pass(this.join, to); this.kept = [from, to]; this.fresh = false;
     tones(R.toneMappingExposure); u.tC.value = to.texture; glow(to.texture, u); this.pass(this.lens, null);

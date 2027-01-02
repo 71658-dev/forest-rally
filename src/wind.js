@@ -5,6 +5,7 @@ export const WIND = `uniform float uBlow; vec2 wind(vec2 at){ float a=dot(at,vec
   // how far a tree of that height gives way at a part of it, 0 at the foot and 1 at the top: it leans with the wind and swings back in its own time
   vec2 sway(vec2 at,float high,float part){ float own=fract(at.x*.37+at.y*.71); return wind(at)*(.72+.6*sin(uT*(.9+.9*own)+own*40.))*part*part*high*.033; }
 `;
+export const blows = (x, z, t, out) => { const a = x * .83 + z * .56, b = x * -.56 + z * .83, q = .5 + .5 * Math.sin(a * .052 - t * .62 + 1.6 * Math.sin(b * .021 + t * .13)), g = q * q * (.78 + .22 * Math.sin(a * .19 - t * 1.9 + b * .11)), k = (.16 + .84 * g) * BLOW.value; out[0] = .83 * k; out[1] = .56 * k; return out; }; // the same for JavaScript
 
 // 1 in full shade, 0 in the sun. The same sums for the shaders and for JavaScript, which dims by them what is not lit spot by spot. 1 of x or y is 36 m across the light.
 const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, { sin } = Math;
